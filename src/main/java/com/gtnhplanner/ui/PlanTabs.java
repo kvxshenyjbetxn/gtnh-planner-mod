@@ -202,15 +202,9 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         return maxScroll(tabs()) > 0 && mouseY() >= getArea().height - 4 && mouseX() >= 0 && mouseX() < stripW();
     }
 
-    /** Whether the mouse is on a tab's close key; only the last tab has none, there being nothing left to show. */
+    /** Whether the mouse is on a tab's close key; every tab has one, the last too (the library shows then). */
     private boolean onClose(final Tab t) {
-        return t.slot() >= 0 && canClose() && mouseX() >= t.x() + t.w() - CLOSE - 3;
-    }
-
-    private static boolean canClose() {
-        return Plan.getInstance()
-            .openSlots()
-            .size() > 1;
+        return t.slot() >= 0 && mouseX() >= t.x() + t.w() - CLOSE - 3;
     }
 
     @Override
@@ -381,7 +375,7 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
             return;
         }
         // Hovered, the name makes room for the close key at its end.
-        final boolean closable = hot && canClose();
+        final boolean closable = hot;
         final String name = slots.get(slot)
             .getName();
         final int icon = tasks ? com.gtnhplanner.ui.task.TaskLook.ICON_W + 3 : 0;
@@ -535,15 +529,11 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                 false,
                 () -> session.copyPlan(slot)));
         rows.add(PickList.Entry.of("Make a copy", () -> session.copySlot(slot)));
-        if (canClose()) {
-            rows.add(
-                new PickList.Entry(
-                    null,
-                    "Close tab",
-                    "kept in My plans",
-                    Hyb.INK,
-                    false,
-                    () -> session.closeSlot(slot)));
+        rows.add(
+            new PickList.Entry(null, "Close tab", "kept in My plans", Hyb.INK, false, () -> session.closeSlot(slot)));
+        if (Plan.getInstance()
+            .openSlots()
+            .size() > 1)
             rows.add(
                 new PickList.Entry(
                     null,
@@ -552,7 +542,6 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                     Hyb.INK,
                     false,
                     () -> session.closeOtherSlots(slot)));
-        }
         rows.add(
             new PickList.Entry(
                 null,

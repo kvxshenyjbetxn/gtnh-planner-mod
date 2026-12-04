@@ -194,7 +194,9 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         x = title(x, "MY PLANS", Integer.toString(own)) + 12;
         // Right to left: close, then the sort and the filters.
         int right = w - PAD;
-        right = closeKey(right, 4, Kind.CLOSE, hover) - 8;
+        // With no plan open there is no board to go back to: no close key.
+        right = (Plan.getInstance()
+            .hasOpenTab() ? closeKey(right, 4, Kind.CLOSE, hover) : right) - 8;
         right = key(right, mySort.label, Kind.MY_SORT, hover) - 4;
         right = myFilterKeys(x, right, hover);
         right -= 4;
@@ -449,7 +451,10 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         if (mouseButton != 0) return Result.SUCCESS;
         Hyb.click();
         switch (hit.kind()) {
-            case CLOSE -> close.run();
+            case CLOSE -> {
+                if (Plan.getInstance()
+                    .hasOpenTab()) close.run();
+            }
             case MY_TILE -> openPlan((Integer) hit.data());
             case NEW_TILE -> {
                 session.addSlot();

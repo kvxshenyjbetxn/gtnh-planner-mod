@@ -53,22 +53,34 @@ public class Plan {
 
     /**
      * Closes a slot's tab; the plan stays. If it was the active one, the most recently open of the others takes over.
-     * The last tab stays open.
+     * Closing the only open tab leaves none open; the active index stays on that plan, which the board keeps.
      */
     public void closeSlot(final int index) {
-        if (index < 0 || index >= graphs.size() || openSlots().size() <= 1) return;
-        if (index == activeIndex) setActiveIndex(mostRecentOpenExcept(index));
+        if (index < 0 || index >= graphs.size()) return;
+        if (index == activeIndex) {
+            final int next = mostRecentOpenExcept(index);
+            if (next >= 0) setActiveIndex(next);
+        }
         graphs.get(index)
             .setOpen(false);
     }
 
-    /** Removes a slot for good; the most recently open of the others takes over. The last slot stays. */
+    /** Whether any plan has a tab; when none does the planner shows the library instead of a board. */
+    public boolean hasOpenTab() {
+        for (final Graph g : graphs) if (g.isOpen()) return true;
+        return false;
+    }
+
+    /**
+     * Removes a slot for good; the most recently open of the others takes over. With no other tab open, another slot
+     * becomes the active one without getting a tab. The last slot stays.
+     */
     public void removeSlot(final int index) {
         if (graphs.size() <= 1 || index < 0 || index >= graphs.size()) return;
         if (index == activeIndex) {
-            int next = mostRecentOpenExcept(index);
-            if (next < 0) next = index == 0 ? 1 : 0;
-            setActiveIndex(next);
+            final int next = mostRecentOpenExcept(index);
+            if (next >= 0) setActiveIndex(next);
+            else activeIndex = index == 0 ? 1 : 0;
         }
         graphs.remove(index);
         if (activeIndex > index) activeIndex--;

@@ -1761,7 +1761,11 @@ public final class BoardSession {
     public void switchSlot(final int index) {
         final Plan plan = Plan.getInstance();
         if (index < 0 || index >= plan.getGraphs()
-            .size() || index == plan.getActiveIndex()) return;
+            .size()
+            || index == plan.getActiveIndex() && plan.getGraphs()
+                .get(index)
+                .isOpen())
+            return;
         plan.setActiveIndex(index);
         follow();
         PlanAPI.save();

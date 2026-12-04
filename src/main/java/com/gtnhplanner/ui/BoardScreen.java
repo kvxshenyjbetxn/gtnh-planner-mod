@@ -16,6 +16,7 @@ import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.gtnhplanner.GtnhPlanner;
+import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.nei.NEIPlanConfig;
 import com.gtnhplanner.ui.canvas.BoardCanvas;
 import com.gtnhplanner.ui.card.CardModel;
@@ -359,7 +360,7 @@ public final class BoardScreen extends ModularScreen {
             if (!p.isEnabled()) return null;
             return "picker:sheet".equals(id) ? p.sheetRect() : p.tileRect(id.substring(7));
         }
-        if (id.startsWith("library:")) return library.open ? library.view.partRect(id.substring(8)) : null;
+        if (id.startsWith("library:")) return library.shown() ? library.view.partRect(id.substring(8)) : null;
         if ("selection".equals(id)) {
             final IWidget s = parts.get("selection");
             if (s == null || !s.canHover()) return null;
@@ -381,7 +382,7 @@ public final class BoardScreen extends ModularScreen {
 
     /** Whether the library is up, in place of the board. */
     public boolean libraryOpen() {
-        return library.open;
+        return library.shown();
     }
 
     /**
@@ -452,18 +453,29 @@ public final class BoardScreen extends ModularScreen {
         boolean open;
         /** Whether the task board was showing when the widgets were last set. */
         boolean tasksShown;
+        /** Whether the library was showing when the widgets were last set. */
+        boolean shownLast;
+
+        /** Whether the library is up: asked for, or because no plan has a tab (there is no board then). */
+        boolean shown() {
+            return open || !Plan.getInstance()
+                .hasOpenTab();
+        }
 
         void set(final boolean open) {
-            if (open == this.open) return;
+            if (open == this.open || open && !Plan.getInstance()
+                .hasOpenTab()) return;
             this.open = open;
             com.gtnhplanner.ui.sound.Sfx.PAGE.play();
-            view.setEnabled(open);
             apply();
         }
 
         /** Shows what is open: the library, else the plan's board or its task board, with the overview. */
         void apply() {
             tasksShown = session.showsTasks();
+            final boolean open = shown();
+            shownLast = open;
+            view.setEnabled(open);
             final boolean taskBoard = !open && tasksShown;
             for (final com.cleanroommc.modularui.widget.Widget<?> w : board) w.setEnabled(!open && !tasksShown);
             for (final com.cleanroommc.modularui.widget.Widget<?> w : plan) w.setEnabled(!open && !taskBoard);
@@ -480,7 +492,10 @@ public final class BoardScreen extends ModularScreen {
     @Override
     public void onUpdate() {
         super.onUpdate();
-        if (library.tasksShown != session.showsTasks()) library.apply();
+        // With no tab the library shows by itself; its own flag stays down so a plan made next shows its board.
+        if (library.open && !Plan.getInstance()
+            .hasOpenTab()) library.open = false;
+        if (library.tasksShown != session.showsTasks() || library.shownLast != library.shown()) library.apply();
     }
 
     /** The list of every control (the help menu's), over the open board; nothing when the planner is shut. */
@@ -761,9 +776,14 @@ public final class BoardScreen extends ModularScreen {
             return super.onKeyPressed(typedChar, keyCode);
         }
         // The library: Esc closes its pane, then the library; the board's keys wait until it is closed.
-        if (library.open) {
+        if (library.shown()) {
             if (keyCode == org.lwjgl.input.Keyboard.KEY_ESCAPE && !textFocused(this)) {
-                if (!library.view.escape()) library.set(false);
+                if (!library.view.escape()) {
+                    // With no plan open the library is all there is: Esc leaves the planner as usual.
+                    if (!Plan.getInstance()
+                        .hasOpenTab()) return super.onKeyPressed(typedChar, keyCode);
+                    library.set(false);
+                }
                 return true;
             }
             return super.onKeyPressed(typedChar, keyCode);

@@ -34,7 +34,7 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   it). The top bar is one row that never wraps, as the website's (`ui/TopBar`, `TopBarFit`, pure and tested): the tabs give
   way first (they scroll, the open one kept in view), then Plans and Share
   show only their pictures beside settings and help, then the gaps tighten; the open tab and +
-  always stay. The overview gives way too (`RailFit`): the board keeps its toolbar on one row (`BoardToolbar.leastOneRow`),
+  always stay (a tab can be closed, even the last: with none open only + shows). The overview gives way too (`RailFit`): the board keeps its toolbar on one row (`BoardToolbar.leastOneRow`),
   so the overview shrinks toward 160 and then folds (at Large it is folded), never over the player's own fold. Popups open inside the planner's own panel, never under NEI's list (`Popup.room`, `openCentred`); a box taller
   than it scrolls inside (`TaskPanel`'s page), the task board scrolls sideways past four 112 px columns, notices wrap.
   Text gives way by shortening, never by cutting a word.
@@ -179,6 +179,9 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   `call 'nei?item=<key>&planner=0&tab=<name>'` opens a recipe page from the inventory.
 - Plans work as on the website: a tab is an open plan (`Graph.open`); closing one keeps it, in the Library's My
   plans, where every plan is listed, most recently open first (`Plan.byRecency`, `lastOpen`). Deleting asks first.
+  Every tab closes, the last too (`Plan.closeSlot`): with none open (`Plan.hasOpenTab`) the board gives way to the
+  Library with no close key (`BoardScreen`'s `LibraryDoor.shown`), `activeIndex` keeps pointing at the plan last
+  shown, and picking or making a plan, or NEI's plan button, gives it a tab again (`setActiveIndex` opens it).
 - Groups (`docs/design/groups.md`, the website's boards/pockets): `data/flowchart/BoardGroup` in `Graph.boardGroups`, membership on
   `Node.group`, `Drawer.group`, `Note.group`, rules in `Groups`; `ui/group/` draws them (`GroupCard`: open frame or the
   collapsed summary from the solve; bodies under the wires) and edits them (`GroupEdits`). Made with the selection bar's
