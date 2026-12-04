@@ -5,11 +5,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 import org.jetbrains.annotations.Nullable;
 
 import com.gtnhplanner.api.PlanAPI;
+import com.gtnhplanner.cloud.map.game.GameCloud;
+import com.gtnhplanner.cloud.store.CloudImport;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -32,31 +33,7 @@ public class Plan {
     /** The slots' undo histories; transient, so a loaded plan starts with none. */
     private final transient UndoHistories histories = new UndoHistories();
 
-    /**
-     * The account whose cloud plans these are ({@code cloud/session/CloudSession}: kept in the account, saved on every
-     * edit, tabs per device); null for this world's own save.
-     */
-    @Nullable
-    private transient String cloudAccount;
-
     private Plan() {}
-
-    /** A signed-in account's cloud plans, none yet: the account's session fills them. */
-    public static Plan cloud(final String accountId) {
-        final Plan p = new Plan();
-        p.cloudAccount = accountId;
-        return p;
-    }
-
-    /** Whether these are an account's cloud plans rather than this world's save. */
-    public boolean isCloud() {
-        return cloudAccount != null;
-    }
-
-    @Nullable
-    public String cloudAccount() {
-        return cloudAccount;
-    }
 
     /**
      * Opens a slot: it becomes the active one, with a tab. The one it replaces was open until now, and is stamped so.
@@ -228,12 +205,9 @@ public class Plan {
         return order;
     }
 
-    /**
-     * The undo history of the slot {@code graph} is; it survives undo and redo swapping the graph. Cloud plans keep
-     * none here: their undo is the player's own edits' inverses.
-     */
+    /** The undo history of the slot {@code graph} is; it survives undo and redo swapping the graph. */
     public UndoHistory history(final Graph graph) {
-        return cloudAccount != null ? UndoHistory.off() : histories.of(graph);
+        return histories.of(graph);
     }
 
     public static Plan getInstance() {
@@ -292,31 +266,25 @@ public class Plan {
         }
     }
 
-    /**
-     * Where the plans come from while an account is signed in ({@code cloud/session}): its cloud plans. Unset, or
-     * answering null, the plans are this world's save, as when signed out.
-     */
-    @Nullable
-    private static Supplier<Plan> cloudSource;
-
-    public static void setCloudSource(@Nullable final Supplier<Plan> source) {
-        cloudSource = source;
-    }
-
     private static Plan loadPlan() {
-        if (cloudSource != null) {
-            try {
-                final Plan cloud = cloudSource.get();
-                if (cloud != null) return cloud;
-            } catch (final RuntimeException e) {
-                com.gtnhplanner.GtnhPlanner.LOG.error("Could not open the account's plans; this world's are open", e);
-            }
+        Plan plan = loadLocal();
+        if (plan == null) {
+            plan = new Plan();
+            plan.getGraphs()
+                .add(new Graph("Slot 1"));
         }
-        final Plan local = loadLocal();
-        if (local != null) return local;
-        final Plan plan = new Plan();
-        plan.getGraphs()
-            .add(new Graph("Slot 1"));
+        // Plans made in the old cloud mode live only in its cache: each world takes them once.
+        try {
+            final File mcDir = net.minecraft.client.Minecraft.getMinecraft().mcDataDir;
+            if (CloudImport.run(
+                plan,
+                mcDir,
+                PlanAPI.getCloudImportMarker(),
+                new GameCloud(),
+                () -> PlanAPI.backUpNow("-before-cloud-import"))) PlanAPI.saveLocal(plan);
+        } catch (final RuntimeException | LinkageError e) {
+            com.gtnhplanner.GtnhPlanner.LOG.error("Could not bring over the old cloud plans", e);
+        }
         return plan;
     }
 

@@ -11,23 +11,18 @@ import com.cleanroommc.modularui.drawable.Stencil;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.Widget;
-import com.gtnhplanner.cloud.session.CloudSession;
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Plan;
-import com.gtnhplanner.ui.live.Peers;
 import com.gtnhplanner.ui.popup.PickList;
 import com.gtnhplanner.ui.popup.Popup;
 import com.gtnhplanner.ui.popup.TextPopup;
 import com.gtnhplanner.ui.sound.Sfx;
-import com.gtnhplanner.ui.task.TaskLook;
 import com.gtnhplanner.ui.theme.Hyb;
 
 /**
  * The plan tabs on the top bar: one per open plan, then "+". A tab is only a plan that is open; closing it (its x,
  * or a middle click) keeps the plan, in the library's My plans, as on the website. Click switches; right-click
- * renames, copies, closes or deletes; the active tab is raised like a card. Signed in, the strip ends in who else has
- * the open plan open (their faces) and how the account's plans stand: live, connecting, or offline with edits kept
- * here.
+ * renames, copies, closes or deletes; the active tab is raised like a card.
  *
  * <p>
  * A tab is carried as a card is: a press that moves 3 GUI pixels lifts it, it follows the mouse along the strip, the
@@ -37,8 +32,7 @@ import com.gtnhplanner.ui.theme.Hyb;
  * <p>
  * Every tab keeps its name readable. When they do not all fit, the strip scrolls sideways (the wheel, or the thin bar
  * along its bottom), fades at an edge with more beyond it, and keeps the open plan's tab in view; "+" stays put at the
- * end. On a narrow bar the open plan's tab and "+" always fit: the faces fold to two and a count first, then the
- * status keeps only its dot ({@link TopBar} gives the tabs at least {@link #reserve()} while its keys can give way).
+ * end. On a narrow bar the open plan's tab and "+" always fit ({@link TopBar} gives the tabs what its keys leave).
  */
 final class PlanTabs extends Widget<PlanTabs> implements Interactable {
 
@@ -90,41 +84,9 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
     /** One tab: the plan slot it shows, where it is in the strip (before scrolling) and how wide. */
     private record Tab(int slot, int x, int w) {}
 
-    /** The width the tabs scroll in: the bar less the "+" key, and who is here and the account's status at its end. */
+    /** The width the tabs scroll in: the bar less the "+" key. */
     private int stripW() {
-        final End end = end();
-        return Math.max(0, getArea().width - PLUS - 4 - facesW(end.faces()) - statusW(end.words()));
-    }
-
-    /**
-     * How the strip's end gives way when the bar is narrow, so the open plan's tab and "+" always fit: first the faces
-     * fold to {@value #FACES_FOLDED} and a count, then the status keeps only its dot (its tip says the rest).
-     */
-    private record End(int faces, boolean words) {}
-
-    private static final End[] ENDS = { new End(5, true), new End(2, true), new End(2, false) };
-
-    private End end() {
-        final int need = activeTabW() + TAB_GAP + PLUS + 4, w = getArea().width;
-        for (final End e : ENDS) if (need + facesW(e.faces()) + statusW(e.words()) <= w) return e;
-        return ENDS[ENDS.length - 1];
-    }
-
-    /** The open plan's tab at its own width. */
-    private int activeTabW() {
-        final Graph g = slotGraph(session.activeSlot());
-        return g == null ? TAB_MIN : tabWidth(g);
-    }
-
-    /** The narrowest a tab is ever made, however narrow the bar: a short name still reads. */
-    private static final int TAB_LEAST = 60;
-
-    /**
-     * The least room the tabs need on the top bar (it gives them more when it has it): a tab, "+", and the strip's end
-     * given way as far as it goes.
-     */
-    int reserve() {
-        return TAB_LEAST + TAB_GAP + PLUS + 4 + endLeast();
+        return Math.max(0, getArea().width - PLUS - 4);
     }
 
     /** The room the tabs and "+" take with every tab at its own width, the strip's end not counted. */
@@ -135,147 +97,6 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
             .openSlots()) w += tabWidth(slots.get(slot)) + TAB_GAP;
         return w + PLUS + 4;
     }
-
-    /** The strip's end (who else is here, the account's status) as small as it goes. */
-    int endLeast() {
-        return facesW(FACES_FOLDED) + statusW(false);
-    }
-
-    // region Who else is here
-
-    /** The faces shown before the rest are a count once the bar is narrow; the room between them and the status. */
-    private static final int FACES_FOLDED = 2, FACES_GAP = 8;
-
-    private List<Peers.Face> faces() {
-        return session.peers()
-            .faces();
-    }
-
-    /** One face's width: its initials. */
-    private static int faceW(final Peers.Face f) {
-        return TaskLook.faceWidth(TaskLook.initials(f.username()));
-    }
-
-    /** The count of those past the faces shown: "+3". */
-    private static String more(final List<Peers.Face> faces, final int shown) {
-        return "+" + (faces.size() - shown);
-    }
-
-    /** The faces' width when {@code shown} of them show, a pixel between each: nothing when nobody else is here. */
-    private int facesW(final int shown) {
-        final List<Peers.Face> faces = faces();
-        if (faces.isEmpty()) return 0;
-        int w = FACES_GAP;
-        for (int i = 0; i < Math.min(shown, faces.size()); i++) w += faceW(faces.get(i)) + 1;
-        if (faces.size() > shown) w += Hyb.width(more(faces, shown)) + 5;
-        return w;
-    }
-
-    /** Who else has the plan open, their initials in their colours, left of the status. */
-    private void drawFaces(final int h) {
-        final List<Peers.Face> faces = faces();
-        if (faces.isEmpty()) return;
-        final End end = end();
-        final int shown = end.faces();
-        int x = getArea().width - statusW(end.words()) - facesW(shown) + FACES_GAP / 2;
-        final int y = (h - TaskLook.FACE) / 2;
-        for (int i = 0; i < Math.min(shown, faces.size()); i++) {
-            final Peers.Face f = faces.get(i);
-            x += TaskLook.face(f.username(), f.colour(), x, y) + 1;
-        }
-        if (faces.size() > shown) {
-            final String more = more(faces, shown);
-            Hyb.rect(x, y, Hyb.width(more) + 4, TaskLook.FACE, 0xFF2D2F35);
-            Hyb.text(more, x + 2, y + 2, 1f, Hyb.MUTED, false);
-        }
-    }
-
-    /** The tooltip of the face under the mouse: who, and where they have the plan open; null off the faces. */
-    @org.jetbrains.annotations.Nullable
-    private List<String> faceLines() {
-        final List<Peers.Face> faces = faces();
-        if (faces.isEmpty()) return null;
-        final End end = end();
-        final int shown = end.faces();
-        final int mx = mouseX();
-        int x = getArea().width - statusW(end.words()) - facesW(shown) + FACES_GAP / 2;
-        if (mx < x) return null;
-        for (int i = 0; i < Math.min(shown, faces.size()); i++) {
-            final Peers.Face f = faces.get(i);
-            final int w = faceW(f) + 1;
-            if (mx < x + w) return List.of(f.username(), "§7" + where(f));
-            x += w;
-        }
-        if (faces.size() > shown && mx < x + Hyb.width(more(faces, shown)) + 4) {
-            final List<String> rest = new ArrayList<>();
-            for (int i = shown; i < faces.size(); i++) rest.add(
-                faces.get(i)
-                    .username());
-            return rest;
-        }
-        return null;
-    }
-
-    /** Where someone has the plan open. */
-    private static String where(final Peers.Face f) {
-        if (f.inGame() && f.inBrowser()) return "In game and in a browser";
-        return f.inGame() ? "In game" : "In a browser";
-    }
-
-    // endregion
-
-    // region Where the account's plans stand
-
-    /** The session whose plans the planner shows, or null when they are this world's (signed out). */
-    private static CloudSession cloud() {
-        final CloudSession s = CloudSession.current();
-        return s != null && Plan.getInstance()
-            .isCloud() ? s : null;
-    }
-
-    private static String statusText(final CloudSession s) {
-        return switch (s.status()) {
-            case LIVE -> "Live";
-            case CONNECTING -> "Connecting";
-            case OFFLINE -> s.editsWaiting() ? "Offline: edits kept" : "Offline";
-        };
-    }
-
-    private static String statusTip(final CloudSession s) {
-        return switch (s.status()) {
-            case LIVE -> "Every edit is saved to your account";
-            case CONNECTING -> "Reaching your account";
-            case OFFLINE -> s.editsWaiting() ? "Your edits are kept here until you are back online"
-                : "Not connected to your account";
-        };
-    }
-
-    /** The status's width: a dot and its words (or the dot alone), nothing when signed out. */
-    private static int statusW(final boolean words) {
-        final CloudSession s = cloud();
-        return s == null ? 0 : words ? Hyb.width(statusText(s)) + 14 : 12;
-    }
-
-    private void drawStatus(final int h) {
-        final CloudSession s = cloud();
-        if (s == null) return;
-        final boolean words = end().words();
-        final int x = getArea().width - statusW(words) + 4;
-        final int dot = switch (s.status()) {
-            case LIVE -> 0xFF4ADE80;
-            case CONNECTING -> 0xFFFBBF24;
-            case OFFLINE -> 0xFF8A8C94;
-        };
-        Hyb.rect(x, (h - 4) / 2, 4, 4, dot);
-        if (words) Hyb.text(statusText(s), x + 7, (h - 8) / 2f, Hyb.MUTED);
-    }
-
-    private boolean onStatus() {
-        final int w = statusW(end().words());
-        return w > 0 && mouseX() >= getArea().width - w;
-    }
-
-    // endregion
 
     /** Every open plan's tab, side by side at full width; the strip shows a window of them. */
     private List<Tab> tabs() {
@@ -429,8 +250,6 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         }
         final Tab plus = plus(tabs);
         drawTab(-1, plus.x(), plus.w(), h, slots, hover != null && hover.slot() < 0 ? hover : null);
-        drawFaces(h);
-        drawStatus(h);
     }
 
     /** Seconds since the last frame, at most 50 ms. */
@@ -746,7 +565,7 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         rows.add(
             new PickList.Entry(
                 null,
-                session.shared(g) ? "Leave plan" : "Delete plan",
+                "Delete plan",
                 "",
                 Hyb.RED_INK,
                 false,
@@ -758,10 +577,6 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
     /** Tooltip lines for the tab under the mouse. */
     List<String> hoverLines() {
         if (!isHovering() || draggingBar || onBar() || pressed >= 0) return null;
-        final CloudSession cloud = cloud();
-        if (cloud != null && onStatus()) return List.of(statusText(cloud), "§7" + statusTip(cloud));
-        final List<String> face = faceLines();
-        if (face != null) return face;
         final Tab t = tabAtMouse();
         if (t == null) return null;
         if (t.slot() < 0) return List.of("New plan, or open an existing one");

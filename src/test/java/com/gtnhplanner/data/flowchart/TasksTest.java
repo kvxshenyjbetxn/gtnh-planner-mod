@@ -185,7 +185,7 @@ class TasksTest {
     void aPlanKeepsItsLocalIdThroughASaveAndIsFoundByEitherId() {
         final Graph g = new Graph("Mine");
         final String id = g.planId();
-        final com.gtnhplanner.data.flowchart.Plan plan = com.gtnhplanner.data.flowchart.Plan.cloud("u1");
+        final com.gtnhplanner.data.flowchart.Plan plan = Serializer.decodePlan("{\"graphs\":[]}");
         plan.getGraphs()
             .add(g);
         final com.gtnhplanner.data.flowchart.Plan back = Serializer.decodePlan(Serializer.encodePlan(plan));

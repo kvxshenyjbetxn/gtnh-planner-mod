@@ -145,7 +145,7 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
     }
 
     /**
-     * The GUI rectangle {x, y, w, h} of a part, for the tour: "search" its search field, "shelf:public", "shelf:shared"
+     * The GUI rectangle {x, y, w, h} of a part, for the tour: "search" its search field, "shelf:public"
      * or "shelf:mine" a shelf's key, "tile:N" the Nth setup tile in view (from 0), "all" the whole view; null when not
      * showing.
      */
@@ -157,7 +157,7 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
             return new int[] { f.x, f.y, f.width, f.height };
         }
         if (id.startsWith("shelf:")) {
-            final Shelf want = id.endsWith("mine") ? Shelf.MINE : id.endsWith("shared") ? Shelf.SHARED : Shelf.PUBLIC;
+            final Shelf want = id.endsWith("mine") ? Shelf.MINE : Shelf.PUBLIC;
             for (final Hit h : lastHits) if (h.kind() == Kind.SHELF && want == h.data())
                 return new int[] { a.x + h.x0(), a.y + h.y0(), h.x1() - h.x0(), h.y1() - h.y0() };
             return null;
@@ -188,18 +188,9 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         if (!mine && !feed.started()) feed.restart();
     }
 
-    /** Opens on My plans: the plans that are yours (signed in, the account's list is asked again). */
+    /** Opens on My plans: the plans that are yours. */
     public void showMine() {
         shelf(Shelf.MINE);
-        final com.gtnhplanner.cloud.session.CloudSession cloud = com.gtnhplanner.cloud.session.CloudSession.current();
-        if (cloud != null) cloud.refreshList();
-    }
-
-    /** Opens on Shared with me: the plans other people shared with the account (the list is asked again). */
-    public void showShared() {
-        shelf(Shelf.SHARED);
-        final com.gtnhplanner.cloud.session.CloudSession cloud = com.gtnhplanner.cloud.session.CloudSession.current();
-        if (cloud != null) cloud.refreshList();
     }
 
     /** Opens on the public setups. */
@@ -217,15 +208,14 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         shelf(Shelf.PUBLIC);
     }
 
-    /** The library's shelves: your plans, the plans shared with you (signed in), and the public setups. */
+    /** The library's shelves: your plans, and the public setups. */
     enum Shelf {
         MINE,
-        SHARED,
         PUBLIC
     }
 
     private Shelf shelf = Shelf.MINE;
-    /** Whether the shelf shows plans of the player's own account (My plans or Shared with me), not public setups. */
+    /** Whether the shelf shows the player's own plans, not public setups. */
     boolean mine = true;
     private String mineSearch = "", publicSearch = "";
 
@@ -243,11 +233,6 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         if (shelf != to) scroll = 0;
         shelf = to;
         if (!mine && !feed.started()) feed.restart();
-    }
-
-    /** Whether the Shared with me shelf shows: while signed in. */
-    private static boolean hasShared() {
-        return com.gtnhplanner.library.Account.signedIn();
     }
 
     /** Shows the setups that make a resource ({@code kind:id}, as Factory Flow writes them). */
@@ -364,21 +349,11 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         Hyb.rect(0, 0, w, HEAD_H, 0xFF2A2D33);
         Hyb.rect(0, HEAD_H - 1, w, 1, Hyb.RING);
         int x = PAD;
-        final int shared = sharedCount(), own = Plan.getInstance()
+        final int own = Plan.getInstance()
             .getGraphs()
-            .size() - shared;
+            .size();
         final String publicCount = feed.total() < 0 ? "..." : Fmt.compact(feed.total());
-        // The long names when the header has room for them and a search box; else the short ones.
-        final boolean roomy = PAD + shelfW("MY PLANS", Integer.toString(own))
-            + 6
-            + (hasShared() ? shelfW("SHARED WITH ME", Integer.toString(shared)) + 6 : 0)
-            + shelfW("COMMUNITY", publicCount)
-            + 12
-            + 100
-            + 30 <= w;
         x = shelfTab(x, "MY PLANS", Integer.toString(own), Shelf.MINE, hover) + 6;
-        if (hasShared())
-            x = shelfTab(x, roomy ? "SHARED WITH ME" : "SHARED", Integer.toString(shared), Shelf.SHARED, hover) + 6;
         x = shelfTab(x, "COMMUNITY", publicCount, Shelf.PUBLIC, hover) + 12;
         // Right to left: close, then the public list's version, tier and sort.
         int right = w - PAD;
@@ -607,16 +582,6 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
 
     // region My plans
 
-    /** How many of the player's plans were shared by someone else. */
-    private int sharedCount() {
-        final com.gtnhplanner.cloud.session.CloudSession cloud = com.gtnhplanner.cloud.session.CloudSession.current();
-        if (cloud == null) return 0;
-        int n = 0;
-        for (final Graph g : Plan.getInstance()
-            .getGraphs()) if (cloud.shared(g)) n++;
-        return n;
-    }
-
     private static int shelfW(final String label, final String count) {
         return Hyb.width(label) + 5 + Hyb.width(count) + 6;
     }
@@ -637,22 +602,16 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
     }
 
     /**
-     * The player's own plans, or the ones shared with them, the most recently open first; My plans starts with a tile
-     * for a new one.
+     * The player's own plans, sorted as chosen; My plans starts with a tile for a new one.
      */
     private void drawMine(final int top, final int h, final float z, final Hit hover) {
         final Plan plan = Plan.getInstance();
         final List<Graph> graphs = plan.getGraphs();
-        final com.gtnhplanner.cloud.session.CloudSession cloud = com.gtnhplanner.cloud.session.CloudSession.current();
-        final boolean sharedShelf = shelf == Shelf.SHARED;
         final String f = searchText.trim()
             .toLowerCase(Locale.ROOT);
         final List<Integer> shown = new ArrayList<>();
-        final boolean filtered = !sharedShelf
-            && (myMaxTier >= 0 || myMaxPower >= 0 || !myMakes.isEmpty() || !myTakes.isEmpty());
-        for (final int i : plan.ordered(sharedShelf ? Plan.Sort.LAST_OPENED : mySort)) {
-            final boolean theirs = cloud != null && cloud.shared(graphs.get(i));
-            if (theirs != sharedShelf) continue;
+        final boolean filtered = myMaxTier >= 0 || myMaxPower >= 0 || !myMakes.isEmpty() || !myTakes.isEmpty();
+        for (final int i : plan.ordered(mySort)) {
             if (filtered && !com.gtnhplanner.data.flowchart.PlanStats.passes(
                 graphs.get(i)
                     .getStats(),
@@ -667,7 +626,7 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         }
         final int cols = columns(), tw = tileW(), y0 = top + PAD - scroll;
         int n = 0;
-        if (f.isEmpty() && !filtered && !sharedShelf) {
+        if (f.isEmpty() && !filtered) {
             newTile(PAD, y0, tw, hover);
             n = 1;
         }
@@ -677,8 +636,7 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
             n++;
         }
         if (n == 0) Hyb.textCentered(
-            sharedShelf && f.isEmpty() ? "Nothing shared with you yet"
-                : filtered ? "No plan fits those filters." : "No plan by that name.",
+            filtered ? "No plan fits those filters." : "No plan by that name.",
             (PAD + gridRight()) / 2f,
             top + (h - top) / 2f,
             Hyb.MUTED);
@@ -740,15 +698,7 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         if (!blurb.isEmpty()) Hyb.text(Hyb.fit(blurb, x + w - 6 - (x + 34)), x + 34, y + 27, Hyb.MUTED);
         final String when = g.getLastOpen() > 0 ? "last open " + agoMs(g.getLastOpen()) : "not opened yet";
         Hyb.text(when, x + 6, y + TILE_H - 13, Hyb.MUTED);
-        // A plan someone shared with the player says whose it is.
-        final com.gtnhplanner.cloud.session.CloudSession cloud = com.gtnhplanner.cloud.session.CloudSession.current();
-        final String by = cloud == null ? null : cloud.sharedBy(g);
-        if (by != null) Hyb.textRight(
-            Hyb.fit("shared by " + by, w / 2),
-            x + w - 6,
-            y + TILE_H - 13,
-            0xFF9FD9E6);
-        else if (g.getPostId() != null) Hyb.textRight("posted", x + w - 6, y + TILE_H - 13, 0xFF9FD9E6);
+        if (g.getPostId() != null) Hyb.textRight("posted", x + w - 6, y + TILE_H - 13, 0xFF9FD9E6);
         hits.add(new Hit(Kind.MY_TILE, x, y, x + w, y + TILE_H, slot));
     }
 
@@ -815,7 +765,7 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         rows.add(
             new PickList.Entry(
                 null,
-                session.shared(g) ? "Leave plan" : "Delete plan",
+                "Delete plan",
                 "",
                 Hyb.RED_INK,
                 false,
@@ -998,14 +948,7 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         final CommunityApi.Query q = feed.query();
         switch (hit.kind()) {
             case CLOSE -> close.run();
-            case SHELF -> {
-                shelf((Shelf) hit.data());
-                if (hit.data() != Shelf.PUBLIC) {
-                    final com.gtnhplanner.cloud.session.CloudSession cloud = com.gtnhplanner.cloud.session.CloudSession
-                        .current();
-                    if (cloud != null) cloud.refreshList();
-                }
-            }
+            case SHELF -> shelf((Shelf) hit.data());
             case MY_POSTS -> refilter(q.withMine(!q.mine()));
             case MINE_CLEAR -> refilter(q.withMine(false));
             case MY_TILE -> openPlan((Integer) hit.data());
@@ -1452,8 +1395,7 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
             case VERSION -> List.of("Filter by pack version");
             case MAKES_CLEAR -> List.of("Clear this filter");
             case SHELF -> hit.data() == Shelf.MINE ? List.of("My plans: every plan of yours, open or closed")
-                : hit.data() == Shelf.SHARED ? List.of("Shared with me: plans other players shared with your account")
-                    : List.of("Setups other players posted to Community");
+                : List.of("Setups other players posted to Community");
             case MY_TILE -> List.of(
                 Plan.getInstance()
                     .getGraphs()

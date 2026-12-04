@@ -12,7 +12,6 @@ import com.google.gson.JsonObject;
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.api.PlanAPI;
 import com.gtnhplanner.cloud.map.CloudGame;
-import com.gtnhplanner.cloud.net.LiveClient;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.Port;
 import com.gtnhplanner.importer.NodeMaker;
@@ -48,8 +47,7 @@ public final class GameCloud implements CloudGame {
     public static String worldKey() {
         final String path = NEIClientConfig.getWorldPath();
         if (path == null || path.isEmpty()) return "";
-        if (path.startsWith("remote/")) return "server:" + LiveClient.serverHash(path)
-            .substring(0, 16);
+        if (path.startsWith("remote/")) return "server:" + hash(path).substring(0, 16);
         final File f = new File(
             PlanAPI.getSaveFile()
                 .getParentFile(),
@@ -67,8 +65,20 @@ public final class GameCloud implements CloudGame {
             return "world:" + id;
         } catch (final IOException e) {
             GtnhPlanner.LOG.warn("Could not keep this world's id; its placements go under its name", e);
-            return "world:" + LiveClient.serverHash(path)
-                .substring(0, 16);
+            return "world:" + hash(path).substring(0, 16);
+        }
+    }
+
+    /** SHA-256, hex, of a server address or world name. */
+    private static String hash(final String text) {
+        try {
+            final byte[] d = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(text.getBytes(StandardCharsets.UTF_8));
+            final StringBuilder sb = new StringBuilder();
+            for (final byte b : d) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (final java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 

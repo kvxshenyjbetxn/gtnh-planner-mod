@@ -32,7 +32,7 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
 - Everything must fit GTNH's defaults (1080p, GUI scale 4, the pack's NEI panel): a planner 440 board px wide at the
   gear's Normal Size and 330 at Large (`call 'window?w=1920&h=1080&scale=4&size=3'`; the dev game at scale 2 hides
   it). The top bar is one row that never wraps, as the website's (`ui/TopBar`, `TopBarFit`, pure and tested): the tabs give
-  way first (they scroll, the open one kept in view; faces fold to two and a count, `PlanTabs.end`), then Plans, Share
+  way first (they scroll, the open one kept in view), then Plans, Share
   and Sign in show only their pictures beside feedback, settings and help, then the gaps tighten; the open tab and +
   always stay. The overview gives way too (`RailFit`): the board keeps its toolbar on one row (`BoardToolbar.leastOneRow`),
   so the overview shrinks toward 160 and then folds (at Large it is folded), never over the player's own fold. Popups open inside the planner's own panel, never under NEI's list (`Popup.room`, `openCentred`); a box taller
@@ -243,7 +243,7 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   page; `newboard=<name>`, `add=<title>&status=`, `task=<id>&comment=<text>&by=<id>&name=<name>&ago=<minutes>`,
   `assign=<id>` and `block=<id>`/`unblock=<id>` set a board up to look at; `view=board|chain` and `select=<id>` drive
   the chain view).
-- The top bar (`ui/TopBar`) holds account things only: tabs and +, live status and faces, Plans, Share, the account
+- The top bar (`ui/TopBar`) holds account things only: tabs and +, Plans, Share, the account
   key (Sign in, or the account's face with a menu of the username and Sign out), feedback, settings, help; short of
   room Plans, Share and Sign in are picture keys (`BoardScreen.pictureKey`), their tips leading with their names. The
   overview's width is the player's: a handle on its board-side edge (`ui/RailHandle`, below the toolbar's row, 2 px over
@@ -254,32 +254,14 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   or Avg is the overview's own key). The rate unit's fifth setting is EU (the website's): each port reads the EU its
   card spends per unit through it and the overview's inputs and outputs the whole plan's average draw per unit
   (`BoardSession.energyView`, `euEach`, `Fmt.euEach`); `rateUnit()` stays the clock, for typed rates, wires and drawers.
-  Signed in, every plan is in the account from the
-  moment it exists (`CloudSession.makeable`); being added to a plan arrives as `shared` (a board notice with Open, or a
-  chat line with a clickable [Open], `client/OpenPlanCommand`) and the Library's Shared with me shelf lists them.
-- Cloud plans and live co-editing (the owner, 2026-10-14; `docs/design/cloud-live.md` is the contract with the
-  website, whose side is on its branch `cloud-live`, worktree `C:\Users\jack\ff-cloud`): signed in, the planner's
-  plans are the account's (own and shared), saved as every edit is made, the same on every device; signed out,
-  nothing changes. Cloud mode starts only once the site's live service answers (`/live/health`), so before the
-  rollout signed-in players keep their world plans. The layers: `cloud/net` (`LiveSocket` on Minecraft's netty, ws
-  and wss; `LiveClient`, the protocol; `CloudApi`, the REST routes), `cloud/store` (`CloudCache`, this device's copy
-  and pending batches; `Migration`, a world's plans uploaded once, local save kept), `cloud/sync` (`LiveOps`,
-  `LiveState`: the op engine both sides share, checked on the website's `live-vectors.json`), `cloud/map`
-  (`CloudPlans`: the board to and from the website's plan, each thing carrying the game's own data under
-  `gtnhplanner`, read back exactly while the website left it alone; groups are its pockets, each thing placed from its
-  pocket's frame; every drawing an annotation; a buffer its storage with wires both ways; port rates, setting pins
-  and leftover splits the plan's own fields in the website's words, `PlanPins`; docs/design/cloud-live.md has the
-  whole mapping), `cloud/session` (`CloudSession` per account,
-  `LiveDoc` per open plan, wired through `CloudHooks`). Every save sends the board's changes as a batch (kept on disk
-  first); others' batches are read in once a tick while the board is at rest; undo on a cloud plan takes back only
-  the player's own edits. Presence is `ui/live/` (`PresenceOut` sends cursor, selection and view at most 10 a
-  second; `Peers` draws others' cursors and selection rings, and their faces in the tab strip). Share with people is
-  the Share menu's dialog (the people in this game first, from `/live/nearby` with the tab list's names, then an
-  account search); "Publish to library" is the old Share to library. `call cloud` reports the state (`fake=N` adds
-  stand-in people); `PLANNH_LIBRARY_URL=http://localhost:3000 tools/dev/mc.sh start` keeps a dev game off the real
-  site. End to end: the website's `npm run dev:local` (site :3000, live ws://localhost:3001/live, local Postgres),
-  `tools/dev/mock-live.mjs` without the website. Nothing of this reaches players before the owner's rollout
-  (staging at new.gtnhplanner.com, then a one-line Caddy switch; the website's `docs/live-rollout.md`).
+- Plans stay on this computer; there is no online mode. Older versions kept signed-in players' plans in a cloud cache
+  (`<game dir>/gtnhplanner/cloud/<account>/`), which `cloud/store/CloudImport` brings into each world once, offline: on
+  loading a world's plans (`Plan.loadPlan`), unless `cloud-imported.txt` sits beside its `plans.dat`, every cached
+  doc (`CloudCacheReader`: last confirmed plan plus the batches still waiting, applied through `cloud/sync/LiveState`,
+  read by `cloud/map/CloudPlans`) becomes a plan of that world, a slot with the same `Graph.cloudKey` replaced, the rest
+  added (cloud key kept: it is the plan's id for task links), tabs and pins from `device.json` and `pins.json`. The save
+  is backed up first (`-before-cloud-import`), the marker written, the cache never touched. No cache, nothing happens.
+  `cloud/map` and `cloud/sync` are kept only for this and are checked by `live-vectors.json`.
 - On the board a left press on anything (a card's keys and chips too, a drawer's, a note's) is a click when let go
   within 6 GUI pixels (`BoardCanvas.DRAG_SLOP`; tabs and task cards too) and acts then; moved further, it carries the thing. Carried things
   glide (about 120 ms) between 10 px grid spots and never land on another card or drawer: each frame they go to the
@@ -356,7 +338,7 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   in `screenshots/` or copied, carrying the plan as the website's pictures do (`library/PlanImage`: a `tEXt` chunk
   before `IEND`, and a strip of pixels along the foot that a chat or the clipboard keeps; either side opens the other's,
   `src/test/resources/plan-pictures/` holds one the website made). The Share menu has the website's rows (the owner, 2026-10-14: a post is a copy, like an
-  uploaded file, and nothing follows the plan by itself), after the cloud's Share with people: Publish to library, or
+  uploaded file, and nothing follows the plan by itself): Publish to library, or
   Update in library and Publish as new post for a plan posted (`AccountForms.shareRows`, also in a tab's and a plan
   tile's menu),
   Copy plan link (the website's `#p=` link, `FfPlanCode.encode`, from the plan as `Posting.write` sends it), Copy

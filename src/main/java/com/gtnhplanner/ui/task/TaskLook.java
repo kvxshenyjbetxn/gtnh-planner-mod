@@ -9,13 +9,9 @@ import java.util.Locale;
 
 import javax.annotation.Nullable;
 
-import com.gtnhplanner.cloud.net.LiveClient;
-import com.gtnhplanner.cloud.session.CloudSession;
-import com.gtnhplanner.cloud.session.LiveDoc;
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Tasks;
 import com.gtnhplanner.library.Account;
-import com.gtnhplanner.ui.live.Peers;
 import com.gtnhplanner.ui.theme.Hyb;
 
 /**
@@ -196,57 +192,17 @@ public final class TaskLook {
         return by != null && (by.equals(LOCAL) || by.equals(Account.userId()));
     }
 
-    /**
-     * Someone's name by account id: the player's own, else as a shared plan's room names its owner, members and who
-     * is in it, else the name their comments on the plan carry; null if none.
-     */
+    /** Someone's name by account id: the player's own, else the name their comments on the plan carry; null if none. */
     @Nullable
     public static String nameOf(final Graph g, final String id) {
         if (id.equals(Account.userId())) return Account.username();
         if (id.equals(LOCAL)) return YOU;
-        for (final Person p : people(g)) if (p.id()
-            .equals(id)) return p.name();
-        final LiveDoc d = live(g);
-        if (d != null) for (final LiveClient.Person p : d.present()) if (p.id()
-            .equals(id)) return p.username();
         for (final Tasks.Comment c : g.taskComments) if (c.by()
             .equals(id)
             && !c.byName()
                 .isEmpty())
             return c.byName();
         return null;
-    }
-
-    /** Someone who may be given a task: an account and its name. */
-    public record Person(String id, String name) {}
-
-    /**
-     * Who may be given a task on a cloud plan: its owner and its members (the player among them), as its room last
-     * said; the player alone before it has. Empty for a plan on this computer.
-     */
-    public static List<Person> people(final Graph g) {
-        final LiveDoc d = live(g);
-        if (d == null) return List.of();
-        final java.util.Map<String, Person> out = new java.util.LinkedHashMap<>();
-        if (d.owner() != null) out.put(
-            d.owner()
-                .id(),
-            new Person(
-                d.owner()
-                    .id(),
-                d.owner()
-                    .username()));
-        for (final LiveClient.Member m : d.members()) out.putIfAbsent(m.id(), new Person(m.id(), m.username()));
-        final String me = Account.userId();
-        if (me != null) out.putIfAbsent(me, new Person(me, myName()));
-        return List.copyOf(out.values());
-    }
-
-    /** The cloud plan behind a board, or null. */
-    @Nullable
-    private static LiveDoc live(final Graph g) {
-        final CloudSession s = CloudSession.current();
-        return s == null ? null : s.doc(g);
     }
 
     /** Up to two initials: a name's first letter, or the first letters of its first two words. */
@@ -264,12 +220,18 @@ public final class TaskLook {
             .toUpperCase(Locale.ROOT);
     }
 
-    /**
-     * A face's colour by account id: the one the live service gives the account, so a person is the same colour on the
-     * task board, their cursor and the website.
-     */
+    /** Twelve colours readable on the dark board, one per person. */
+    private static final int[] FACE_COLOURS = { 0xFFE5484D, 0xFFF76B15, 0xFFFFC53D, 0xFF46A758, 0xFF12A594, 0xFF00A2C7,
+        0xFF0090FF, 0xFF3E63DD, 0xFF8E4EC6, 0xFFD6409F, 0xFFA18072, 0xFF868E2B };
+
+    /** A face's colour by account id: FNV-1a over the id, so a person is always the same colour. */
     public static int faceColour(final String id) {
-        return Peers.colourOf(id);
+        int hash = 0x811c9dc5;
+        for (int i = 0; i < id.length(); i++) {
+            hash ^= id.charAt(i);
+            hash *= 0x01000193;
+        }
+        return FACE_COLOURS[Integer.remainderUnsigned(hash, FACE_COLOURS.length)];
     }
 
     public static final int FACE = 12;

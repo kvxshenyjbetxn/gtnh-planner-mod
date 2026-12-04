@@ -19,38 +19,31 @@ class TopBarFitTest {
 
     @Test
     void aRoomyBarKeepsItsLabels() {
-        assertEquals(TopBarFit.ROOMY, TopBarFit.step(900, KEYS, MANY, 0));
+        assertEquals(TopBarFit.ROOMY, TopBarFit.step(900, KEYS, MANY));
     }
 
     @Test
     void theTabsGiveWayToTwoWholeTabsBeforeTheKeysTurnToPictures() {
         // Room for the labelled keys and two whole tabs: still labels.
-        assertEquals(TopBarFit.ROOMY, TopBarFit.step(KEYS[0] + TopBarFit.ROOM_TWO, KEYS, MANY, 0));
+        assertEquals(TopBarFit.ROOMY, TopBarFit.step(KEYS[0] + TopBarFit.ROOM_TWO, KEYS, MANY));
         // A pixel less: pictures.
-        assertEquals(TopBarFit.PICTURES, TopBarFit.step(KEYS[0] + TopBarFit.ROOM_TWO - 1, KEYS, MANY, 0));
+        assertEquals(TopBarFit.PICTURES, TopBarFit.step(KEYS[0] + TopBarFit.ROOM_TWO - 1, KEYS, MANY));
         // Then down to one whole tab, and the gaps tighten.
-        assertEquals(TopBarFit.PICTURES, TopBarFit.step(KEYS[1] + TopBarFit.ROOM_ONE, KEYS, MANY, 0));
-        assertEquals(TopBarFit.TIGHT, TopBarFit.step(KEYS[1] + TopBarFit.ROOM_ONE - 1, KEYS, MANY, 0));
+        assertEquals(TopBarFit.PICTURES, TopBarFit.step(KEYS[1] + TopBarFit.ROOM_ONE, KEYS, MANY));
+        assertEquals(TopBarFit.TIGHT, TopBarFit.step(KEYS[1] + TopBarFit.ROOM_ONE - 1, KEYS, MANY));
     }
 
     @Test
     void gtnhDefaultsAtNormalAndLarge() {
         // 440 and 330 board px, less the bar's padding: pictures at both, the tabs with a whole tab beside them.
-        assertEquals(TopBarFit.PICTURES, TopBarFit.step(432, KEYS, MANY, 12));
-        assertEquals(TopBarFit.PICTURES, TopBarFit.step(322, KEYS, MANY, 12));
+        assertEquals(TopBarFit.PICTURES, TopBarFit.step(432, KEYS, MANY));
+        assertEquals(TopBarFit.PICTURES, TopBarFit.step(322, KEYS, MANY));
         // One plan with a short name fits beside the labels at Normal.
-        assertEquals(TopBarFit.ROOMY, TopBarFit.step(432, KEYS, 70 + 2 + 20, 12));
-    }
-
-    @Test
-    void theEndOfTheStripCountsAgainstTheTabs() {
-        final int room = KEYS[0] + TopBarFit.ROOM_TWO;
-        assertEquals(TopBarFit.ROOMY, TopBarFit.step(room, KEYS, MANY, 0));
-        assertEquals(TopBarFit.PICTURES, TopBarFit.step(room, KEYS, MANY, 30));
+        assertEquals(TopBarFit.ROOMY, TopBarFit.step(432, KEYS, 70 + 2 + 20));
     }
 
     @Test
     void tooNarrowForEvenThatTheKeysStayAndTheTabsTakeWhatIsLeft() {
-        assertEquals(TopBarFit.TIGHT, TopBarFit.step(150, KEYS, MANY, 0));
+        assertEquals(TopBarFit.TIGHT, TopBarFit.step(150, KEYS, MANY));
     }
 }

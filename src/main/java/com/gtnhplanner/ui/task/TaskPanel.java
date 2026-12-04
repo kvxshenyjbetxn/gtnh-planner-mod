@@ -1446,11 +1446,8 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
                 return at + s.lines()
                     .size() * LINE;
             }
-            final boolean shared = !TaskLook.people(graph())
-                .isEmpty();
-            final String s = shared ? "Assign"
-                : t.assignees()
-                    .contains(me) ? "Unassign me" : "Assign me";
+            final String s = t.assignees()
+                .contains(me) ? "Unassign me" : "Assign me";
             final int kw = Math.min(w, Hyb.width(s) + 12);
             if (draw) {
                 Hyb.bevel(
@@ -1464,7 +1461,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
                     0,
                     1);
                 Hyb.text(s, x + 6, at + 4, Hyb.INK);
-                pageHits.add(new Hit(Kind.ASSIGN, x, at, x + kw, at + KEY_H, shared ? Boolean.TRUE : null));
+                pageHits.add(new Hit(Kind.ASSIGN, x, at, x + kw, at + KEY_H, null));
             }
             return at + KEY_H;
         }
@@ -1490,7 +1487,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
             switch (hit.kind()) {
                 case STATUS -> pickStatus(t, hit);
                 case PRIORITY -> pickPriority(t, hit);
-                case ASSIGN -> assign(t, hit);
+                case ASSIGN -> assign(t);
                 case SIGN_IN -> {
                     Hyb.click();
                     com.gtnhplanner.ui.library.AccountForms.signIn(session.panel(), () -> {});
@@ -1695,53 +1692,15 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
         Sfx.TICK.play(1f + 0.1f * s.ordinal());
     }
 
-    /** The Assign key: on a shared plan, a menu of its people; on a plan of this computer, yourself on or off. */
-    private void assign(final Tasks.Task t, final Hit key) {
+    /** The Assign key: yourself on or off. */
+    private void assign(final Tasks.Task t) {
         final String me = Account.userId();
         if (me == null) return;
-        if (key.data() != null) {
-            Hyb.click();
-            pickPeople(t, key);
-            return;
-        }
         final List<String> next = new ArrayList<>(t.assignees());
         final boolean on = !next.remove(me);
         if (on) next.add(me);
         put(x -> TaskEdits.withAssignees(x, next));
         (on ? Sfx.TOGGLE_ON : Sfx.TOGGLE_OFF).play();
-    }
-
-    /** A shared plan's owner and members, under the Assign key: a pick puts them on the task or takes them off. */
-    private void pickPeople(final Tasks.Task t, final Hit key) {
-        final String me = Account.userId();
-        final List<PickList.Entry> rows = new ArrayList<>();
-        for (final TaskLook.Person p : TaskLook.people(graph())) {
-            final boolean on = t.assignees()
-                .contains(p.id());
-            rows.add(
-                new PickList.Entry(
-                    null,
-                    p.id()
-                        .equals(me) ? p.name() + " (you)" : p.name(),
-                    on ? "On it" : "",
-                    Hyb.INK,
-                    on,
-                    () -> {
-                        final Tasks.Task now = task();
-                        if (now == null) return;
-                        final List<String> next = new ArrayList<>(now.assignees());
-                        final boolean add = !next.remove(p.id());
-                        if (add) next.add(p.id());
-                        put(x -> TaskEdits.withAssignees(x, next));
-                        (add ? Sfx.TOGGLE_ON : Sfx.TOGGLE_OFF).play();
-                    },
-                    TaskLook.faceColour(p.id())));
-        }
-        Popup.open(
-            session.panel(),
-            PickList.popup("gtnhplanner_task_people", "Who is on it", rows, rows.size() > 8, 150),
-            getArea().x + key.x0(),
-            getArea().y + BAR + key.y1() - page.scroll + 2);
     }
 
     /** Opens another task of the board in this box's place. */
@@ -1848,7 +1807,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
             case CLOSE -> Tip.of("Close (Esc)");
             case STATUS -> Tip.of("Move it to another column");
             case PRIORITY -> Tip.of("How pressing it is");
-            case ASSIGN -> Tip.of(hit.data() != null ? "Choose who is on it" : "Put yourself on it or take yourself off");
+            case ASSIGN -> Tip.of("Put yourself on it or take yourself off");
             case SIGN_IN -> Tip.of("Sign in to your account");
             case BOX -> s == null ? null
                 : Tip.of(

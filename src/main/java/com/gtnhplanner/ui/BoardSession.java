@@ -16,8 +16,6 @@ import net.minecraft.item.ItemStack;
 
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.api.PlanAPI;
-import com.gtnhplanner.cloud.session.CloudSession;
-import com.gtnhplanner.cloud.session.LiveDoc;
 import com.gtnhplanner.data.flowchart.Drawer;
 import com.gtnhplanner.data.flowchart.Edge;
 import com.gtnhplanner.data.flowchart.Graph;
@@ -110,9 +108,6 @@ public final class BoardSession {
         solver.close();
         settleLive(true);
         PlanAPI.save();
-        // The others see this player go: no cursor, nothing selected.
-        presenceOut.leave();
-        peers.stop();
         if (current == this) current = null;
     }
 
@@ -1425,13 +1420,9 @@ public final class BoardSession {
         editLayout(change);
     }
 
-    /**
-     * The open plan's card as a task link: this plan's id and the card's id as the plan spells it (a card the website
-     * made keeps the website's).
-     */
+    /** The open plan's card as a task link: this plan's id and the card's id. */
     public Tasks.Link linkOf(final UUID nodeId) {
-        final LiveDoc live = live();
-        return new Tasks.Link(graph.planId(), live != null ? live.planId("node", nodeId) : nodeId.toString());
+        return new Tasks.Link(graph.planId(), nodeId.toString());
     }
 
     /** The plan a link is on, among the player's plans; null when it is gone. */
@@ -1533,16 +1524,10 @@ public final class BoardSession {
         return most;
     }
 
-    /** The player's task boards that can be added to now (a plan whose body has not come yet cannot be). */
+    /** The player's task boards. */
     public List<Graph> taskBoards() {
         final List<Graph> out = new ArrayList<>();
-        final CloudSession cloud = CloudSession.current();
-        for (final Graph g : slots()) {
-            if (!Tasks.TASKS.equals(g.getPrimaryView())) continue;
-            final LiveDoc d = cloud == null ? null : cloud.doc(g);
-            if (d != null && !d.known() && !d.creating()) continue;
-            out.add(g);
-        }
+        for (final Graph g : slots()) if (Tasks.TASKS.equals(g.getPrimaryView())) out.add(g);
         return out;
     }
 
@@ -1674,33 +1659,18 @@ public final class BoardSession {
     // region Undo, plan slots, board keys
 
     public boolean canUndo() {
-        final LiveDoc shared = live();
-        if (shared != null) return shared.canUndo();
         return PlanAPI.undoHistory(graph)
             .canUndo();
     }
 
     public boolean canRedo() {
-        final LiveDoc shared = live();
-        if (shared != null) return shared.canRedo();
         return PlanAPI.undoHistory(graph)
             .canRedo();
     }
 
-    /**
-     * Undoes the last edit. On a cloud plan, only this player's own edits are undone (the inverse of each, sent as a
-     * new edit: a field someone changed since goes back too); a local plan goes back to the snapshot before.
-     */
+    /** Undoes the last edit: the plan goes back to the snapshot before. */
     public void undo() {
         settleLive(true);
-        if (live() != null) {
-            if (CloudSession.current()
-                .undo(graph)) {
-                follow();
-                Sfx.UNDO.play();
-            } else Sfx.DENY.play();
-            return;
-        }
         if (!canUndo()) {
             Sfx.DENY.play();
             return;
@@ -1713,14 +1683,6 @@ public final class BoardSession {
 
     public void redo() {
         settleLive(true);
-        if (live() != null) {
-            if (CloudSession.current()
-                .redo(graph)) {
-                follow();
-                Sfx.REDO.play();
-            } else Sfx.DENY.play();
-            return;
-        }
         if (!canRedo()) {
             Sfx.DENY.play();
             return;
@@ -1730,54 +1692,6 @@ public final class BoardSession {
                 .redo(graph));
         Sfx.REDO.play();
     }
-
-    // region The open plan as a cloud plan (presence and sharing build on this)
-
-    /**
-     * The open plan as one of the signed-in account's cloud plans: its room, who is in it, presence out and in. Null
-     * for a plan on this computer (signed out, or the tour's).
-     */
-    @Nullable
-    public LiveDoc live() {
-        final CloudSession cloud = CloudSession.current();
-        return cloud == null ? null : cloud.doc(graph);
-    }
-
-    /** Whether something is in hand on the board (set by the canvas). */
-    private java.util.function.BooleanSupplier inHand = () -> false;
-
-    public void setInHand(final java.util.function.BooleanSupplier inHand) {
-        this.inHand = inHand;
-    }
-
-    /**
-     * Whether the board is in the middle of a change to {@code g}: a wheel spin not settled yet, or something in hand.
-     * Others' edits wait until it is at rest.
-     */
-    public boolean busyWith(final Graph g) {
-        return !closed && g == graph && (liveBefore != null || inHand.getAsBoolean());
-    }
-
-    private final com.gtnhplanner.ui.live.Peers peers = new com.gtnhplanner.ui.live.Peers();
-    private final com.gtnhplanner.ui.live.PresenceOut presenceOut = new com.gtnhplanner.ui.live.PresenceOut();
-
-    /** The other people in the open plan, following its room (nobody, for a plan on this computer). */
-    public com.gtnhplanner.ui.live.Peers peers() {
-        peers.follow(live());
-        return peers;
-    }
-
-    /** Where this player is on the board, for the others in the plan: the board samples it as it draws. */
-    public com.gtnhplanner.ui.live.PresenceOut presenceOut() {
-        return presenceOut;
-    }
-
-    /** Tells the open plan's room where this player is, when anything changed: at most ten times a second. */
-    public void sendPresence() {
-        presenceOut.update(live(), graph, selection);
-    }
-
-    // endregion
 
     /**
      * Puts a graph restored by undo or redo into the active slot. The view is not part of an edit, so it carries over;
@@ -1936,10 +1850,7 @@ public final class BoardSession {
         Sfx.ADJUST.play();
     }
 
-    /**
-     * Removes a plan slot; the last one stays. A cloud plan is deleted from the account, or left when it is shared with
-     * the player.
-     */
+    /** Removes a plan slot; the last one stays. */
     public void deleteSlot(final int index) {
         final Plan plan = Plan.getInstance();
         if (index < 0 || index >= plan.getGraphs()
@@ -1947,21 +1858,11 @@ public final class BoardSession {
         final Graph g = plan.getGraphs()
             .get(index);
         final String name = g.getName();
-        final boolean leaving = shared(g);
-        final CloudSession cloud = CloudSession.current();
-        if (cloud != null && plan.getGraphs()
-            .size() > 1) cloud.deleting(g);
         plan.removeSlot(index);
         follow();
         PlanAPI.save();
         Sfx.NOTE_CRUMPLE.play();
-        flash(Severity.INFO, (leaving ? "Left '" : "Deleted '") + name + "'");
-    }
-
-    /** Whether a plan is a cloud plan someone else shared with the player: theirs to leave, never to delete. */
-    public boolean shared(final Graph g) {
-        final CloudSession cloud = CloudSession.current();
-        return cloud != null && cloud.doc(g) != null && cloud.shared(g);
+        flash(Severity.INFO, "Deleted '" + name + "'");
     }
 
     /**
@@ -2025,12 +1926,10 @@ public final class BoardSession {
         if (index < 0 || index >= slots().size()) return;
         final String name = slots().get(index)
             .getName();
-        // A plan someone shared is theirs: the player leaves it, and it stays in its owner's account.
-        final boolean leave = shared(slots().get(index));
         final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = List.of(
             new com.gtnhplanner.ui.popup.PickList.Entry(
                 null,
-                leave ? "Leave it" : "Delete it",
+                "Delete it",
                 "",
                 Hyb.RED_INK,
                 false,
@@ -2038,12 +1937,8 @@ public final class BoardSession {
             com.gtnhplanner.ui.popup.PickList.Entry.of("Keep it", () -> {}));
         com.gtnhplanner.ui.popup.Popup.open(
             panel,
-            com.gtnhplanner.ui.popup.PickList.popup(
-                "gtnhplanner_delete",
-                leave ? "Leave '" + name + "'?" : "Delete '" + name + "' for good?",
-                rows,
-                false,
-                150),
+            com.gtnhplanner.ui.popup.PickList
+                .popup("gtnhplanner_delete", "Delete '" + name + "' for good?", rows, false, 150),
             x,
             y);
     }
@@ -3708,28 +3603,6 @@ public final class BoardSession {
         final int seconds) {
         flash = new Notice(severity, text, List.of(), label, action);
         flashUntil = System.currentTimeMillis() + seconds * 1000L;
-    }
-
-    /**
-     * Opens the plan with this key (the account's plans, {@code <ownerId>:<designId>}) in a tab, as the open plan;
-     * false
-     * when it has not arrived in the planner (the account's list is asked again).
-     */
-    public boolean openPlanByKey(final String key) {
-        final Plan plan = Plan.getInstance();
-        for (int i = 0; i < plan.getGraphs()
-            .size(); i++) {
-            if (!plan.getGraphs()
-                .get(i)
-                .isPlan(key)) continue;
-            switchSlot(i);
-            if (plan.getActiveIndex() != i) return false;
-            return true;
-        }
-        final CloudSession cloud = CloudSession.current();
-        if (cloud != null) cloud.refreshList();
-        flash(Severity.INFO, "That plan is on its way: try again in a moment");
-        return false;
     }
 
     /**

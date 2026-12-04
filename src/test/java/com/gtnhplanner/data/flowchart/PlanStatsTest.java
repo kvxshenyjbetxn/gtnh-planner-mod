@@ -80,7 +80,7 @@ class PlanStatsTest {
 
     @Test
     void savesWithTheSlot() {
-        final Plan p = Plan.cloud("x");
+        final Plan p = Serializer.decodePlan("{\"graphs\":[]}");
         final Graph g = new Graph("Saved");
         final PlanStats s = new PlanStats(8, 1, 2, List.of("a"), List.of());
         g.setStats(s);

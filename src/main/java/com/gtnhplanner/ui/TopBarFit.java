@@ -26,13 +26,12 @@ public final class TopBarFit {
 
     /**
      * The dress for a bar whose keys leave the tabs {@code room} less their width at each dress ({@code keys}, the gap
-     * before them counted), where the tabs and "+" take {@code want} at their own widths and the strip's end (who is
-     * here, the account's status) takes {@code end} at its least.
+     * before them counted), where the tabs and "+" take {@code want} at their own widths.
      */
-    public static int step(final int room, final int[] keys, final int want, final int end) {
+    public static int step(final int room, final int[] keys, final int want) {
         for (int step = ROOMY; step < TIGHT; step++) {
             final int keep = Math.min(want, step == ROOMY ? ROOM_TWO : ROOM_ONE);
-            if (room - keys[step] - end >= keep) return step;
+            if (room - keys[step] >= keep) return step;
         }
         return TIGHT;
     }

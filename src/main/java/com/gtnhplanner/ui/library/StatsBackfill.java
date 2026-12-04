@@ -91,8 +91,7 @@ final class StatsBackfill {
     /** The queue is empty: save what was worked out, once, and let the solver go. */
     private void finish() {
         stop();
-        if (changed && !Plan.getInstance()
-            .isCloud()) PlanAPI.save();
+        if (changed) PlanAPI.save();
         changed = false;
         done = 0;
     }
@@ -103,8 +102,7 @@ final class StatsBackfill {
         solver = null;
         job = null;
         jobInput = null;
-        if (changed && !Plan.getInstance()
-            .isCloud()) PlanAPI.save();
+        if (changed) PlanAPI.save();
         changed = false;
     }
 

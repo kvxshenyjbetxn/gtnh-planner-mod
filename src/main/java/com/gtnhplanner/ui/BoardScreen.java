@@ -487,10 +487,7 @@ public final class BoardScreen extends ModularScreen {
     }
 
     /**
-     * The Share key's menu, under the key: the people who edit the open plan with the player (every plan in the
-     * account;
-     * greyed signed out), the open plan published to the library (Publish to
-     * library, or Update in library and Publish as new post for one posted: a copy for everyone, never the plan
+     * The Share key's menu, under the key: the open plan published to the library (Publish to
      * itself), its website link and its plan code to the clipboard, a plan file the website
      * opens, the plan opened on the website in the browser, a line in the game's chat that opens it
      * (client/ChatShare), and a picture of it. The website's Share menu has the same rows. Labels only, as narrow as
@@ -500,20 +497,6 @@ public final class BoardScreen extends ModularScreen {
         final IWidget key) {
         final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = new ArrayList<>();
         final int slot = session.activeSlot();
-        // The website's Share menu, in its words: people first, then the copies; a copy posted to Community last.
-        if (session.live() != null) rows.add(
-            com.gtnhplanner.ui.popup.PickList.Entry
-                .of("Invite people...", () -> com.gtnhplanner.ui.popup.SharePanel.open(panel, session)));
-        else rows.add(
-            new com.gtnhplanner.ui.popup.PickList.Entry(
-                null,
-                "Invite people...",
-                "sign in",
-                Hyb.MUTED,
-                false,
-                () -> session
-                    .flash(com.gtnhplanner.data.flowchart.balancer.Severity.INFO, "Sign in to invite people")));
-        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.rule());
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Copy plan link", session::copyPlanLink));
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Copy plan code", () -> session.copyPlan(slot)));
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Share in game chat", () -> session.shareInChat(slot)));
@@ -609,13 +592,6 @@ public final class BoardScreen extends ModularScreen {
     public void onUpdate() {
         super.onUpdate();
         if (library.tasksShown != session.showsTasks()) library.apply();
-        // The board out of sight (the task board, the library): no cursor on it for the others. Showing, it samples as
-        // it draws.
-        if (library.open || session.showsTasks() || !canvas.isEnabled()) {
-            session.presenceOut()
-                .off();
-            session.sendPresence();
-        }
     }
 
     /** The list of every control (the help menu's), over the open board; nothing when the planner is shut. */

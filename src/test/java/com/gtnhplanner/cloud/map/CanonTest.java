@@ -1,10 +1,7 @@
 package com.gtnhplanner.cloud.map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -65,29 +62,5 @@ class CanonTest {
         assertNotEquals(new UUID(1, 1), PlanIds.uuid("0-1-0-0-1"));
         assertEquals(PlanIds.part("card", "r1"), PlanIds.part("card", "r1"));
         assertNotEquals(PlanIds.part("card", "r1"), PlanIds.part("card", "r2"));
-    }
-
-    @Test
-    void powerReadingsAreWorkedOutOnLoad() {
-        final JsonObject recipe = json(
-            "{\"id\":\"r\",\"power\":{\"sourceId\":\"gas-turbine\",\"euPerTick\":32,\"stats\":[],\"warnings\":[\"w\"]}}");
-        final JsonObject stripped = Derived.recipe(recipe);
-        assertEquals("{\"id\":\"r\",\"power\":{\"sourceId\":\"gas-turbine\"}}", stripped.toString());
-        assertTrue(
-            recipe.getAsJsonObject("power")
-                .has("euPerTick"),
-            "the recipe given is unchanged");
-        final JsonObject plain = json("{\"id\":\"q\",\"inputs\":[]}");
-        assertSame(plain, Derived.recipe(plain));
-        final JsonObject plan = json("{\"name\":\"P\",\"recipes\":[" + plain + "]}");
-        assertSame(plan, Derived.plan(plan), "nothing to strip, nothing copied");
-        final JsonObject withPower = json("{\"name\":\"P\",\"recipes\":[" + recipe + "," + plain + "]}");
-        assertFalse(
-            Derived.plan(withPower)
-                .getAsJsonArray("recipes")
-                .get(0)
-                .getAsJsonObject()
-                .getAsJsonObject("power")
-                .has("stats"));
     }
 }

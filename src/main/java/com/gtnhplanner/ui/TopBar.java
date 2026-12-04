@@ -110,9 +110,9 @@ final class TopBar extends ParentWidget<TopBar> {
         return sig;
     }
 
-    /** What the tabs ask for: it moves when a plan opens, closes or is renamed, or someone comes or goes. */
+    /** What the tabs ask for: it moves when a plan opens, closes or is renamed. */
     private int tabsSig() {
-        return tabs.want() * 31 + tabs.endLeast();
+        return tabs.want();
     }
 
     private Layout layout() {
@@ -144,7 +144,7 @@ final class TopBar extends ParentWidget<TopBar> {
         final int room = Math.max(0, width - 2 * PAD), n = keys.size();
         final int[] spans = new int[TopBarFit.TIGHT + 1];
         for (int step = 0; step <= TopBarFit.TIGHT; step++) spans[step] = span(step) + groupGap(step);
-        final int step = TopBarFit.step(room, spans, tabs.want(), tabs.endLeast());
+        final int step = TopBarFit.step(room, spans, tabs.want());
         final int[] x = new int[n], w = new int[n];
         int at = PAD + room - span(step);
         for (int i = 0; i < n; i++) {

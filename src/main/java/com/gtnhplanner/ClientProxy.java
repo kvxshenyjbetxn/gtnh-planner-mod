@@ -74,7 +74,6 @@ public class ClientProxy extends CommonProxy {
         // The planner's screens coming and going (its other sounds play where they happen: ui/sound/Sfx).
         MinecraftForge.EVENT_BUS.register(com.gtnhplanner.ui.sound.ScreenSounds.INSTANCE);
         ClientCommandHandler.instance.registerCommand(new ImportCommand());
-        ClientCommandHandler.instance.registerCommand(new com.gtnhplanner.client.OpenPlanCommand());
         // The website's "Open in the mod": plans it sends to this game, asked about before they open.
         ClientCommandHandler.instance.registerCommand(new com.gtnhplanner.client.WebsiteCommand());
         com.gtnhplanner.client.WebsiteInbox.start();
@@ -89,9 +88,6 @@ public class ClientProxy extends CommonProxy {
         com.gtnhplanner.client.CrashReports.init();
         // Whether a newer release is out, asked of GitHub in the background; the planner says so when it opens.
         com.gtnhplanner.client.UpdateCheck.start();
-
-        // Signed in, the planner's plans are the account's: kept in it on every edit and edited together live.
-        com.gtnhplanner.cloud.session.game.CloudHooks.init();
 
         DevHarness.initIfDev();
     }
