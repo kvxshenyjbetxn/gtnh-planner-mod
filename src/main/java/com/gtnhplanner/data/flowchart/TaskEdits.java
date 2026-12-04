@@ -18,7 +18,7 @@ import javax.annotation.Nullable;
  */
 public final class TaskEdits {
 
-    /** The plan's limits on lengths (docs/design/cloud-live.md). */
+    /** The plan's limits on lengths. */
     public static final int TITLE_MAX = 120, TEXT_MAX = 4000, ITEM_MAX = 200, COMMENT_MAX = 2000;
 
     private TaskEdits() {}

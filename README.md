@@ -13,11 +13,10 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
   the board. Pick the machine; GregTech tiers, amps, coils and overclocks are worked out for you.
 - **A board that solves itself.** Set a rate on what you want, or pin a machine count, and every card's machine
   count and every wire's flow follow. Wires route themselves and hop where they cross.
-- **Your plans, and everyone's.** Tabs are your open plans; every plan you make is kept in the Library's My plans.
-  The Library also holds the public setups from gtnhplanner.com: search them, open one as a plan, or right-click
-  something on the overview to see the setups that make it.
-- **The same account as the website.** Sign in with your gtnhplanner.com account to post a plan to the public
-  library, where it shows on the website and in game.
+- **Your plans, kept on your computer.** Tabs are your open plans; every plan you make is kept in the Library's My
+  plans. Share one as a plan code, a plan file, a line in the game chat or a screenshot that carries it.
+- **Fully offline.** The planner makes no network connection of its own: no accounts, no online library, no update
+  check.
 - **Client side only.** No server mod needed.
   
 ## Images
@@ -46,8 +45,7 @@ GTNH Planner started as a fork of [PlanNH](https://github.com/sbancuz/PlanNH) by
 
 ## Feedback
 
-Bugs and development talk: the GTNH Planner thread on the GT New Horizons Discord (the Discord key in the planner's
-top bar takes you there).
+Bugs and development talk: the GTNH Planner thread on the GT New Horizons Discord, or an issue on this repository.
 
 ## License
 

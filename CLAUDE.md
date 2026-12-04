@@ -32,8 +32,8 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
 - Everything must fit GTNH's defaults (1080p, GUI scale 4, the pack's NEI panel): a planner 440 board px wide at the
   gear's Normal Size and 330 at Large (`call 'window?w=1920&h=1080&scale=4&size=3'`; the dev game at scale 2 hides
   it). The top bar is one row that never wraps, as the website's (`ui/TopBar`, `TopBarFit`, pure and tested): the tabs give
-  way first (they scroll, the open one kept in view), then Plans, Share
-  and Sign in show only their pictures beside feedback, settings and help, then the gaps tighten; the open tab and +
+  way first (they scroll, the open one kept in view), then Plans and Share
+  show only their pictures beside settings and help, then the gaps tighten; the open tab and +
   always stay. The overview gives way too (`RailFit`): the board keeps its toolbar on one row (`BoardToolbar.leastOneRow`),
   so the overview shrinks toward 160 and then folds (at Large it is folded), never over the player's own fold. Popups open inside the planner's own panel, never under NEI's list (`Popup.room`, `openCentred`); a box taller
   than it scrolls inside (`TaskPanel`'s page), the task board scrolls sideways past four 112 px columns, notices wrap.
@@ -82,10 +82,10 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   handler id among the blocks `handlers.json` lists for it (`WebCards.handlerItems`; names alone never match a GT
   single block, named per tier), a single block at the card's tier (the nearest it comes in, reported). The website's
   board px are ours one to one (the owner's backport, 2026-10-15: its board draws our 320 card and 116x48 drawers),
-  for the importer, the posting export and shared plans alike; a card still sized a little differently is pulled
+  for the importer, the plan export and the cached cloud plans alike; a card still sized a little differently is pulled
   apart once the board has solved (`layout/Unstack`). Port rates go both ways as plan mode's `portRates` (by the
   website's row handle), a source drawer's rule as a negative `targetPerSecond`, trash as `drainMode: "trash"`, and
-  posts say `planMode` with `solveMode`. Real plans to try it on: `POST /api/community/plans/<id>/download` gives a post's plan.
+  posts say `planMode` with `solveMode`.
   A plan carries the rate unit it was read in as the website's `view.rateUnit` (`importer/PlanView`: tick, second,
   minute, hour, eu): every export writes the player's (`PlanExport.World.rateUnit`), every import hands it to the board
   once (`Graph.viewWhenShown`, taken by `BoardSession.takeView`). The + tab's Open plan file (`ui/popup/PlanFileMenu`,
@@ -191,7 +191,7 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   to move (even while writing), drag the folded corner or an edge to resize, click to write, right-click for colour,
   text size and delete; hovering or writing shows keys (delete top left, text size top right) at a fixed size on
   screen whenever they fit on the note. A selection outline shows only when several things are selected.
-- Task boards (`ui/task/`; the model is `data/flowchart/Tasks`, docs/design/cloud-live.md) are their own kind of plan
+- Task boards (`ui/task/`; the model is `data/flowchart/Tasks`, a plan document addition) are their own kind of plan
   (`primaryView` "tasks", `BoardSession.showsTasks`; the + tab menu's New task board, or "Add to a task" on cards): the
   plan always shows its tasks (`TaskBoardView`, its own header in the place of the toolbar: title, count, New task; no
   overview) and a normal plan never does. Four columns, Blocked, To do, Doing, Done, of task cards (title, faces, things done of all "3/5", comments,
@@ -238,14 +238,13 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   then which task with its status dot, or New task (`TaskActions.addMenu`), adds one machine thing per card with how
   many to build, and says so with an Open key (`BoardSession.openTask`, `TaskPanel.openWhenShown`). A card shows the dot
   of its most pressing task from every task board loaded (`BoardSession.taskStatus`; machine things count). People are
-  account ids: assigning and comments use the signed-in account (`Account.userId`); signed out a comment is by "You"
-  (`local`). `call tasks` reports the view and the parts' rects (`open=<id>` opens a task, `scroll=<y>` scrolls its
+  local: assigning and comments are by "You" (`TaskLook.LOCAL`, there are no accounts; ids from older cloud plans show
+  the name their comments carry). `call tasks` reports the view and the parts' rects (`open=<id>` opens a task, `scroll=<y>` scrolls its
   page; `newboard=<name>`, `add=<title>&status=`, `task=<id>&comment=<text>&by=<id>&name=<name>&ago=<minutes>`,
   `assign=<id>` and `block=<id>`/`unblock=<id>` set a board up to look at; `view=board|chain` and `select=<id>` drive
   the chain view).
-- The top bar (`ui/TopBar`) holds account things only: tabs and +, Plans, Share, the account
-  key (Sign in, or the account's face with a menu of the username and Sign out), feedback, settings, help; short of
-  room Plans, Share and Sign in are picture keys (`BoardScreen.pictureKey`), their tips leading with their names. The
+- The top bar (`ui/TopBar`) holds tabs and +, Plans (the Library, My plans), Share, settings and help; short of
+  room Plans and Share are picture keys (`BoardScreen.pictureKey`), their tips leading with their names. The
   overview's width is the player's: a handle on its board-side edge (`ui/RailHandle`, below the toolbar's row, 2 px over
   the overview and 7 over the board) drags it from 160 to 300 (198 by default; double-click resets it), kept in the
   settings (`PlannerSettings.overviewWidth`). What edits or
@@ -318,17 +317,17 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   pixels. It opens NEI's folded item groups (the pack folds every fluid into one) as it looks for items; `Sandbox` puts
   them back. After a script change,
   walk every step and check the log for `[tutorial]` warnings.
-- The Library (top bar; the + tab menu; right-click on an overview row: setups that make it) has two shelves: My
-  plans, and Factory Flow's public setups from gtnhplanner.com (`library/CommunityApi`, `LibraryFeed`;
-  `ui/library/LibraryView`), opened through the importer as a new plan. Signing in uses the website's own username
-  and password accounts; the session (never the password) is kept in `config/gtnhplanner-account.properties`
-  (`library/Account`). The top bar's Share key (`BoardScreen.openShare`, labels only) offers the open plan to the
-  library, its plan code to the clipboard, Share in chat (`client/ChatShare`: the whole plan on NEI's chat item link,
-  which NEI's server side relays from anyone to everyone, no website; NEI from beta-3 carries it in the link's payload
+- The Library (top bar's Plans key; the + tab menu's Open a plan) is My plans: every plan kept, open in a tab or not,
+  with search, sort and filters (`ui/library/LibraryView`). The planner makes no network connection of its own: no
+  accounts, no online library, no feedback or crash reports, no update check, no browser or website link-up (the owner,
+  2026-10-17). The top bar's Share key (`BoardScreen.openShare`, labels only) offers Copy plan code (our own; pasting
+  one, or a website-style `#p=` link, in the + tab imports it, `FfPlanCode.decode`, offline), Export plan file (the
+  website's project JSON in `gtnhplanner/exports/`), Share in chat (`client/ChatShare`: the whole plan on NEI's chat
+  item link, which NEI's server side relays from anyone to everyone; NEI from beta-3 carries it in the link's payload
   beside a paper named after the plan, under 30 KB; older NEI writes the item twice into the chat line, so plans over
   14,000 characters are refused there, as a chat packet over 32 KiB drops every player it goes to; players with the
   planner see "X shared the plan [name]", whose click, `/gtnhplanner_import <key>`, opens it as a new plan and then
-  reopens that one; `call 'chat?share=1'` shares and lists the chat), and Screenshot... (`ui/popup/ScreenshotPanel`,
+  reopens that one; `call 'chat?share=1'` shares and lists the chat) and Screenshot... (`ui/popup/ScreenshotPanel`,
   rendered by `ui/canvas/PlanPicture`): the board
   drawn by itself into a raw GL framebuffer at a render tick's end (`WidgetTree.drawTree` on the canvas, resized to the
   plan and framed on it, at the GUI scale; nothing lit, selected, breathing or pulsing while `PlanPicture.drawing()`),
@@ -337,56 +336,13 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   overview's totals) and a small "GTNH Planner" mark; previewed in a box nearly the screen's size, then saved as a PNG
   in `screenshots/` or copied, carrying the plan as the website's pictures do (`library/PlanImage`: a `tEXt` chunk
   before `IEND`, and a strip of pixels along the foot that a chat or the clipboard keeps; either side opens the other's,
-  `src/test/resources/plan-pictures/` holds one the website made). The Share menu has the website's rows (the owner, 2026-10-14: a post is a copy, like an
-  uploaded file, and nothing follows the plan by itself): Publish to library, or
-  Update in library and Publish as new post for a plan posted (`AccountForms.shareRows`, also in a tab's and a plan
-  tile's menu),
-  Copy plan link (the website's `#p=` link, `FfPlanCode.encode`, from the plan as `Posting.write` sends it), Copy
-  plan code (our own), Export plan file (that JSON in `gtnhplanner/exports/`), Open in website (`client/Browser`:
-  the system browser at `<site>/#p=<code>`, the code in the fragment so it never reaches a server; links over 2,000
-  characters go through a small redirect page in the temp folder, as Windows cuts long command lines; over a
-  million it says to export instead), Share in chat and Screenshot.... The other way, the website's "Open in the
-  mod" POSTs a plan code to `client/WebsiteListener` on 127.0.0.1, the first free port of 25640-25649, started by
-  the client proxy only (never on a server) and gone with the game: it answers CORS and Private Network Access
-  preflights for the website's origins only (gtnhplanner.com, www., `CommunityApi.site()`, http://localhost or
-  127.0.0.1 on any port), refuses any other Origin or a Host not naming the loopback, JSON only, 4 MB at most, a code
-  that decodes to a JSON object; `GET /ping` gives the mod's version. Nothing opens unasked: `WebsiteInbox` keeps the
-  newest plan and asks, over the board (`ui/popup/IncomingOffer`) or in chat with Open and Not now
-  (`/gtnhplanner_website`, keyed to that plan), and again when the planner opens; Open imports it as a new plan.
-  `call website` reports the port and the plan waiting (`answer=open`, `link=1`). "Publish
-  to library..." sends the plan as Factory Flow
-  project JSON (`library/PlanExport`, checked against the website's own schema) with a title, a description and an
-  icon (picked from the plan's items; `library/Posting` looks up the website's picture of it by name in its item list,
-  as the site draws an item from nothing else). A plan remembers its post (`Graph.postId`, `description`, `icon`, saved
-  with the slot, never in a plan code), so sharing it again updates that post ("Update in library...", the website's
-  PUT: votes, downloads and comments stay); a post gone from the site (404, or 403) is forgotten and shared anew. The
-  player's own posts (the site's `isMine`) have Edit (title, description, icon) and Delete in the Library's pane and a
-  tile's right-click menu; opening one links the new plan to it. Test it all against
-  `node tools/dev/mock-library.mjs` (a local stand-in; `call 'library?url=http://127.0.0.1:8789'`), never the real site.
-- Players never see the website (the owner, 2026-10-09): no links or keys to it, and no text naming gtnhplanner.com or
-  Factory Flow in the UI, its messages, the config files it writes or `mcmod.info`. The library is "the library";
-  pasted plans are "a plan link or code". Code comments and docs may still name the website as the design's source.
-  The exceptions (the owner, 2026-10-14): the Share menu's Open in website, the prompt about a plan the website sent,
-  and the library.
-- Feedback (the top bar's red bug key, `ui/popup/FeedbackPanel`): three mood faces, Bug / Idea / Help chips, one text
-  box (`ui/popup/TextArea`, our own: MUI2's multi-line editor crashed the game), a line naming what goes with it (the
-  open plan by name, the game log, a crash report if there is one) and Send. `library/Reports` sends it, with a Simple
-  picture of the plan and the log's tail with names, the home folder, addresses and tokens taken out, to the website's
-  `POST /api/feedback`, which opens it as a public issue on this repo (labels "from game" and bug, enhancement or
-  question) with the site's own token, so players need no GitHub account; the box then links the issue. The endpoint
-  answers 503 until `GITHUB_FEEDBACK_TOKEN` (a fine-grained token, Issues read and write on this repo) is in the
-  droplet's `/opt/shared/env.local`. The site guards it against spam (its `src/lib/server/feedback-guard.ts`, after a
-  flood on 2026-10-12): a report must carry the mod's `deviceId` and `versions` shapes (change them there first), and
-  there are limits per address and device, on the same words, and on issues site-wide. `client/CrashReports` puts the planner's state in every crash report and, on the
-  next open, offers to send the newest report the planner was part of (`ui/popup/CrashOffer`: a planner frame in the
-  error's stack, or a ModularUI frame with the planner open); asked once per crash. The mock answers
-  `/api/feedback` too, writing each report to `build/dev-client/mock-feedback/`.
-- Updates: `client/UpdateCheck` asks this repo's GitHub releases once a game, in the background (pre-releases too;
-  tags compared as `0.2.0-alpha.N` < `-beta.N` < `-rc.N` < `0.2.0`, a dev build counting as its tag; jars before
-  beta.1 read only alphas, so to them a beta is the release). When a newer one is out the board says so once
-  per version as it opens (`ui/popup/UpdateOffer`, after any crash offer), with a key to that release's page; either
-  answer is remembered (`update.offered` in the settings). `call 'update?latest=<tag>'` fakes one; `clear=1&reset=1`
-  puts it back.
+  `src/test/resources/plan-pictures/` holds one the website made). A plan's `description` and `icon` are local (the
+  tile's blurb and face, the export and the picture's footer); a save from before may hold a `postId`, which is
+  ignored. The plan is written as Factory Flow project JSON by `library/PlanExport` through `library/ExportWorld` (the
+  game's side: ids, names, counts), checked against the website's own schema.
+- No player-facing text names the website or Factory Flow (the owner, 2026-10-09): not in the UI, its messages, the
+  config files it writes or `mcmod.info`. Pasted plans are "a plan link or code". Code comments and docs may still name
+  the website as the design's source.
 - While playing (`ui/world/`, `docs/design/minimap-and-world-links.md`): the minimap of the plan last open
   (`Minimap`, from the board's `PlanSnapshot`), and the plan over the world: a card's place key (or L on a block)
   places it on a spot, the imaginary block in front of the face looked at (`LinkPicker`, `LinkTarget`,
@@ -556,8 +512,8 @@ tools/dev/board-check.sh  # GT runs: end-to-end board check (recipe, port drag, 
   percentiles and per-part timings (cards, drawers, wires, overview, routing, solve; over the world `ar.*`: ghosts,
   wires, labels, cards, tags). Wires route on the router's
   thread (`layout/WireRouter`), incrementally: a drag, a new wire or a new card re-routes only what it touched, and
-  the frame waits for a route expected back within 10 ms. They are drawn from a display list; keep per-frame drawing batched (`Hyb.beginBatch`). Dev runs keep
-  each plan opened from the Library in `run/client/library-downloads/` for `call 'importff?file=...'`.
+  the frame waits for a route expected back within 10 ms. They are drawn from a display list; keep per-frame drawing batched (`Hyb.beginBatch`). Plans to
+  import with `call 'importff?file=...'` can sit in `run/client/library-downloads/` (the layout benchmark reads it too).
 - UI feedback loop: change code, `swap --reopen`, check with a cropped `shot`, then tell the user it's live in
   their window. They can interact with the game at the same time; just don't send synthetic input while they are
   mid-action. Gate input and restarts on `tools/dev/mc.sh idle`: it succeeds when the game window is unfocused or

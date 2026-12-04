@@ -12,14 +12,14 @@ import com.cleanroommc.modularui.widget.sizer.Unit;
 import com.gtnhplanner.ui.theme.Hyb;
 
 /**
- * The planner's top bar, for the account's things only: the plan tabs (with their live status and faces), then the
- * keys in their groups (plans, share and the account; feedback, settings and help). What edits or views the board is
+ * The planner's top bar, for the plan tabs, then the keys in their groups (plans and share; settings and help). What
+ * edits or views the board is
  * in {@link BoardToolbar}, along the top of the board.
  *
  * <p>
  * It is always one row and hides no key, as the website's bar ({@link TopBarFit}). As the planner narrows the tabs give
  * way first (they scroll, the open plan's tab kept in view; their end folds the faces to two and a count, in
- * {@link PlanTabs}), then Plans, Share and Sign in show only their pictures, as feedback, settings and help do, then
+ * {@link PlanTabs}), then Plans and Share show only their pictures, as settings and help do, then
  * the keys sit closer. The open plan's tab and "+" always stay.
  */
 final class TopBar extends ParentWidget<TopBar> {
@@ -69,7 +69,7 @@ final class TopBar extends ParentWidget<TopBar> {
 
     /**
      * Adds a key to {@code group}, {@code labelled} wide with its label and {@code picture} wide with only its picture
-     * (a key may change its width: the account's is "Sign in", then a face).
+     * (a key may change its width).
      */
     <W extends Widget<?>> W key(final int group, final W widget, final IntSupplier labelled,
         final IntSupplier picture) {

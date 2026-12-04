@@ -149,7 +149,6 @@ public final class Serializer {
                     .toJson());
             if (graph.getCreatedAt() > 0) slotObj.addProperty("createdAt", graph.getCreatedAt());
             if (!graph.isOpen()) slotObj.addProperty("open", false);
-            if (graph.getPostId() != null) slotObj.addProperty("postId", graph.getPostId());
             if (graph.getCloudKey() != null) slotObj.addProperty("cloudKey", graph.getCloudKey());
             if (graph.getLocalId() != null) slotObj.addProperty("localId", graph.getLocalId());
             if (!graph.getDescription()
@@ -229,9 +228,6 @@ public final class Serializer {
                 if (obj.has("lastOpen")) graph.setLastOpen(
                     obj.get("lastOpen")
                         .getAsLong());
-                if (obj.has("postId")) graph.setPostId(
-                    obj.get("postId")
-                        .getAsString());
                 if (obj.has("cloudKey")) graph.setCloudKey(
                     obj.get("cloudKey")
                         .getAsString());

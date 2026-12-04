@@ -50,11 +50,6 @@ public final class FfPlanCode {
         }
     }
 
-    /** The website's link that opens a code: the code after {@code #p=}, where it never reaches a server. */
-    public static String link(final String site, final String code) {
-        return site + "/#p=" + code;
-    }
-
     /** The JSON in a plan code or a link carrying one ({@code ...#p=<code>}). */
     public static String decode(final String codeOrLink) {
         final String compact = codeOrLink.replaceAll("\\s+", "");

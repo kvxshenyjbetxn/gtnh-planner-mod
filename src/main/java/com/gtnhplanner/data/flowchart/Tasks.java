@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 /**
- * A plan's task board (docs/design/cloud-live.md, "Plan document additions"): tasks, their things (machines, places and
+ * A plan's task board: tasks, their things (machines, places and
  * screenshots, each with a checkbox) and their comments, each its own thing so two people can change two of them at
  * once. Any plan can hold tasks; one whose
  * {@link Graph#getPrimaryView() primary view} is {@link #TASKS} opens on them. Saved and written exactly as the shared

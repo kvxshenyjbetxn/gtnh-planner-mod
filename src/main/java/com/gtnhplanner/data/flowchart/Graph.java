@@ -143,15 +143,6 @@ public class Graph {
     private boolean open = true;
 
     /**
-     * The post on gtnhplanner.com this plan went up as (its id there), so posting it again updates that post; null when
-     * it has none. Saved with the slot, never in a plan code.
-     */
-    @Getter
-    @Setter
-    @Nullable
-    private String postId;
-
-    /**
      * The cloud plan this slot was uploaded as (its doc key, {@code <ownerId>:<designId>}), so it is never uploaded
      * twice; null while it is only on this computer. Saved with the slot, never in a plan code.
      */
@@ -310,7 +301,6 @@ public class Graph {
         this.stats = old.stats;
         this.createdAt = old.createdAt;
         this.open = old.open;
-        this.postId = old.postId;
         this.cloudKey = old.cloudKey;
         this.localId = old.localId;
         pinList.clear();
@@ -324,7 +314,6 @@ public class Graph {
         this.stats = replaced.stats;
         this.createdAt = replaced.createdAt;
         this.open = replaced.open;
-        this.postId = replaced.postId;
         this.cloudKey = replaced.cloudKey;
         this.localId = replaced.localId;
         this.description = replaced.description;

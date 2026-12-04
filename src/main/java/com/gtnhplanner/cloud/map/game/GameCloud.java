@@ -18,9 +18,8 @@ import com.gtnhplanner.importer.NodeMaker;
 import com.gtnhplanner.importer.RecipeIndex;
 import com.gtnhplanner.importer.game.GameNodeMaker;
 import com.gtnhplanner.importer.game.NeiRecipeIndex;
-import com.gtnhplanner.library.CommunityApi;
+import com.gtnhplanner.library.ExportWorld;
 import com.gtnhplanner.library.PlanExport;
-import com.gtnhplanner.library.Posting;
 import com.gtnhplanner.machines.Bees;
 import com.gtnhplanner.machines.web.Web;
 import com.gtnhplanner.power.Energy;
@@ -28,13 +27,13 @@ import com.gtnhplanner.power.Energy;
 import codechicken.nei.NEIClientConfig;
 
 /**
- * The game's side of a shared plan's mapping: the posting export's names (library/Posting), NEI's recipes and the
+ * The game's side of a shared plan's mapping: the export's names (library/ExportWorld), NEI's recipes and the
  * importer's node maker, and the game's own key for what the website names. Client thread only (NEI).
  */
 public final class GameCloud implements CloudGame {
 
     /** Cards are written at the count they are set to, never the solve's: the export's count is never asked. */
-    private final PlanExport.World world = Posting.world(id -> 0d);
+    private final PlanExport.World world = ExportWorld.world(id -> 0d);
     private final RecipeIndex recipes = new NeiRecipeIndex();
     private final NodeMaker maker = new GameNodeMaker();
     private final String worldKey = worldKey();
@@ -101,7 +100,7 @@ public final class GameCloud implements CloudGame {
     @Nullable
     public String key(final String kind, final String id) {
         if ("power".equals(kind)) return Energy.KEY;
-        return Posting.keyOf(new CommunityApi.Resource(kind, id, "", 0));
+        return ExportWorld.keyOf(kind, id);
     }
 
     @Override

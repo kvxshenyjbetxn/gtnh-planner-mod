@@ -23,7 +23,6 @@ import com.cleanroommc.modularui.widget.ParentWidget;
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.TaskEdits;
 import com.gtnhplanner.data.flowchart.Tasks;
-import com.gtnhplanner.library.Account;
 import com.gtnhplanner.ui.BoardScreen;
 import com.gtnhplanner.ui.BoardSession;
 import com.gtnhplanner.ui.PlannerScale;
@@ -91,7 +90,6 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
         STATUS,
         PRIORITY,
         ASSIGN,
-        SIGN_IN,
         BOX,
         THING,
         SHOW,
@@ -1389,8 +1387,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
         }
 
         /**
-         * Who is on it, a face and a name a line ({@code names}) or faces side by side; the key to choose who, or to
-         * sign in.
+         * Who is on it, a face and a name a line ({@code names}) or faces side by side; the key to assign yourself.
          */
         private int people(final Tasks.Task t, @Nullable final Hit hover, final int x, final int y, final int w,
             final boolean names, final boolean draw) {
@@ -1421,31 +1418,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
                     }
                     at += TaskLook.FACE + 4;
                 }
-            final String me = Account.userId();
-            if (me == null) {
-                if (t.assignees()
-                    .isEmpty()) {
-                    if (draw) Hyb.text("No one yet.", x, at + 1, FAINT);
-                    at += LINE + 2;
-                }
-                final NoteText s = NoteText.of("Sign in to assign", w, Hyb::width);
-                if (draw) {
-                    final boolean hot = is(hover, Kind.SIGN_IN);
-                    for (int i = 0; i < s.lines()
-                        .size(); i++) Hyb.text(s.shown(i), x, at + 1 + i * LINE, hot ? 0xFFFFFFFF : CYAN);
-                    pageHits.add(
-                        new Hit(
-                            Kind.SIGN_IN,
-                            x,
-                            at,
-                            x + w,
-                            at + s.lines()
-                                .size() * LINE,
-                            null));
-                }
-                return at + s.lines()
-                    .size() * LINE;
-            }
+            final String me = TaskLook.me();
             final String s = t.assignees()
                 .contains(me) ? "Unassign me" : "Assign me";
             final int kw = Math.min(w, Hyb.width(s) + 12);
@@ -1488,10 +1461,6 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
                 case STATUS -> pickStatus(t, hit);
                 case PRIORITY -> pickPriority(t, hit);
                 case ASSIGN -> assign(t);
-                case SIGN_IN -> {
-                    Hyb.click();
-                    com.gtnhplanner.ui.library.AccountForms.signIn(session.panel(), () -> {});
-                }
                 case BOX -> {
                     if (s != null) toggle(s);
                 }
@@ -1694,8 +1663,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
 
     /** The Assign key: yourself on or off. */
     private void assign(final Tasks.Task t) {
-        final String me = Account.userId();
-        if (me == null) return;
+        final String me = TaskLook.me();
         final List<String> next = new ArrayList<>(t.assignees());
         final boolean on = !next.remove(me);
         if (on) next.add(me);
@@ -1808,7 +1776,6 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
             case STATUS -> Tip.of("Move it to another column");
             case PRIORITY -> Tip.of("How pressing it is");
             case ASSIGN -> Tip.of("Put yourself on it or take yourself off");
-            case SIGN_IN -> Tip.of("Sign in to your account");
             case BOX -> s == null ? null
                 : Tip.of(
                     s.item()

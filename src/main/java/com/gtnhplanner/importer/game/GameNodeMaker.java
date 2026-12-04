@@ -107,8 +107,7 @@ public final class GameNodeMaker implements NodeMaker {
     @Override
     @Nullable
     public String resourceKey(final String kind, final String id) {
-        return com.gtnhplanner.library.Posting
-            .keyOf(new com.gtnhplanner.library.CommunityApi.Resource(kind, id, "", 0));
+        return com.gtnhplanner.library.ExportWorld.keyOf(kind, id);
     }
 
     @Override

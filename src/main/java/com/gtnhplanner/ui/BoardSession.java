@@ -1726,9 +1726,6 @@ public final class BoardSession {
         return panel;
     }
 
-    /** Opens the library in place of the board: set by the screen, used by the plan tabs' + menu. */
-    private Runnable libraryOpener = () -> {};
-
     private Runnable powerPickerOpener = () -> {};
 
     public void setPowerPickerOpener(final Runnable opener) {
@@ -1740,14 +1737,6 @@ public final class BoardSession {
         powerPickerOpener.run();
     }
 
-    public void setLibraryOpener(final Runnable opener) {
-        libraryOpener = opener;
-    }
-
-    public void openLibrary() {
-        libraryOpener.run();
-    }
-
     /** Opens the library on My plans: every plan kept, open in a tab or not. */
     private Runnable myPlansOpener = () -> {};
 
@@ -1757,21 +1746,6 @@ public final class BoardSession {
 
     public void openMyPlans() {
         myPlansOpener.run();
-    }
-
-    /** Opens the library on what makes a resource ({@code kind:id}, Factory Flow's key, and its name). */
-    private java.util.function.BiConsumer<String, String> librarySearch = (key, label) -> {};
-
-    public void setLibrarySearch(final java.util.function.BiConsumer<String, String> search) {
-        librarySearch = search;
-    }
-
-    /** The library, showing the public setups that make a resource on the overview. */
-    public void showSetupsMaking(final TotalLine line) {
-        final String key = line.isFluid()
-            ? "fluid:" + com.gtnhplanner.importer.game.FactoryFlowImport.idOf(line.fluid())
-            : line.item() == null ? null : "item:" + com.gtnhplanner.importer.game.FactoryFlowImport.idOf(line.item());
-        if (key != null) librarySearch.accept(key, line.label());
     }
 
     public List<Graph> slots() {
@@ -1867,7 +1841,7 @@ public final class BoardSession {
 
     /**
      * Makes a copy of a plan as a new plan of the player's, opened in a tab: everything but its placements in the
-     * world (a spot holds one card) and its post. Signed in, it becomes a new plan in the account.
+     * world (a spot holds one card).
      */
     public void copySlot(final int index) {
         final Plan plan = Plan.getInstance();
@@ -3664,11 +3638,11 @@ public final class BoardSession {
     }
 
     /**
-     * The open plan as the website's project JSON, as posting it sends it, with the board's machine counts. Read on
+     * The open plan as the website's project JSON, with the board's machine counts. Read on
      * the client thread: it touches the game's items and NEI's recipes.
      */
-    private com.google.gson.JsonObject websiteJson() {
-        return com.gtnhplanner.library.Posting.write(graph, graph.getName(), id -> {
+    private com.google.gson.JsonObject planJson() {
+        return com.gtnhplanner.library.ExportWorld.write(graph, graph.getName(), id -> {
             final CardModel m = model(id);
             return m == null ? null : m.machines;
         });
@@ -3681,46 +3655,11 @@ public final class BoardSession {
     @Nullable
     public String pictureJson() {
         try {
-            return websiteJson().toString();
+            return planJson().toString();
         } catch (final RuntimeException e) {
             GtnhPlanner.LOG.warn("Could not write the plan into its picture", e);
             return null;
         }
-    }
-
-    /** The open plan's link on the website: its plan code after {@code #p=}, so it never reaches a server. */
-    @Nullable
-    private String websiteLink() {
-        try {
-            return com.gtnhplanner.importer.FfPlanCode.link(
-                com.gtnhplanner.library.CommunityApi.site(),
-                com.gtnhplanner.importer.FfPlanCode.encode(websiteJson().toString()));
-        } catch (final RuntimeException e) {
-            GtnhPlanner.LOG.warn("Could not write the plan out", e);
-            flash(Severity.WARN, "Couldn't write the plan out");
-            Sfx.DENY.play();
-            return null;
-        }
-    }
-
-    /** Copies the open plan's website link: it opens there, and pastes into any planner's + tab. */
-    public void copyPlanLink() {
-        final String link = websiteLink();
-        if (link == null) return;
-        net.minecraft.client.gui.GuiScreen.setClipboardString(link);
-        flash(Severity.INFO, "Copied the link to '" + graph.getName() + "'");
-    }
-
-    /** Opens the open plan on the website in the player's browser, as a new plan there. */
-    public void openInWebsite() {
-        final String link = websiteLink();
-        if (link == null) return;
-        if (!com.gtnhplanner.client.Browser.open(link)) {
-            flash(Severity.WARN, "This plan is too big for a link. Use Export plan file");
-            Sfx.DENY.play();
-            return;
-        }
-        flash(Severity.INFO, "Opening '" + graph.getName() + "' in your browser");
     }
 
     /**
@@ -3732,7 +3671,7 @@ public final class BoardSession {
         try {
             json = new com.google.gson.GsonBuilder().setPrettyPrinting()
                 .create()
-                .toJson(websiteJson());
+                .toJson(planJson());
         } catch (final RuntimeException e) {
             GtnhPlanner.LOG.warn("Could not write the plan out", e);
             flash(Severity.WARN, "Couldn't write the plan out");

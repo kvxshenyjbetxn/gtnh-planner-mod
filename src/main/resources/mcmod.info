@@ -3,7 +3,7 @@
 	"modList": [{
 		"modid": "${modId}",
 		"name": "${modName}",
-		"description": "Plan GT New Horizons factories in game: an NEI flowchart planner that balances itself, with a shared library of plans.",
+		"description": "Plan GT New Horizons factories in game: an NEI flowchart planner that balances itself.",
 		"version": "${modVersion}",
 		"mcversion": "${minecraftVersion}",
 		"updateUrl": "",

@@ -1482,11 +1482,6 @@ final class OverviewRail extends ParentWidget<OverviewRail>
             if (d.rule != Drawer.Rule.ANY || d.target > 0) session.setDrawerRate(d.drawer, 0);
             return Result.SUCCESS;
         }
-        if (mouseButton == 1 && hit.kind() == Kind.RESOURCE) {
-            Hyb.click();
-            session.showSetupsMaking((BoardSession.TotalLine) hit.data());
-            return Result.SUCCESS;
-        }
         if (mouseButton == 1 && hit.kind() == Kind.PIN) {
             final com.gtnhplanner.ui.card.RecipeCard card = cardOf(((BoardSession.MachineLine) hit.data()).nodeId());
             if (card != null) card.clearPins();

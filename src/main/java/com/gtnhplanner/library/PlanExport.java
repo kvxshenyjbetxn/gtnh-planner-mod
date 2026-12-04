@@ -32,7 +32,8 @@ import com.gtnhplanner.power.PowerRegistry;
 import com.gtnhplanner.power.PowerSource;
 
 /**
- * A plan as Factory Flow's project JSON (its {@code factoryProjectSchema}, version 1), for posting to the library:
+ * A plan as Factory Flow's project JSON (its {@code factoryProjectSchema}, version 1), for plan files, plan codes and
+ * pictures:
  * each card's recipe written out in full (Factory Flow plans carry their recipes), the cards, the drawers, the wires
  * and the notes (its text annotations), in Solve mode, laid out at Factory Flow's scale. The game's side (ids, names,
  * solved counts) comes in through {@link World}, so this stays free of Minecraft and can be tested on its own.

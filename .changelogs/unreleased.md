@@ -1,7 +1,7 @@
 ## New
 
 ## Better
-- Plans stay on your computer. The online plan sharing and live editing are gone.
+- The planner is fully offline now. No sign-in, community library, feedback button or update check. Sharing still works with plan codes, plan files, chat and screenshots.
 - Plans you made while signed in come back by themselves, once in each world you open.
 
 ## Fixed

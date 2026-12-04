@@ -74,20 +74,12 @@ public class ClientProxy extends CommonProxy {
         // The planner's screens coming and going (its other sounds play where they happen: ui/sound/Sfx).
         MinecraftForge.EVENT_BUS.register(com.gtnhplanner.ui.sound.ScreenSounds.INSTANCE);
         ClientCommandHandler.instance.registerCommand(new ImportCommand());
-        // The website's "Open in the mod": plans it sends to this game, asked about before they open.
-        ClientCommandHandler.instance.registerCommand(new com.gtnhplanner.client.WebsiteCommand());
-        com.gtnhplanner.client.WebsiteInbox.start();
         // The tour: drives the planner while the player watches.
         com.gtnhplanner.ui.tutorial.Tutorial.register();
 
         FMLCommonHandler.instance()
             .bus()
             .register(this);
-
-        // Crashes the planner had a hand in: offered for sending; and its section in every crash report.
-        com.gtnhplanner.client.CrashReports.init();
-        // Whether a newer release is out, asked of GitHub in the background; the planner says so when it opens.
-        com.gtnhplanner.client.UpdateCheck.start();
 
         DevHarness.initIfDev();
     }

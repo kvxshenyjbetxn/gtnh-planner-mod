@@ -486,14 +486,6 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                     Hyb.INK,
                     false,
                     () -> com.gtnhplanner.ui.popup.PlanFileMenu.open(session, getPanel(), sx, sy)));
-            rows.add(
-                new PickList.Entry(
-                    null,
-                    "Browse Community",
-                    "plans others posted",
-                    Hyb.INK,
-                    false,
-                    session::openLibrary));
             Popup.open(getPanel(), PickList.popup("gtnhplanner_new_plan", null, rows, false, 190), sx, sy);
             return Result.SUCCESS;
         }
@@ -543,7 +535,6 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                 false,
                 () -> session.copyPlan(slot)));
         rows.add(PickList.Entry.of("Make a copy", () -> session.copySlot(slot)));
-        rows.addAll(com.gtnhplanner.ui.library.AccountForms.shareRows(getPanel(), session, g));
         if (canClose()) {
             rows.add(
                 new PickList.Entry(

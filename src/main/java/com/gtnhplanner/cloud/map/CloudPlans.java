@@ -5,8 +5,8 @@ import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.importer.ImportReport;
 
 /**
- * A cached cloud plan as a board (the one-time import of plans made while signed in; docs/design/cloud-live.md has the
- * old mapping). The plan is the website's {@code FactoryProject}, as the library's posting export writes it, each card,
+ * A cached cloud plan as a board (the one-time import of plans made while signed in to the old cloud mode). The plan is
+ * the website's {@code FactoryProject}, as the plan export writes it, each card,
  * drawer, wire and note carrying the game's own data for it ({@code gtnhplanner: {v: 1, game, sum}}) and the plan the
  * game's data for the whole of it (how it balances, setting pins, spare shares, groups and shared machines, its icon's
  * key).

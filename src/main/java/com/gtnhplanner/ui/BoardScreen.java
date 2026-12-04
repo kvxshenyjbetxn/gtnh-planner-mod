@@ -78,25 +78,11 @@ public final class BoardScreen extends ModularScreen {
         final java.util.Map<String, IWidget> parts = new java.util.HashMap<>();
         parts.put("rail", rail);
         final LibraryDoor library = new LibraryDoor();
-        library.view = new LibraryView(session, () -> library.set(false), () -> {
-            library.set(false);
-            canvas.frameAllWhenBuilt();
-        });
-        session.setLibraryOpener(() -> {
-            library.view.showPublic();
-            library.set(true);
-        });
-        session.setMyPlansOpener(() -> {
-            library.view.showMine();
-            library.set(true);
-        });
-        session.setLibrarySearch((key, label) -> {
-            library.view.showMaking(key, label);
-            library.set(true);
-        });
+        library.view = new LibraryView(session, () -> library.set(false));
+        session.setMyPlansOpener(() -> { library.set(true); });
 
-        // The top bar is the account's: the plan tabs take all the room the keys leave; the keys come in groups, a gap
-        // between each: library, share and the account, then feedback, settings and help. Narrow, it gives way
+        // The plan tabs take all the room the keys leave; the keys come in groups, a gap between each: library and
+        // share, then settings and help. Narrow, it gives way
         // (TopBar). What edits or views the board is in the toolbar along the top of the board.
         final TopBar topBar = new TopBar(named(parts, "tabs", new PlanTabs(session)));
         final BoardToolbar toolbar = new BoardToolbar();
@@ -201,24 +187,15 @@ public final class BoardScreen extends ModularScreen {
             })),
             18,
             18);
-        // As the website's bar: Plans (the library on My plans; Shared with me and Community are its shelves), then
-        // Share (Invite people first, then the copies), then the account key. Short of room the three show only their
-        // pictures, as feedback, settings and help do (TopBar); their tips lead with their names.
-        topBar.key(
-            0,
-            named(
-                parts,
-                "plans",
-                pictureKey("Plans", Picture.PLANS, "Plans: your plans, the ones shared with you, and Community", () -> {
-                    if (library.open) {
-                        library.set(false);
-                        return;
-                    }
-                    library.view.showMine();
-                    library.set(true);
-                })),
-            () -> fit("Plans"),
-            () -> TopBar.PICTURE_W);
+        // Plans (the library on My plans), then Share (the copies). Short of room the two show only their pictures,
+        // as settings and help do (TopBar); their tips lead with their names.
+        topBar.key(0, named(parts, "plans", pictureKey("Plans", Picture.PLANS, "Plans: all your plans", () -> {
+            if (library.open) {
+                library.set(false);
+                return;
+            }
+            library.set(true);
+        })), () -> fit("Plans"), () -> TopBar.PICTURE_W);
         topBar.key(
             0,
             named(
@@ -227,23 +204,10 @@ public final class BoardScreen extends ModularScreen {
                 pictureKey(
                     "Share",
                     Picture.SHARE,
-                    "Share: invite people to edit this plan with you, or send a copy",
+                    "Share: send a copy of this plan",
                     () -> openShare(panel, session, canvas, parts.get("share")))),
             () -> fit("Share"),
             () -> TopBar.PICTURE_W);
-        final ButtonWidget<?> account = named(parts, "account", accountKey(panel, session, parts));
-        topBar.key(0, account, () -> accountWidth(true), () -> accountWidth(false));
-        topBar.key(
-            1,
-            named(
-                parts,
-                "feedback",
-                iconKey(
-                    Picture.FEEDBACK,
-                    () -> true,
-                    "Feedback: report a bug, share an idea, or ask for help",
-                    () -> com.gtnhplanner.ui.popup.FeedbackPanel.open(panel, session, canvas, null))),
-            TopBar.PICTURE_W);
         topBar.key(
             1,
             named(
@@ -367,72 +331,6 @@ public final class BoardScreen extends ModularScreen {
         return new BoardScreen(panel, session, canvas, library, picker, parts);
     }
 
-    /**
-     * The account key's width: "Sign in" while signed out (its picture alone when the bar is short of room), else the
-     * face of the account.
-     */
-    private static int accountWidth(final boolean labelled) {
-        if (!com.gtnhplanner.library.Account.signedIn()) return labelled ? fit("Sign in") : TopBar.PICTURE_W;
-        return Math.max(
-            18,
-            com.gtnhplanner.ui.task.TaskLook
-                .faceWidth(com.gtnhplanner.ui.task.TaskLook.initials(com.gtnhplanner.library.Account.username())) + 6);
-    }
-
-    /**
-     * The account key: signed out it reads "Sign in" and opens the sign-in form; signed in it is the account's face
-     * (initials on their colour) and opens a menu with the username and Sign out.
-     */
-    private static ButtonWidget<?> accountKey(final ModularPanel panel, final BoardSession session,
-        final java.util.Map<String, IWidget> parts) {
-        final ButtonWidget<?> button = key(() -> "", () -> true, "Account: sign in, or sign out", 18, () -> {
-            if (!com.gtnhplanner.library.Account.signedIn()) {
-                com.gtnhplanner.ui.library.AccountForms.signIn(panel, () -> {});
-                return;
-            }
-            final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = new ArrayList<>();
-            rows.add(
-                new com.gtnhplanner.ui.popup.PickList.Entry(
-                    null,
-                    com.gtnhplanner.library.Account.username(),
-                    "",
-                    Hyb.MUTED,
-                    false,
-                    () -> {}));
-            rows.add(
-                com.gtnhplanner.ui.popup.PickList.Entry.of(
-                    "Sign out",
-                    () -> com.gtnhplanner.ui.library.AccountForms
-                        .signOut(text -> session.flash(com.gtnhplanner.data.flowchart.balancer.Severity.INFO, text))));
-            final IWidget self = parts.get("account");
-            com.gtnhplanner.ui.popup.Popup.open(
-                panel,
-                com.gtnhplanner.ui.popup.PickList.popup("gtnhplanner_account_menu", null, rows, false, 120),
-                Integer.MAX_VALUE / 2,
-                self.getArea().y + self.getArea().height + 4);
-        });
-        button.overlay((IDrawable) (ctx, x, y, w, h, theme) -> {
-            final String who = com.gtnhplanner.library.Account.username();
-            if (who == null) {
-                // Short of room, a small person, as the other picture keys.
-                if (w < fit("Sign in")) {
-                    final int[] at = Icons.centred(x, y, w, h);
-                    Icons.account(at[0], at[1], 0xFF22D3EE);
-                } else Hyb.textCentered("Sign in", x + w / 2f, y + (h - 8) / 2f, 0xFF22D3EE);
-                return;
-            }
-            final String id = com.gtnhplanner.library.Account.accountId();
-            final String initials = com.gtnhplanner.ui.task.TaskLook.initials(who);
-            final int fw = com.gtnhplanner.ui.task.TaskLook.faceWidth(initials);
-            com.gtnhplanner.ui.task.TaskLook.face(
-                who,
-                com.gtnhplanner.ui.task.TaskLook.faceColour(id == null ? who : id),
-                x + (w - fw) / 2f,
-                y + (h - com.gtnhplanner.ui.task.TaskLook.FACE) / 2f);
-        });
-        return button;
-    }
-
     /** Files a widget under a name, for the tour. */
     private static <W extends IWidget> W named(final java.util.Map<String, IWidget> parts, final String id,
         final W widget) {
@@ -487,27 +385,19 @@ public final class BoardScreen extends ModularScreen {
     }
 
     /**
-     * The Share key's menu, under the key: the open plan published to the library (Publish to
-     * itself), its website link and its plan code to the clipboard, a plan file the website
-     * opens, the plan opened on the website in the browser, a line in the game's chat that opens it
-     * (client/ChatShare), and a picture of it. The website's Share menu has the same rows. Labels only, as narrow as
-     * they are: each says what it does.
+     * The Share key's menu, under the key: the plan code to the clipboard, a plan file, a line in the game's chat that
+     * opens it (client/ChatShare), and a picture of it. Labels only, as narrow as they are: each says what it does.
      */
     private static void openShare(final ModularPanel panel, final BoardSession session, final BoardCanvas canvas,
         final IWidget key) {
         final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = new ArrayList<>();
         final int slot = session.activeSlot();
-        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Copy plan link", session::copyPlanLink));
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Copy plan code", () -> session.copyPlan(slot)));
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Share in game chat", () -> session.shareInChat(slot)));
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Export plan file", session::exportPlanFile));
         rows.add(
             com.gtnhplanner.ui.popup.PickList.Entry
                 .of("Screenshot...", () -> com.gtnhplanner.ui.popup.ScreenshotPanel.open(panel, session, canvas)));
-        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Open on website", session::openInWebsite));
-        for (final com.gtnhplanner.ui.popup.PickList.Entry post : com.gtnhplanner.ui.library.AccountForms
-            .shareRows(panel, session, session.graph()))
-            rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(post.label(), post.action()));
         com.gtnhplanner.ui.popup.Popup.open(
             panel,
             com.gtnhplanner.ui.popup.PickList.popup("gtnhplanner_share_menu", null, rows, false, 0),
@@ -569,7 +459,6 @@ public final class BoardScreen extends ModularScreen {
             com.gtnhplanner.ui.sound.Sfx.PAGE.play();
             view.setEnabled(open);
             apply();
-            if (open) view.opened();
         }
 
         /** Shows what is open: the library, else the plan's board or its task board, with the overview. */
@@ -753,7 +642,6 @@ public final class BoardScreen extends ModularScreen {
     private enum Picture {
         UNDO,
         REDO,
-        FEEDBACK,
         GEAR,
         HELP,
         PENCIL,
@@ -783,7 +671,7 @@ public final class BoardScreen extends ModularScreen {
         return button;
     }
 
-    /** A small key with a picture on it (the game's font has none): undo, redo, feedback, settings, help, notes. */
+    /** A small key with a picture on it (the game's font has none): undo, redo, settings, help, notes. */
     private static ButtonWidget<?> iconKey(final Picture picture, final BooleanSupplier enabled, final String tooltip,
         final Runnable action) {
         final ButtonWidget<?> button = key(() -> "", enabled, tooltip, 18, action);
@@ -794,7 +682,6 @@ public final class BoardScreen extends ModularScreen {
                 case UNDO -> Icons.undo(at[0], at[1], c);
                 case REDO -> Icons.redo(at[0], at[1], c);
                 // The one picture in a colour of its own.
-                case FEEDBACK -> Icons.bug(at[0], at[1], 0xFFE5484D);
                 case GEAR -> Icons.gear(at[0], at[1], c);
                 case HELP -> Icons.help(at[0], at[1], c);
                 case PENCIL -> Icons.pencil(at[0], at[1], c);
@@ -1010,14 +897,6 @@ public final class BoardScreen extends ModularScreen {
         super.onOpen();
         session.reopen();
         session.disarmPending();
-        // After a crash the planner had a hand in: whether to send the report (not over the tour's first offer).
-        // Else a newer release, once per version. A plan the website sent comes first: the player just asked for it.
-        if (PlannerSettings.tourOffered() && !com.gtnhplanner.ui.tutorial.Tutorial.active()) {
-            if (com.gtnhplanner.ui.popup.IncomingOffer.offer(getMainPanel())) return;
-            if (com.gtnhplanner.client.CrashReports.pending() != null)
-                com.gtnhplanner.ui.popup.CrashOffer.offer(getMainPanel(), session, canvas);
-            else com.gtnhplanner.ui.popup.UpdateOffer.offer(getMainPanel());
-        }
     }
 
     @Override

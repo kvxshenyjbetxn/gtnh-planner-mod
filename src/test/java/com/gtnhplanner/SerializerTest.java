@@ -102,10 +102,9 @@ class SerializerTest {
     }
 
     @Test
-    void aPlanRemembersItsPostAndFaceThroughASave() {
+    void aPlanRemembersItsFaceThroughASaveAndIgnoresAnOldPostId() {
         final Plan plan = Serializer.decodePlan("{}");
         final Graph posted = new Graph("posted"), plain = new Graph("plain");
-        posted.setPostId("3f1c-post");
         posted.setDescription("Makes steel");
         posted.setIcon("item:minecraft:iron_ingot:0");
         plan.getGraphs()
@@ -115,19 +114,21 @@ class SerializerTest {
         final Plan again = Serializer.decodePlan(Serializer.encodePlan(plan));
         final Graph back = again.getGraphs()
             .get(0);
-        assertEquals("3f1c-post", back.getPostId());
         assertEquals("Makes steel", back.getDescription());
         assertEquals("item:minecraft:iron_ingot:0", back.getIcon());
         final Graph other = again.getGraphs()
             .get(1);
-        assertEquals(null, other.getPostId(), "a plan never posted has no post");
         assertEquals("", other.getDescription());
         assertEquals(null, other.getIcon());
+        // A save from before the library went: the post's id is ignored.
+        final Plan old = Serializer.decodePlan(
+            Serializer.encodePlan(plan)
+                .replace("\"name\":\"posted\"", "\"name\":\"posted\",\"postId\":\"3f1c-post\""));
         assertEquals(
-            null,
-            Serializer.decode(Serializer.encode(posted))
-                .getPostId(),
-            "a plan code (copied to share) carries no post");
+            "Makes steel",
+            old.getGraphs()
+                .get(0)
+                .getDescription());
     }
 
     @Test

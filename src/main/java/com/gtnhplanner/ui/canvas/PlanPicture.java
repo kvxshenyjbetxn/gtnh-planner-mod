@@ -538,7 +538,7 @@ public final class PlanPicture {
             final Graph g = session.graph();
             final BoardSession.Totals totals = session.totals();
             name = o.name() ? g.getName() : null;
-            face = o.name() ? com.gtnhplanner.ui.library.AccountForms.faceKey(g) : null;
+            face = o.name() ? com.gtnhplanner.ui.library.LibraryView.faceKey(g) : null;
             summary = o.name() ? summary(totals) : null;
             int h = PAD;
             if (name != null) h += TITLE_H;

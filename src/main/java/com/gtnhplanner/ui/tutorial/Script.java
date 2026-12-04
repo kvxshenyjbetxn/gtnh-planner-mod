@@ -862,7 +862,7 @@ final class Script {
 
     // endregion
 
-    // region Plans and Community
+    // region Plans
 
     private static void plans(final List<Beat> out) {
         beat(out).opens(Targets.boardPart("tab:+"))
@@ -872,46 +872,18 @@ final class Script {
             .rest()
             .note(
                 Targets.topKey("share"),
-                "Sign in and your plans save as you edit, on any computer. *Share* invites someone to build the plan with you, live.");
+                "*Share* sends a copy of your plan: its code, a file, a line in the game chat or a picture.");
 
         beat(out).click(Targets.topKey("plans"))
             .until(Script::libraryOpen, 2000)
             .pause(400)
             .rest()
-            .note(Targets.topKey("plans"), "*Plans* has all your plans, and the ones people shared with you.");
-
-        // The Community shelf, in the library Plans opens.
-        beat(out).escIf(Script::popupOpen)
-            .when(() -> !libraryOpen(), Steps.click(Targets.topKey("plans")))
-            .until(
-                () -> Targets.board() != null && Targets.board()
-                    .libraryOpen(),
-                2000)
-            .click(Targets.boardPart("library:shelf:public"))
-            .until(Script::publicLoaded, 8000)
-            .click(Targets.boardPart("library:search"))
-            .type(() -> text -> {
-                final BoardScreen b = Targets.board();
-                if (b != null && b.key("libraryView") instanceof final com.gtnhplanner.ui.library.LibraryView v)
-                    v.searchField()
-                        .setText(text);
-            }, "oil")
-            .pause(400)
-            .rest()
-            .note(
-                Targets.boardPart("library:all"),
-                "*Community* is where people post their plans. You can browse them here.");
+            .note(Targets.topKey("plans"), "*Plans* has all your plans.");
     }
 
     private static boolean libraryOpen() {
         return Targets.board() != null && Targets.board()
             .libraryOpen();
-    }
-
-    private static boolean publicLoaded() {
-        final BoardScreen b = Targets.board();
-        return b != null && b.key("libraryView") instanceof final com.gtnhplanner.ui.library.LibraryView v
-            && v.publicLoaded();
     }
 
     // endregion
@@ -1084,12 +1056,12 @@ final class Script {
     // region The end
 
     private static void end(final List<Beat> out) {
-        // At the Feedback key, the task's box put away.
+        // At the Help key, the task's box put away.
         beat(out).escIf(Script::popupOpen)
             .rest()
             .note(
-                Targets.topKey("feedback"),
-                "That's everything! Found a bug, or have an idea? *Feedback* sends it from the game. Questions about your own setup do well in GTNH Planner's thread on the *GT New Horizons Discord*.");
+                Targets.topKey("help"),
+                "That's everything! The *?* key brings the tour back, and lists every control. Questions about your own setup do well in GTNH Planner's thread on the *GT New Horizons Discord*.");
     }
 
     // endregion

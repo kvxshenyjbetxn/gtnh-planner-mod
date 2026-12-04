@@ -11,7 +11,6 @@ import javax.annotation.Nullable;
 
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Tasks;
-import com.gtnhplanner.library.Account;
 import com.gtnhplanner.ui.theme.Hyb;
 
 /**
@@ -172,30 +171,27 @@ public final class TaskLook {
 
     // region People
 
-    /** What a signed-out player writes as, and is called. */
+    /** What the player writes as, and is called. */
     public static final String LOCAL = "local", YOU = "You";
 
-    /** The signed-in account's id, or {@link #LOCAL} signed out. */
+    /** The player's id on a board: always {@link #LOCAL}. */
     public static String me() {
-        final String id = Account.userId();
-        return id == null ? LOCAL : id;
+        return LOCAL;
     }
 
-    /** The signed-in account's name, or "You" signed out. */
+    /** The player's name on a board: "You". */
     public static String myName() {
-        final String name = Account.username();
-        return name == null ? YOU : name;
+        return YOU;
     }
 
-    /** Whether a comment or task is the player's own: their account's, or written on this computer signed out. */
+    /** Whether a comment or task is the player's own: written on this computer. */
     public static boolean mine(@Nullable final String by) {
-        return by != null && (by.equals(LOCAL) || by.equals(Account.userId()));
+        return LOCAL.equals(by);
     }
 
     /** Someone's name by account id: the player's own, else the name their comments on the plan carry; null if none. */
     @Nullable
     public static String nameOf(final Graph g, final String id) {
-        if (id.equals(Account.userId())) return Account.username();
         if (id.equals(LOCAL)) return YOU;
         for (final Tasks.Comment c : g.taskComments) if (c.by()
             .equals(id)

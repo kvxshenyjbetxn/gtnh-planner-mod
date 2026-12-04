@@ -150,7 +150,7 @@ Products, trash and power:
 Plans, the Library and notes:
 
 32. The + menu: a new plan.
-33. The Library's public setups, searched.
+33. The Share and Plans keys (the Library opens on My plans).
 34. A sticky note (after Fit, for room): added, written on, moved, resized, coloured, its text bigger.
 
 In the world:
@@ -158,7 +158,7 @@ In the world:
 35. A card's pin button: Place in the world, and Pin to the screen.
 36. Pinned to the screen; the minimap set up large, square, top right, the pin list bottom right; over the world, the
     minimap moved and zoomed with its keys.
-37. Back on the board at the Feedback key: that's everything.
+37. Back on the board at the Help key: that's everything.
 
 ## Open
 

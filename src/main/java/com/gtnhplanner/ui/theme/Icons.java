@@ -21,11 +21,6 @@ public final class Icons {
         draw(UNDO, x, y, c, true);
     }
 
-    /** A beetle: antennae, a head, a back split down the middle, three legs a side. */
-    public static void bug(final int x, final int y, final int c) {
-        draw(BUG, x, y, c, false);
-    }
-
     /** A cog of eight teeth round a hub. */
     public static void gear(final int x, final int y, final int c) {
         draw(GEAR, x, y, c, false);
@@ -91,11 +86,6 @@ public final class Icons {
         draw(SHARE, x, y, c, false);
     }
 
-    /** A person: the account (the top bar's Sign in, short of room). */
-    public static void account(final int x, final int y, final int c) {
-        draw(ACCOUNT, x, y, c, false);
-    }
-
     /**
      * Where an icon goes on a key {@code w} by {@code h}: the middle of its lit face (the dark edge right and below
      * melts into the bar), its rows level with a label's letters. Exact on a key of even width and height.
@@ -106,8 +96,6 @@ public final class Icons {
 
     private static final String[] UNDO = { "..#......", ".##......", "#######..", "########.", ".##...##.", "..#...##.",
         "......##.", "..#####..", "..####..." };
-    private static final String[] BUG = { ".#.....#.", "..#...#..", "...###...", "#.#####.#", ".###.###.", "#.##.##.#",
-        ".###.###.", "#.##.##.#", "..##.##.." };
     private static final String[] GEAR = { "..##.##..", "..#####..", "#########", "###...###", ".##...##.", "###...###",
         "#########", "..#####..", "..##.##.." };
     private static final String[] HELP = { "..#####..", ".##...##.", "......##.", ".....##..", "....##...", "....##...",
@@ -136,8 +124,6 @@ public final class Icons {
         "####.####", "####.####", "####.####", "####.####" };
     private static final String[] SHARE = { "...##....", "..####...", ".######..", "...##....", "##.##.##.",
         "##....##.", "##....##.", "########.", "########." };
-    private static final String[] ACCOUNT = { "...###...", "..#####..", "..#####..", "...###...", ".........",
-        ".#######.", "#########", "#########", "#########" };
 
     private static void draw(final String[] rows, final int x, final int y, final int c, final boolean mirror) {
         final boolean own = !Hyb.batching();

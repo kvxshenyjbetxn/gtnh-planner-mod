@@ -94,7 +94,7 @@ opens a short list with the current choice ticked; a pick is one undoable step. 
 Import keeps every field above (mod `importer/FfPlanParser` to `FfConverter.placeNotes`); export writes them back
 (`library/PlanExport.note`). Positions are board px one to one and sizes are snapped to whole 20 px cells (an arrow's
 0 axis stays 0); zone points are as they are. Shared plans carry each drawing exactly, with the game's data on it
-(docs/design/cloud-live.md, Game mapping). The mod saves them as a `kind` on its note
+(the old cloud mapping). The mod saves them as a `kind` on its note
 (`data/flowchart/Note`), so older saves are all text.
 
 ## Where it is (code)

@@ -767,16 +767,6 @@ public final class DevHarness {
                     r.put("lines", chatLines(Integer.parseInt(q.getOrDefault("lines", "5"))));
                     return r;
                 });
-            case "/library":
-                // The site the library reads and posts to: url=<base> (tools/dev/mock-library.mjs for a local
-                // stand-in).
-                if (q.containsKey("url")) com.gtnhplanner.library.CommunityApi.useSite(q.get("url"));
-                return onClient(() -> {
-                    final Map<String, Object> r = new LinkedHashMap<>();
-                    r.put("site", com.gtnhplanner.library.CommunityApi.site());
-                    r.put("signedInAs", com.gtnhplanner.library.Account.username());
-                    return r;
-                });
             case "/nei":
                 // NEI's recipes for item=<modid:name[:meta] or ore name>; uses=1 for its uses; planner=0 from the
                 // inventory (the planner closed); tab=<part of a tab's name> to open on that tab.
@@ -787,51 +777,6 @@ public final class DevHarness {
                         "1".equals(q.get("uses")),
                         !"0".equals(q.get("planner")),
                         q.getOrDefault("tab", "")));
-            case "/website":
-                // The website's "Open in the mod" (client/WebsiteInbox): the port it listens on and the plan waiting;
-                // answer=open or answer=drop answers it as the prompt would. link=1 opens the open plan's website link
-                // in the browser, as the Share menu's "Open in website" does; code=1 returns that link instead.
-                return onClient(() -> {
-                    final Map<String, Object> r = new LinkedHashMap<>();
-                    if ("open".equals(q.get("answer")))
-                        r.put("opened", String.valueOf(com.gtnhplanner.client.WebsiteInbox.open(null)));
-                    if ("drop".equals(q.get("answer"))) com.gtnhplanner.client.WebsiteInbox.drop(null);
-                    final com.gtnhplanner.ui.BoardScreen board = DevBoard.screen();
-                    if (board != null && "1".equals(q.get("link"))) board.session()
-                        .openInWebsite();
-                    if (board != null && "1".equals(q.get("code"))) {
-                        board.session()
-                            .copyPlanLink();
-                        r.put("link", net.minecraft.client.gui.GuiScreen.getClipboardString());
-                    }
-                    r.put("port", com.gtnhplanner.client.WebsiteInbox.port());
-                    final com.gtnhplanner.client.WebsiteInbox.Pending p = com.gtnhplanner.client.WebsiteInbox.pending();
-                    r.put(
-                        "pending",
-                        p == null ? null
-                            : p.arrival()
-                                .name());
-                    return r;
-                });
-            case "/update":
-                // The update offer: latest=<tag>[&url=] fakes the newest release and offers it again on the next open.
-                return onClient(() -> {
-                    if (q.containsKey("latest")) com.gtnhplanner.client.UpdateCheck.fake(
-                        new com.gtnhplanner.client.UpdateCheck.Release(
-                            q.get("latest"),
-                            q.getOrDefault(
-                                "url",
-                                "https://github.com/jackwrichards/gtnh-planner-mod/releases/tag/" + q.get("latest"))));
-                    if ("1".equals(q.get("clear"))) com.gtnhplanner.client.UpdateCheck.fake(null);
-                    if ("1".equals(q.get("reset"))) com.gtnhplanner.ui.PlannerSettings.setUpdateOffered("");
-                    if (!"1".equals(q.get("clear"))) com.gtnhplanner.ui.popup.UpdateOffer.again();
-                    final Map<String, Object> m = new LinkedHashMap<>();
-                    final com.gtnhplanner.client.UpdateCheck.Release r = com.gtnhplanner.client.UpdateCheck.newer();
-                    m.put("current", com.gtnhplanner.client.UpdateCheck.current());
-                    m.put("newer", r == null ? null : r.tag() + " " + r.url());
-                    m.put("offered", com.gtnhplanner.ui.PlannerSettings.updateOffered());
-                    return m;
-                });
             case "/tutorial":
                 requireWorld();
                 return onClient(() -> {
@@ -1148,7 +1093,7 @@ public final class DevHarness {
                     final com.gtnhplanner.ui.BoardScreen board = DevBoard.screen();
                     if (board == null) return error("the planner is not open");
                     final com.gtnhplanner.ui.BoardSession session = board.session();
-                    final com.google.gson.JsonObject plan = com.gtnhplanner.library.Posting.write(
+                    final com.google.gson.JsonObject plan = com.gtnhplanner.library.ExportWorld.write(
                         session.graph(),
                         session.graph()
                             .getName(),
@@ -1254,7 +1199,6 @@ public final class DevHarness {
                 "/recipeinfo?output[&handler][&input] - what NEI and GTNH Planner see in a recipe (stacks, ports), read-only",
                 "/nei?item[&uses=1][&planner=0][&tab] - open NEI's recipes for an item, over the planner or (planner=0) from the inventory",
                 "/sound[?volume=0..1] - the master volume, set or read",
-                "/library[?url=<base>] - the site the library uses (tools/dev/mock-library.mjs is a local stand-in)",
                 "/chat[?lines=N][&share=1] - the chat's newest lines and what clicking each part runs; share=1 shares the open plan there first",
                 "/gtmachines?q=turbine[&all=1][&art=1] - GregTech multiblocks (all=1: every machine) as the game names them; art=1 adds the bundled picture each resolves to",
                 "/machinedata?dir=<path> - writes the website's TGS, Bacterial Vat and radio hatch side files from this game (run in the full pack)",

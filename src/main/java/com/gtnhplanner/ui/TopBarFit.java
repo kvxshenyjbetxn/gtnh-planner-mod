@@ -3,7 +3,7 @@ package com.gtnhplanner.ui;
 /**
  * How the top bar dresses its keys for the room it has (the website's {@code top-bar-fold.ts}). It is always one row
  * and hides no key in a menu: as the planner narrows the plan tabs give way first (they scroll; the open plan's tab and
- * "+" always stay), then Plans, Share and Sign in become small picture keys like feedback, settings and help, then the
+ * "+" always stay), then Plans and Share become small picture keys like settings and help, then the
  * gaps between the keys tighten.
  *
  * <p>
