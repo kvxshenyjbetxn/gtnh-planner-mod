@@ -633,6 +633,10 @@ public final class DevHarness {
                 });
                 return done.get(60, java.util.concurrent.TimeUnit.SECONDS);
             }
+            case "/holograms":
+                // Lists the holograms of this dimension; add=custom&title=<t> makes one on the block looked at (the
+                // first hotbar item as its output icon), remove=1 removes the one looked at.
+                return onClient(() -> DevHolograms.handle(q));
             case "/minimap":
                 // Filming: minimap?centre=1 draws the minimap in the middle of the screen, centre=0 back in its corner;
                 // on=, size= (the settings' size step), zoom= (its zoom step) and circle= set the gear's minimap rows.

@@ -63,6 +63,9 @@ public class ClientProxy extends CommonProxy {
                 .register(world);
         }
 
+        // Holograms on real blocks, drawn over the world.
+        MinecraftForge.EVENT_BUS.register(com.gtnhplanner.ui.world.HologramOverlay.INSTANCE);
+
         final WorldHandler handler = new WorldHandler();
         MinecraftForge.EVENT_BUS.register(handler);
         FMLCommonHandler.instance()

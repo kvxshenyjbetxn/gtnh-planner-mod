@@ -1,0 +1,546 @@
+package com.gtnhplanner.ui.world;
+
+import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.annotation.Nullable;
+
+import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.RenderBlocks;
+import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.entity.RenderItem;
+import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.IIcon;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
+import net.minecraftforge.client.ForgeHooksClient;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
+
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL13;
+
+import com.gtnhplanner.data.flowchart.Graph;
+import com.gtnhplanner.data.flowchart.Plan;
+import com.gtnhplanner.hologram.Hologram;
+import com.gtnhplanner.hologram.HologramLayout;
+import com.gtnhplanner.hologram.HologramPick;
+import com.gtnhplanner.hologram.HologramStore;
+import com.gtnhplanner.ui.PlannerSettings;
+import com.gtnhplanner.ui.theme.Fmt;
+import com.gtnhplanner.ui.theme.Hyb;
+
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+
+/**
+ * The holograms of docs/design/holograms.md drawn over the world: real panels, depth tested with no depth writes (walls
+ * hide them), billboarded, small as a tag until looked at, then open.
+ */
+public final class HologramOverlay {
+
+    public static final HologramOverlay INSTANCE = new HologramOverlay();
+
+    private static final float PIXEL = 0.0125f;
+    /** Ticks a block's name stays trusted, and a plan's existence. */
+    private static final int RECHECK = 20, PLAN_RECHECK = 40;
+
+    /** The hologram open this frame, or null. */
+    @Nullable
+    private static Hologram lookedAt;
+
+    /** The hologram open now (the one the crosshair is on), or null. */
+    @Nullable
+    public static Hologram lookedAt() {
+        return lookedAt;
+    }
+
+    private static final class Entry {
+
+        long checkedAt = Long.MIN_VALUE;
+        boolean blockOk;
+        long planCheckedAt = Long.MIN_VALUE;
+        boolean planGone;
+        int version = -1;
+        HologramLayout.Mode mode;
+        Fmt.RateUnit unit;
+        long layoutEpoch;
+        HologramLayout.Panel panel;
+        boolean wasOpen;
+    }
+
+    private final Map<Hologram, Entry> entries = new IdentityHashMap<>();
+    private int seenVersion = -1;
+    private final RenderItem itemRenderer = new RenderItem();
+    private final RenderBlocks blockRenderer = new RenderBlocks();
+    private final FloatBuffer fadeColor = BufferUtils.createFloatBuffer(4);
+
+    /** What the crosshair is on this frame, for the tooltip. */
+    @Nullable
+    private HologramLayout.Elem hoveredIcon;
+
+    private HologramOverlay() {}
+
+    private static void lap(final long since, final String name) {
+        if (com.gtnhplanner.dev.DevPerf.on()) com.gtnhplanner.dev.DevPerf.time(name, System.nanoTime() - since);
+    }
+
+    @SubscribeEvent
+    public void onRenderWorld(final RenderWorldLastEvent event) {
+        lookedAt = null;
+        hoveredIcon = null;
+        final Minecraft mc = Minecraft.getMinecraft();
+        if (mc.theWorld == null || mc.thePlayer == null || mc.gameSettings.hideGUI || !PlannerSettings.hologramsShown())
+            return;
+        final HologramStore store = HologramStore.get();
+        if (store.size() == 0) return;
+        final long started = System.nanoTime();
+        if (store.version() != seenVersion) {
+            seenVersion = store.version();
+            entries.clear();
+        }
+        final int dim = mc.theWorld.provider.dimensionId;
+        final long now = mc.theWorld.getTotalWorldTime();
+        final double camX = WorldMarks.cameraX(), camY = WorldMarks.cameraY(), camZ = WorldMarks.cameraZ();
+        final double range = PlannerSettings.hologramDistance();
+        final Vec3 look = mc.renderViewEntity == null ? mc.thePlayer.getLook(event.partialTicks)
+            : mc.renderViewEntity.getLook(event.partialTicks);
+        final float yaw = RenderManager.instance.playerViewY;
+        final float pitch = mc.gameSettings.thirdPersonView == 2 ? -RenderManager.instance.playerViewX
+            : RenderManager.instance.playerViewX;
+        final MovingObjectPosition over = mc.objectMouseOver;
+        final boolean onBlock = over != null && over.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
+        final Fmt.RateUnit unit = PlannerSettings.rateUnit();
+        final FontRenderer font = mc.fontRenderer;
+
+        final List<Visible> visible = new ArrayList<>();
+        Visible best = null;
+        double bestT = Double.MAX_VALUE;
+        for (final Hologram h : store.inDim(dim)) {
+            final double ax = h.x + 0.5 + h.offsetX, ay = h.y + Hologram.ANCHOR_Y + h.offsetY,
+                az = h.z + 0.5 + h.offsetZ;
+            final double dx = ax - camX, dy = ay - camY, dz = az - camZ;
+            final double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist >= range) continue;
+            final Entry e = entries.computeIfAbsent(h, k -> new Entry());
+            if (!blockOk(mc, h, e, now)) continue;
+            final float fade = (float) Math.min(1, (range - dist) / (range * 0.25));
+            final Visible v = new Visible(h, e, dx, dy, dz, fade);
+            visible.add(v);
+            // Open if the crosshair is on its block or on its panel (as it is now drawn).
+            final HologramLayout.Panel shown = panel(
+                h,
+                e,
+                e.wasOpen ? HologramLayout.Mode.OPEN : HologramLayout.Mode.TAG,
+                unit,
+                now,
+                font);
+            double t = Double.MAX_VALUE;
+            final double[] hit = HologramPick.panelHit(
+                camX,
+                camY,
+                camZ,
+                look.xCoord,
+                look.yCoord,
+                look.zCoord,
+                ax,
+                ay,
+                az,
+                yaw,
+                pitch,
+                PIXEL,
+                shown.width(),
+                shown.height());
+            if (hit != null) {
+                t = hit[0];
+                v.hitU = hit[1];
+                v.hitV = hit[2];
+            }
+            if (onBlock && over.blockX == h.x && over.blockY == h.y && over.blockZ == h.z)
+                t = Math.min(t, Math.max(0.01, dist));
+            if (t < bestT) {
+                bestT = t;
+                best = v;
+            }
+        }
+        if (best != null) lookedAt = best.h;
+        lap(started, "ar.holograms");
+        if (visible.isEmpty()) {
+            for (final Entry e : entries.values()) e.wasOpen = false;
+            return;
+        }
+        // Far ones first, so near ones blend over them.
+        visible.sort((a, b) -> Double.compare(b.dist2(), a.dist2()));
+        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+        try {
+            for (final Visible v : visible) {
+                final boolean open = v == best;
+                v.e.wasOpen = open;
+                final HologramLayout.Panel p = panel(
+                    v.h,
+                    v.e,
+                    open ? HologramLayout.Mode.OPEN : HologramLayout.Mode.TAG,
+                    unit,
+                    now,
+                    font);
+                if (open && v.hitU >= 0) {
+                    // The hit was measured against the panel as drawn last frame: measure again on the open one.
+                    final double[] hit = HologramPick.panelHit(
+                        camX,
+                        camY,
+                        camZ,
+                        look.xCoord,
+                        look.yCoord,
+                        look.zCoord,
+                        v.dx + camX,
+                        v.dy + camY,
+                        v.dz + camZ,
+                        yaw,
+                        pitch,
+                        PIXEL,
+                        p.width(),
+                        p.height());
+                    if (hit != null) hoveredIcon = p.iconAt(hit[1], hit[2]);
+                }
+                drawPanel(mc, p, v, yaw, pitch);
+            }
+        } finally {
+            GL11.glPopAttrib();
+        }
+        for (final Entry e : entries.values()) if (!isVisible(visible, e)) e.wasOpen = false;
+        lap(started, "ar.holograms");
+    }
+
+    private static boolean isVisible(final List<Visible> visible, final Entry e) {
+        for (final Visible v : visible) if (v.e == e) return true;
+        return false;
+    }
+
+    private static final class Visible {
+
+        final Hologram h;
+        final Entry e;
+        final double dx, dy, dz;
+        final float fade;
+        double hitU = -1, hitV = -1;
+
+        Visible(final Hologram h, final Entry e, final double dx, final double dy, final double dz, final float fade) {
+            this.h = h;
+            this.e = e;
+            this.dx = dx;
+            this.dy = dy;
+            this.dz = dz;
+            this.fade = fade;
+        }
+
+        double dist2() {
+            return dx * dx + dy * dy + dz * dz;
+        }
+    }
+
+    /** Whether the block is still the one the hologram was made on, looked at every few ticks. */
+    private static boolean blockOk(final Minecraft mc, final Hologram h, final Entry e, final long now) {
+        if (now - e.checkedAt < RECHECK && now >= e.checkedAt) return e.blockOk;
+        e.checkedAt = now;
+        e.blockOk = false;
+        if (mc.theWorld.blockExists(h.x, h.y, h.z)) {
+            final Block b = mc.theWorld.getBlock(h.x, h.y, h.z);
+            if (b != null && !b.isAir(mc.theWorld, h.x, h.y, h.z)) {
+                final Object name = Block.blockRegistry.getNameForObject(b);
+                e.blockOk = name != null && name.toString()
+                    .equals(h.blockName);
+            }
+        }
+        return e.blockOk;
+    }
+
+    /** The panel for the mode, rebuilt when the store, the mode, the rate unit or (every 2 s) the plans changed. */
+    private HologramLayout.Panel panel(final Hologram h, final Entry e, final HologramLayout.Mode mode,
+        final Fmt.RateUnit unit, final long now, final FontRenderer font) {
+        if (h.isLinked() && (now - e.planCheckedAt >= PLAN_RECHECK || now < e.planCheckedAt)) {
+            e.planCheckedAt = now;
+            final boolean gone = planGone(h);
+            if (gone != e.planGone) e.panel = null;
+            e.planGone = gone;
+        }
+        if (e.panel == null || e.mode != mode || e.unit != unit || e.version != seenVersion) {
+            e.panel = HologramLayout.layout(h, mode, unit, e.planGone, font::getStringWidth);
+            e.mode = mode;
+            e.unit = unit;
+            e.version = seenVersion;
+        }
+        return e.panel;
+    }
+
+    private static boolean planGone(final Hologram h) {
+        if (h.link == null || h.link.plan()
+            .isEmpty()) return false;
+        final Plan plan = Plan.getInstance();
+        if (plan == null) return false;
+        for (final Graph g : plan.getGraphs()) if (g.isPlan(h.link.plan()) || h.link.plan()
+            .equals(g.planId())) return false;
+        return true;
+    }
+
+    // region drawing
+
+    private void drawPanel(final Minecraft mc, final HologramLayout.Panel p, final Visible v, final float yaw,
+        final float pitch) {
+        final FontRenderer font = mc.fontRenderer;
+        final float fade = v.fade * (p.dim() ? 0.55f : 1f);
+        final float prevX = OpenGlHelper.lastBrightnessX, prevY = OpenGlHelper.lastBrightnessY;
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPushMatrix();
+        try {
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240f, 240f);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_FOG);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glEnable(GL11.GL_ALPHA_TEST);
+            GL11.glAlphaFunc(GL11.GL_GREATER, 0.001f);
+            GL11.glEnable(GL11.GL_DEPTH_TEST);
+            GL11.glDepthFunc(GL11.GL_LEQUAL);
+            GL11.glDepthMask(false);
+            GL11.glTranslated(v.dx, v.dy, v.dz);
+            GL11.glRotatef(-yaw, 0f, 1f, 0f);
+            GL11.glRotatef(pitch, 1f, 0f, 0f);
+            GL11.glScalef(-PIXEL, -PIXEL, 0.001f);
+            GL11.glTranslatef(-p.width() / 2f, -p.height() / 2f, 0f);
+
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            rect(0, 0, p.width(), p.height(), Hyb.RING, 0.9f * fade);
+            rect(1, 1, p.width() - 1, p.height() - 1, Hyb.PICTURE, 0.88f * fade);
+            for (final HologramLayout.Elem el : p.elems()) {
+                switch (el.kind()) {
+                    case HAIRLINE -> rect(el.x(), el.y(), el.x() + el.w(), el.y() + el.h(), el.color(), fade);
+                    case DOT -> {
+                        rect(el.x() - 1, el.y() - 1, el.x() + el.w() + 1, el.y() + el.h() + 1, Hyb.SHADOW, fade);
+                        rect(el.x(), el.y(), el.x() + el.w(), el.y() + el.h(), el.color(), fade);
+                    }
+                    case TIER -> {
+                        final Hyb.Tier t = Hyb.tier(el.text());
+                        rect(el.x(), el.y(), el.x() + el.w(), el.y() + el.h(), t.border(), fade);
+                        rect(el.x() + 1, el.y() + 1, el.x() + el.w() - 1, el.y() + el.h() - 1, t.bg(), fade);
+                    }
+                    case ICON -> {
+                        if (el == hoveredIcon)
+                            rect(el.x() - 1, el.y() - 1, el.x() + 17, el.y() + 17, 0xFFFFFF, 0.3f * fade);
+                    }
+                    default -> {}
+                }
+            }
+            GL11.glColor4f(1f, 1f, 1f, 1f);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            for (final HologramLayout.Elem el : p.elems()) {
+                if (el.kind() == HologramLayout.Kind.TEXT)
+                    text(font, el.text(), el.x(), el.y(), el.scale(), el.color(), fade);
+                else if (el.kind() == HologramLayout.Kind.TIER) {
+                    final Hyb.Tier t = Hyb.tier(el.text());
+                    text(font, el.text(), el.x() + 3, el.y() + 2, 1f, Hyb.contrastInk(t.bg()), fade);
+                }
+            }
+            setTextureFade(fade);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            for (final HologramLayout.Elem el : p.elems()) {
+                if (el.kind() != HologramLayout.Kind.ICON) continue;
+                if (el.stack() != null) drawItem(mc, el.stack(), Math.round(el.x()), Math.round(el.y()));
+                else if (el.fluid() != null) drawFluid(mc, el.fluid(), el.x(), el.y(), fade);
+            }
+        } finally {
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, prevX, prevY);
+            GL11.glMatrixMode(GL11.GL_MODELVIEW);
+            GL11.glPopMatrix();
+        }
+    }
+
+    private static void text(final FontRenderer font, final String s, final float x, final float y, final float scale,
+        final int argb, final float fade) {
+        final int a = Math.round((argb >>> 24) * fade);
+        if (a < 8) return;
+        GL11.glPushMatrix();
+        GL11.glTranslatef(x, y, 0f);
+        GL11.glScalef(scale, scale, 1f);
+        font.drawString(s, 0, 0, a << 24 | argb & 0xFFFFFF);
+        GL11.glPopMatrix();
+    }
+
+    private static void rect(final float l, final float t, final float r, final float b, final int color,
+        final float alpha) {
+        final int a = (color >>> 24) == 0 ? 255 : color >>> 24;
+        GL11.glColor4f((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, alpha * a / 255f);
+        final Tessellator tess = Tessellator.instance;
+        tess.startDrawingQuads();
+        tess.addVertex(l, b, 0);
+        tess.addVertex(r, b, 0);
+        tess.addVertex(r, t, 0);
+        tess.addVertex(l, t, 0);
+        tess.draw();
+    }
+
+    /** A fluid by registry name as its still sprite in its colour. */
+    private void drawFluid(final Minecraft mc, final String name, final float x, final float y, final float fade) {
+        final Fluid f = FluidRegistry.getFluid(name);
+        if (f == null) return;
+        final FluidStack stack = new FluidStack(f, 1000);
+        final IIcon icon = f.getIcon(stack);
+        if (icon == null) return;
+        final int c = f.getColor(stack);
+        mc.getTextureManager()
+            .bindTexture(TextureMap.locationBlocksTexture);
+        GL11.glColor4f((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, fade);
+        final Tessellator tess = Tessellator.instance;
+        tess.startDrawingQuads();
+        tess.addVertexWithUV(x + 1, y + 15, 0, icon.getMinU(), icon.getMaxV());
+        tess.addVertexWithUV(x + 15, y + 15, 0, icon.getMaxU(), icon.getMaxV());
+        tess.addVertexWithUV(x + 15, y + 1, 0, icon.getMaxU(), icon.getMinV());
+        tess.addVertexWithUV(x + 1, y + 1, 0, icon.getMinU(), icon.getMinV());
+        tess.draw();
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+    }
+
+    /** RenderItem overwrites glColor's alpha; a texture-environment constant fades icons instead. */
+    private void setTextureFade(final float fade) {
+        fadeColor.clear();
+        fadeColor.put(1f)
+            .put(1f)
+            .put(1f)
+            .put(fade);
+        fadeColor.flip();
+        GL11.glTexEnv(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_COLOR, fadeColor);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL13.GL_COMBINE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_COMBINE_RGB, GL11.GL_MODULATE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE0_RGB, GL11.GL_TEXTURE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE1_RGB, GL13.GL_PRIMARY_COLOR);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_OPERAND0_RGB, GL11.GL_SRC_COLOR);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_OPERAND1_RGB, GL11.GL_SRC_COLOR);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_COMBINE_ALPHA, GL11.GL_MODULATE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE0_ALPHA, GL11.GL_TEXTURE);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE1_ALPHA, GL13.GL_CONSTANT);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_OPERAND0_ALPHA, GL11.GL_SRC_ALPHA);
+        GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_OPERAND1_ALPHA, GL11.GL_SRC_ALPHA);
+    }
+
+    private void drawItem(final Minecraft mc, final ItemStack stack, final int x, final int y) {
+        if (stack == null || stack.getItem() == null) return;
+        final float prevZ = itemRenderer.zLevel;
+        final boolean prevTint = blockRenderer.useInventoryTint;
+        final float prevX = OpenGlHelper.lastBrightnessX, prevY = OpenGlHelper.lastBrightnessY;
+        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPushMatrix();
+        try {
+            GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+            RenderHelper.enableGUIStandardItemLighting();
+            itemRenderer.zLevel = 0f;
+            if (!ForgeHooksClient.renderInventoryItem(
+                blockRenderer,
+                mc.getTextureManager(),
+                stack,
+                itemRenderer.renderWithColor,
+                itemRenderer.zLevel,
+                x,
+                y)) {
+                final Block block = Block.getBlockFromItem(stack.getItem());
+                if (block != null && stack.getItemSpriteNumber() == 0
+                    && RenderBlocks.renderItemIn3d(block.getRenderType())
+                    && block.getRenderBlockPass() == 0) {
+                    drawOpaqueBlock(mc, stack, block, x, y);
+                } else {
+                    itemRenderer.renderItemIntoGUI(mc.fontRenderer, mc.getTextureManager(), stack, x, y);
+                }
+            }
+        } finally {
+            itemRenderer.zLevel = prevZ;
+            blockRenderer.useInventoryTint = prevTint;
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, prevX, prevY);
+            GL11.glMatrixMode(GL11.GL_MODELVIEW);
+            GL11.glPopMatrix();
+            GL11.glPopAttrib();
+        }
+    }
+
+    private void drawOpaqueBlock(final Minecraft mc, final ItemStack stack, final Block block, final int x,
+        final int y) {
+        mc.getTextureManager()
+            .bindTexture(TextureMap.locationBlocksTexture);
+        GL11.glEnable(GL11.GL_BLEND);
+        OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
+        GL11.glEnable(GL11.GL_ALPHA_TEST);
+        GL11.glAlphaFunc(GL11.GL_GREATER, 0.001f);
+        GL11.glTranslatef(x - 2, y + 3, -3f + itemRenderer.zLevel);
+        GL11.glScalef(10f, 10f, 10f);
+        GL11.glTranslatef(1f, 0.5f, 1f);
+        GL11.glScalef(1f, 1f, -1f);
+        GL11.glRotatef(210f, 1f, 0f, 0f);
+        GL11.glRotatef(45f, 0f, 1f, 0f);
+        if (itemRenderer.renderWithColor) {
+            final int c = stack.getItem()
+                .getColorFromItemStack(stack, 0);
+            GL11.glColor4f((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, 1f);
+        }
+        GL11.glRotatef(-90f, 0f, 1f, 0f);
+        blockRenderer.useInventoryTint = itemRenderer.renderWithColor;
+        blockRenderer.renderBlockAsItem(block, stack.getItemDamage(), 1f);
+    }
+
+    // endregion
+
+    // region the tooltip
+
+    /** The tooltip of the icon under the crosshair, by the screen's middle. */
+    @SubscribeEvent
+    public void onOverlay(final RenderGameOverlayEvent.Post event) {
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL) return;
+        final HologramLayout.Elem icon = hoveredIcon;
+        final Minecraft mc = Minecraft.getMinecraft();
+        if (icon == null || lookedAt == null || mc.currentScreen != null || mc.gameSettings.hideGUI) return;
+        final List<String> lines = new ArrayList<>();
+        if (icon.stack() != null) {
+            @SuppressWarnings("unchecked")
+            final List<String> tip = icon.stack()
+                .getTooltip(mc.thePlayer, mc.gameSettings.advancedItemTooltips);
+            lines.addAll(tip);
+        } else if (!icon.tip()
+            .isEmpty()) lines.add(icon.tip());
+        if (lines.isEmpty()) return;
+        final FontRenderer font = mc.fontRenderer;
+        final ScaledResolution res = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
+        int w = 0;
+        for (final String s : lines) w = Math.max(w, font.getStringWidth(s));
+        final int h = lines.size() * 10 - (lines.size() > 1 ? 0 : 2);
+        final int x = res.getScaledWidth() / 2 + 12, y = res.getScaledHeight() / 2 + 12;
+        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        Gui.drawRect(x - 3, y - 3, x + w + 3, y + h + 3, 0xF0100010);
+        Gui.drawRect(x - 3, y - 3, x + w + 3, y - 2, 0xFF5000FF);
+        for (int i = 0; i < lines.size(); i++) font.drawStringWithShadow(lines.get(i), x, y + i * 10, 0xFFFFFFFF);
+        GL11.glPopAttrib();
+    }
+
+    // endregion
+
+    /** For the dev harness: how many holograms are being drawn right now is not tracked; this clears the caches. */
+    public void clearCaches() {
+        entries.clear();
+        seenVersion = -1;
+    }
+}
