@@ -326,7 +326,8 @@ public final class HologramEditor extends GuiContainer {
                     target.blockName,
                     target.blockMeta,
                     blockItem(),
-                    stored() ? target : null);
+                    stored() ? target : null,
+                    target.face);
                 mc.displayGuiScreen(null);
                 HologramCardPick.begin(t);
                 return;

@@ -140,8 +140,8 @@ public final class HologramOverlay {
         Visible best = null, blockBest = null;
         double bestT = Double.MAX_VALUE;
         for (final Hologram h : store.inDim(dim)) {
-            final double ax = h.x + 0.5 + h.offsetX, ay = h.y + Hologram.ANCHOR_Y + h.offsetY,
-                az = h.z + 0.5 + h.offsetZ;
+            final double[] at = com.gtnhplanner.hologram.HologramPlacement.anchor(h);
+            final double ax = at[0], ay = at[1], az = at[2];
             final double dx = ax - camX, dy = ay - camY, dz = az - camZ;
             final double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (dist >= range) continue;
@@ -445,13 +445,8 @@ public final class HologramOverlay {
             unusable.add(h);
             return null;
         }
-        final Visible v = new Visible(
-            h,
-            e,
-            h.x + 0.5 + h.offsetX - camX,
-            h.y + Hologram.ANCHOR_Y + h.offsetY - camY,
-            h.z + 0.5 + h.offsetZ - camZ,
-            1f);
+        final double[] at = com.gtnhplanner.hologram.HologramPlacement.anchor(h);
+        final Visible v = new Visible(h, e, at[0] - camX, at[1] - camY, at[2] - camZ, 1f);
         v.p = panel(h, e, HologramLayout.Mode.COMPACT, unit, now, font);
         byHologram.put(h, v);
         return v;

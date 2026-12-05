@@ -116,6 +116,40 @@ class FhImportTest {
     }
 
     @Test
+    void importedLabelsSitWhereTheOtherModDrewThem() {
+        // Raw offsets (0.5, 1, 1), no face stored: face 3. The other mod's centre is block + (0.5, 1.85, 1.5) + raw.
+        final Hologram a = FhImport.readTag(root(label(1, "T", 3, icon(0, "a:x"))), 0, new FakeItems())
+            .get(0);
+        assertEquals(3, a.face);
+        assertArrayEquals(
+            new double[] { 1.5 + 0.5, 64 + 1.85 + 1, 7 + 0.5 + 1 + 1 },
+            HologramPlacement.anchor(a),
+            1e-5);
+        // A stored face is kept and the same place results.
+        final NBTTagCompound t = label(1, "T", 3, icon(0, "a:x"));
+        t.setInteger("PlacementFace", 5);
+        final Hologram b = FhImport.readTag(root(t), 0, new FakeItems())
+            .get(0);
+        assertEquals(5, b.face);
+        for (int i = 0; i < 3; i++) assertEquals(HologramPlacement.anchor(a)[i], HologramPlacement.anchor(b)[i], 1e-5);
+        // A legacy label (Z stored with the 1 in it) lands at stored Z.
+        final Hologram c = FhImport.readTag(root(label(1, "T", 1, icon(0, "a:x"))), 0, new FakeItems())
+            .get(0);
+        assertEquals(7 + 0.5 + 2, HologramPlacement.anchor(c)[2], 1e-5);
+        // An untouched front preset with Y 0 gets its face back: face 4 is raw (-1, 0, -1).
+        final NBTTagCompound p = label(1, "T", 3, icon(0, "a:x"));
+        p.setFloat("OffsetX", -1f);
+        p.setFloat("OffsetY", 0f);
+        p.setFloat("OffsetZ", -1f);
+        final Hologram d = FhImport.readTag(root(p), 0, new FakeItems())
+            .get(0);
+        assertEquals(4, d.face);
+        assertEquals(0f, d.offsetX);
+        assertEquals(0.5f, d.offsetY);
+        assertEquals(0f, d.offsetZ);
+    }
+
+    @Test
     void legacyLabel() {
         final FakeItems items = new FakeItems();
         final List<Hologram> out = FhImport

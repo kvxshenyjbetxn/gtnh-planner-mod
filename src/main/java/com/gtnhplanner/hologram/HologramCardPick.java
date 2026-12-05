@@ -34,7 +34,7 @@ public final class HologramCardPick {
 
     /** The block being given a hologram, what it is, and the hologram it has now (or null). */
     public record Target(int dim, int x, int y, int z, String blockName, int meta, @Nullable ItemStack item,
-        @Nullable Hologram existing) {
+        @Nullable Hologram existing, int face) {
 
         /** A hologram of this block, the one it has or a new one (nothing kept until it is put). */
         public Hologram hologram() {
@@ -42,6 +42,7 @@ public final class HologramCardPick {
             final Hologram h = new Hologram(dim, x, y, z).withDefaults(
                 com.gtnhplanner.ui.PlannerSettings.hologramDefaultColor(),
                 com.gtnhplanner.ui.PlannerSettings.hologramDefaultOpacity());
+            h.face = face;
             h.blockName = blockName;
             h.blockMeta = meta;
             return h;
@@ -102,7 +103,8 @@ public final class HologramCardPick {
             meta,
             item == null ? null : new ItemStack(item, 1, meta),
             HologramStore.get()
-                .at(dim, x, y, z));
+                .at(dim, x, y, z),
+            HologramPlacement.horizontalFace(hit.sideHit, eye.posX - x - 0.5, eye.posZ - z - 0.5));
     }
 
     /** Sneak + J: what the block under the crosshair needs (docs: making and editing). */

@@ -19,8 +19,14 @@ Decided with the owner:
 `Hologram`: one per block.
 - `dim, x, y, z` and the block's registry name and meta when it was made. A hologram whose block's name no longer
   matches is not drawn (Factory Holograms' rule; meta changes are ignored). Never deleted for it.
-- `offsetX/Y/Z` (floats, ±32; 0 by default). The panel's anchor is 1.85 blocks above the block's floor, centred, plus
-  the offsets (Factory Holograms' `HologramPlacement`). Always faces the camera.
+- `offsetX/Y/Z` (floats, ±32; 0 by default) and `face` (2 north, 3 south, 4 west, 5 east, -1 none; NBT `Face` byte,
+  written only when set). The panel's centre is `HologramPlacement.anchor`: the block's middle in x and z, 1.85 blocks
+  above its floor, plus the face's front point (one block out from the face, 0.5 lower; none for -1) plus the offsets,
+  all on world axes (a port of Factory Holograms' `HologramPlacement.center*`, whose stored Z carries an extra +1, and
+  whose editor shows offsets from the front point). The panel is centred on that point, as Factory Holograms'. Always
+  faces the camera (its yaw/pitch are not kept). New holograms take the face from the crosshair's side (the viewer's,
+  for top and bottom) like Factory Holograms, so offsets 0 sit in front of it; older saves have no face and keep
+  their place.
 - Either a **link** to a card, `Tasks.Link {plan, node}` (`Graph.planId()`, `PlanIds`), or **custom** content: a title
   (≤64 chars) and up to 8 recipes, each a name (≤32) and up to 16 input and 16 output icon stacks (size 1, NBT kept).
 - For a link, a cached **summary** of the card, so it shows whichever plan is open: card name, machine stack, tier,
@@ -95,10 +101,14 @@ The gear's new **Holograms** section: Holograms (on/off), Hologram distance (8, 
 - A label: `x,y,z` ints, `Block` string, `Meta` int, `Title` string, `LabelFormat` int (3; below 2 is legacy),
   `Recipes` int, `OffsetX/Y/Z` floats, `Icons` list (vanilla `ItemStack.writeToNBT` plus `RegistryName` string and
   `Slot` byte; slot = recipe×32 + local, local 0–15 inputs, 16–31 outputs; prefer `RegistryName` + `Damage` + `tag`),
-  `RecipeNames` list of strings (may be absent). Legacy labels: OffsetZ had 1.0 subtracted (add it back); slots 0–2
+  `RecipeNames` list of strings (may be absent). `PlacementFace` int (2-5, default 3; absent in an older non-legacy label: the face whose untouched front preset,
+  Y 0, the offsets match, else 3). Placed at block anchor + (X, Y, Z + 1) world; our offsets are those minus the face's
+  front point. Legacy labels: OffsetZ had 1.0 subtracted (add it back); slots 0–2
   inputs, 3–5 outputs (16 + slot − 3), the rest dropped. Labels with no title and no icons are skipped.
 - Each label becomes a custom hologram on its block with its offsets. A block that already has a hologram keeps it
-  (skipped). Items this pack lacks are dropped from the icons. Says "Imported 12 holograms (3 skipped)" or "No
+  (skipped). Items this pack lacks are dropped from the icons. Re-import (replace imported) also replaces a custom hologram already on such a block (keeping its colour, opacity,
+  tier, count and lines setting); a linked one stays. Says "Imported 12 holograms (3 skipped)", "Imported 2 holograms,
+  replaced 10 (3 skipped)" or "No
   Factory Holograms labels for this world", as a notice on the board.
 
 ## NEI and lines

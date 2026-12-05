@@ -34,6 +34,11 @@ public final class Hologram {
     public String blockName = "";
     public int blockMeta;
     public float offsetX, offsetY, offsetZ;
+    /**
+     * The block face (2 north, 3 south, 4 west, 5 east) the hologram was placed on: its offsets are measured from the
+     * point in front of that face ({@link HologramPlacement}). -1 for none: offsets from the block's own anchor.
+     */
+    public int face = -1;
     /** The card this shows, or null for a custom hologram. */
     @Nullable
     public Tasks.Link link;
@@ -74,6 +79,7 @@ public final class Hologram {
         offsetX = clampOffset(offsetX);
         offsetY = clampOffset(offsetY);
         offsetZ = clampOffset(offsetZ);
+        if (face < 2 || face > 5) face = -1;
         if (title == null) title = "";
         if (title.length() > MAX_TITLE) title = title.substring(0, MAX_TITLE);
         while (recipes.size() > MAX_RECIPES) recipes.remove(recipes.size() - 1);

@@ -465,7 +465,16 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         Kind.BUTTON,
                         new String[] { "Import" },
                         () -> 0,
-                        i -> importHolograms()).about("Brings in the labels you made with that mod in this world."))));
+                        i -> importHolograms(false))
+                            .about("Brings in the labels you made with that mod in this world."),
+                    new Row(
+                        "Re-import (replace imported)",
+                        null,
+                        Kind.BUTTON,
+                        new String[] { "Re-import" },
+                        () -> 0,
+                        i -> importHolograms(true)).about(
+                            "Brings the labels in again, replacing the holograms already on those blocks. Ones linked to a card stay."))));
 
         out.add(
             new Section(
@@ -493,7 +502,7 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
     }
 
     /** The Import key: reads Factory Holograms' labels for this world and says what came of it on the board. */
-    private static void importHolograms() {
+    private static void importHolograms(final boolean replace) {
         final Minecraft mc = Minecraft.getMinecraft();
         final String text;
         com.gtnhplanner.data.flowchart.balancer.Severity severity = com.gtnhplanner.data.flowchart.balancer.Severity.INFO;
@@ -504,9 +513,11 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
             String said;
             try {
                 final com.gtnhplanner.hologram.FhImport.Result r = com.gtnhplanner.hologram.FhImport
-                    .importCurrentWorld();
+                    .importCurrentWorld(replace);
                 said = !r.found() ? "No Factory Holograms labels for this world"
-                    : "Imported " + r.imported() + " holograms (" + r.skipped() + " skipped)";
+                    : replace ? "Imported " + r.imported() + " holograms, replaced " + r.replaced() + " ("
+                        + r.skipped() + " skipped)"
+                        : "Imported " + r.imported() + " holograms (" + r.skipped() + " skipped)";
             } catch (final RuntimeException | LinkageError e) {
                 com.gtnhplanner.GtnhPlanner.LOG.warn("Could not import the Factory Holograms labels", e);
                 said = "Could not read the Factory Holograms labels";

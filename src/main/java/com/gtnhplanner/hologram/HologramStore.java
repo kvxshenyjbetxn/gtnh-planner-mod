@@ -136,6 +136,31 @@ public final class HologramStore {
         return kept;
     }
 
+    /**
+     * Like {@link #addAbsent}, but a custom hologram already on a block is replaced (keeping its colour, opacity, tier,
+     * count and lines setting); a linked one stays. Saves once; {kept as new, replaced}.
+     */
+    public int[] addOrReplaceCustom(final Collection<Hologram> all) {
+        ensure();
+        int added = 0, replaced = 0;
+        for (final Hologram h : all) {
+            final Map<Long, Hologram> m = byDim.get(h.dim);
+            final Hologram old = m == null ? null : m.get(Hologram.key(0, h.x, h.y, h.z));
+            if (old == null) {
+                if (put(h, false)) added++;
+            } else if (!old.isLinked()) {
+                h.color = old.color;
+                h.opacity = old.opacity;
+                h.tier = old.tier;
+                h.count = old.count;
+                h.showLinks = old.showLinks;
+                if (put(h, false)) replaced++;
+            }
+        }
+        if (added + replaced > 0) changed();
+        return new int[] { added, replaced };
+    }
+
     public void remove(final Hologram h) {
         ensure();
         final Map<Long, Hologram> m = byDim.get(h.dim);

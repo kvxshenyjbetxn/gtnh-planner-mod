@@ -73,6 +73,7 @@ public final class HologramNbt {
         t.setFloat("OffsetX", h.offsetX);
         t.setFloat("OffsetY", h.offsetY);
         t.setFloat("OffsetZ", h.offsetZ);
+        if (h.face >= 2 && h.face <= 5) t.setByte("Face", (byte) h.face);
         if (!h.showLinks) t.setBoolean("NoLinks", true);
         if (h.tier != null && !h.tier.isEmpty()) t.setString("Tier", h.tier);
         if (h.count > 0) t.setInteger("Count", h.count);
@@ -155,6 +156,10 @@ public final class HologramNbt {
         h.offsetX = Hologram.clampOffset(t.getFloat("OffsetX"));
         h.offsetY = Hologram.clampOffset(t.getFloat("OffsetY"));
         h.offsetZ = Hologram.clampOffset(t.getFloat("OffsetZ"));
+        if (t.hasKey("Face")) {
+            final int face = t.getByte("Face");
+            h.face = face >= 2 && face <= 5 ? face : -1;
+        }
         h.showLinks = !t.getBoolean("NoLinks");
         h.tier = bound(t.getString("Tier"), 8);
         h.count = Math.max(0, Math.min(1_000_000, t.getInteger("Count")));

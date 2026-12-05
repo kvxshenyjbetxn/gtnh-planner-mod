@@ -41,6 +41,44 @@ class HologramStoreTest {
     }
 
     @Test
+    void faceRoundTripsAndIsWrittenOnlyWhenSet() {
+        final FakeItems items = new FakeItems();
+        final Hologram h = new Hologram(0, 1, 2, 3);
+        assertFalse(
+            HologramNbt.write(h, items)
+                .hasKey("Face"));
+        assertEquals(-1, HologramNbt.read(HologramNbt.write(h, items), items).face);
+        h.face = 4;
+        assertEquals(4, HologramNbt.read(HologramNbt.write(h, items), items).face);
+        h.face = 9;
+        h.clamp();
+        assertEquals(-1, h.face);
+    }
+
+    @Test
+    void replacingKeepsLinkedAndTheLookOfCustom(@TempDir final File dir) {
+        final FakeItems items = new FakeItems();
+        final HologramStore s = new HologramStore(() -> new File(dir, "h.dat"), items);
+        final Hologram linked = new Hologram(0, 1, 1, 1);
+        linked.link = new Tasks.Link("p", "n");
+        final Hologram custom = new Hologram(0, 2, 1, 1);
+        custom.title = "old";
+        custom.color = 0x112233;
+        s.put(linked);
+        s.put(custom);
+        final Hologram a = new Hologram(0, 1, 1, 1), b = new Hologram(0, 2, 1, 1), c = new Hologram(0, 3, 1, 1);
+        b.title = "new";
+        final int[] r = s.addOrReplaceCustom(java.util.List.of(a, b, c));
+        assertEquals(1, r[0]);
+        assertEquals(1, r[1]);
+        assertTrue(
+            s.at(0, 1, 1, 1)
+                .isLinked());
+        assertEquals("new", s.at(0, 2, 1, 1).title);
+        assertEquals(0x112233, s.at(0, 2, 1, 1).color);
+    }
+
+    @Test
     void colourAndOpacityRoundTripAndOldSavesKeepTheStandardLook() {
         final FakeItems items = new FakeItems();
         final Hologram plain = new Hologram(0, 1, 2, 3);

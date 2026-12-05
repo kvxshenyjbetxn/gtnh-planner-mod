@@ -45,7 +45,12 @@ public final class FhImport {
     /**
      * What an import did: holograms made, labels skipped (a hologram was there already), whether any file was found.
      */
-    public record Result(int imported, int skipped, boolean found) {}
+    public record Result(int imported, int skipped, boolean found, int replaced) {
+
+        public Result(final int imported, final int skipped, final boolean found) {
+            this(imported, skipped, found, 0);
+        }
+    }
 
     // region keys and folders
 
@@ -187,9 +192,29 @@ public final class FhImport {
         h.title = HologramNbt.bound(t.getString("Title"), Hologram.MAX_TITLE);
         h.blockName = HologramNbt.bound(t.getString("Block"), HologramNbt.MAX_NAME);
         h.blockMeta = t.getInteger("Meta");
-        h.offsetX = Hologram.clampOffset(t.getFloat("OffsetX"));
-        h.offsetY = Hologram.clampOffset(t.getFloat("OffsetY"));
-        h.offsetZ = Hologram.clampOffset(t.getFloat("OffsetZ") - (legacy ? 1f : 0f));
+        // Factory Holograms draws a label at its block's anchor plus (X, Y, Z + 1) from the stored offsets (a legacy
+        // label stored Z with that 1 in it already); its editor shows them from the face's front point.
+        final float rawX = t.getFloat("OffsetX"), rawY = t.getFloat("OffsetY");
+        final float rawZ = t.getFloat("OffsetZ") - (legacy ? 1f : 0f);
+        int face = 3;
+        if (t.hasKey("PlacementFace", 3)) {
+            final int f = t.getInteger("PlacementFace");
+            if (f >= 2 && f <= 5) face = f;
+        } else if (!legacy) {
+            // As that mod does: an untouched front preset saved with Y 0 gets its face back.
+            for (int f = 2; f <= 5; f++) {
+                final float[] base = HologramPlacement.front(f);
+                if (rawX == base[0] && rawY == 0f && rawZ == base[2] - 1f) {
+                    face = f;
+                    break;
+                }
+            }
+        }
+        final float[] front = HologramPlacement.front(face);
+        h.face = face;
+        h.offsetX = Hologram.clampOffset(rawX - front[0]);
+        h.offsetY = Hologram.clampOffset(rawY - front[1]);
+        h.offsetZ = Hologram.clampOffset(rawZ + 1f - front[2]);
 
         final ItemStack[] icons = new ItemStack[Hologram.MAX_RECIPES * PER_RECIPE];
         final NBTTagList list = t.getTagList("Icons", 10);
@@ -252,6 +277,13 @@ public final class FhImport {
     /** Factory Holograms' labels carry no colour, so each import takes the colour and opacity given (the gear's). */
     public static Result importInto(final HologramStore store, final File mcDataDir, final boolean singleplayer,
         @Nullable final String identity, final HologramNbt.Items items, final int color, final int opacity) {
+        return importInto(store, mcDataDir, singleplayer, identity, items, color, opacity, false);
+    }
+
+    /** With {@code replace}, a custom hologram already on a block Factory Holograms has a label for is replaced. */
+    public static Result importInto(final HologramStore store, final File mcDataDir, final boolean singleplayer,
+        @Nullable final String identity, final HologramNbt.Items items, final int color, final int opacity,
+        final boolean replace) {
         final File dir = folder(mcDataDir, singleplayer, identity);
         final File[] files = dir == null ? null : dir.listFiles();
         if (files == null) return new Result(0, 0, false);
@@ -268,12 +300,21 @@ public final class FhImport {
             if (read != null) all.addAll(read);
         }
         for (final Hologram h : all) h.withDefaults(color, opacity);
+        if (replace) {
+            final int[] r = store.addOrReplaceCustom(all);
+            return new Result(r[0], all.size() - r[0] - r[1], true, r[1]);
+        }
         final int imported = store.addAbsent(all);
         return new Result(imported, all.size() - imported, true);
     }
 
     /** Imports this world's labels: the integrated server's folder name in single player, else the server's address. */
     public static Result importCurrentWorld() {
+        return importCurrentWorld(false);
+    }
+
+    /** As {@link #importCurrentWorld()}; with {@code replace}, custom holograms on those blocks are replaced. */
+    public static Result importCurrentWorld(final boolean replace) {
         final Minecraft mc = Minecraft.getMinecraft();
         final boolean single = mc.isSingleplayer();
         final String identity;
@@ -293,7 +334,8 @@ public final class FhImport {
             identity,
             HologramNbt.GAME,
             com.gtnhplanner.ui.PlannerSettings.hologramDefaultColor(),
-            com.gtnhplanner.ui.PlannerSettings.hologramDefaultOpacity());
+            com.gtnhplanner.ui.PlannerSettings.hologramDefaultOpacity(),
+            replace);
     }
 
     // endregion
