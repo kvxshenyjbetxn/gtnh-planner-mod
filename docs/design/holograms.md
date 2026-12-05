@@ -8,7 +8,7 @@ a hologram sits on a real block that is already there and draws no ghost.
 
 Decided with the owner:
 - It lives in the planner; Factory Holograms stays its own mod and is not read at run time, only imported once.
-- The hologram is small unless looked at (below). The one-line tag: main output icon, count, tier chip, status dot.
+- The hologram is small unless looked at (below). The compact view: the name and what goes in and out, as icons.
 - The key is not Factory Holograms' Shift+H: **sneak + J** (a Controls binding, `PlannerKeys`).
 - A hologram can be the player's own (title and recipes of item icons, as in Factory Holograms) when no plan has
   the machine.
@@ -43,9 +43,12 @@ Drawn in `RenderWorldLastEvent` as real panels in the world (Factory Holograms' 
 with depth writes off, so walls hide them; 0.0125 blocks a panel pixel; billboarded), in the clean card's colours
 (`Hyb`), not Factory Holograms' cyan.
 - **Out of range** (beyond the gear's Hologram distance, 12 by default, 4 to 64): nothing. The last quarter fades.
-- **Near, not looked at**: the tag, one row about 80 panel px wide (~1 block): main output icon, count, tier chip
-  (`Hyb.tierTag` look), status dot (the tone, or green when fine). A custom hologram's tag is its first output icon
-  (else first input) and its title, cut to fit by whole words.
+- **Near, not looked at**: the compact view (`HologramLayout.Mode.COMPACT`), as wide as its widest row. Row 1: count,
+  tier chip (`Hyb.tierTag` look), the name or title (cut by whole words with ".." only past about 180 panel px, count
+  and chip included). Linked: a status dot ends row 1 (the tone, or green when fine), and row 2 is the summary's
+  inputs -> outputs as 16 px icons (up to 3 each, "+N" for more), no rates or EU/t. Custom: one row per recipe,
+  its input icons, "->", its output icons, no recipe names, a hairline between recipes; empty recipes skipped; no
+  title, only the rows; no icons, only the title row. Every icon drawn has a line endpoint (`Panel.ports`).
 - **Looked at** (the crosshair on the block, or on the panel: Factory Holograms' `HologramPick`): it opens up.
   Linked: the card name and tier on the first row; inputs → outputs as icons with rates under them (in the player's
   rate unit, `Fmt`), "+2" for the rest; EU/t on the last row. Custom: the title and every recipe as Factory Holograms

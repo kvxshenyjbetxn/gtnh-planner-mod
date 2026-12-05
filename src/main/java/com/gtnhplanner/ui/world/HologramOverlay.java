@@ -155,7 +155,7 @@ public final class HologramOverlay {
             final HologramLayout.Panel shown = panel(
                 h,
                 e,
-                e.wasOpen ? HologramLayout.Mode.OPEN : HologramLayout.Mode.TAG,
+                e.wasOpen ? HologramLayout.Mode.OPEN : HologramLayout.Mode.COMPACT,
                 unit,
                 now,
                 font);
@@ -208,7 +208,7 @@ public final class HologramOverlay {
                 final HologramLayout.Panel p = panel(
                     v.h,
                     v.e,
-                    open ? HologramLayout.Mode.OPEN : HologramLayout.Mode.TAG,
+                    open ? HologramLayout.Mode.OPEN : HologramLayout.Mode.COMPACT,
                     unit,
                     now,
                     font);
