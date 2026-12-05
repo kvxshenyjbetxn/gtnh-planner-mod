@@ -224,6 +224,11 @@ public final class PlanAPI {
         return new File(folder("gtnhplanner"), CloudImport.MARKER);
     }
 
+    /** The holograms of this world, beside its plans. */
+    public static File getHologramFile() {
+        return new File(folder("gtnhplanner"), "holograms.dat");
+    }
+
     public static File getSaveFile() {
         return new File(folder("gtnhplanner"), "plans.dat");
     }

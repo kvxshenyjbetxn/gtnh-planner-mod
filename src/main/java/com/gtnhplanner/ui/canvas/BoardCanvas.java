@@ -636,15 +636,16 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         snapshotVersion = version;
         snapshotPins = com.gtnhplanner.ui.card.SettingPins.version();
         final Area a = getArea();
-        com.gtnhplanner.ui.world.PlanSnapshot.publish(
-            SnapshotMaker.make(
-                session,
-                cards,
-                drawers,
-                routed,
-                worldX(a.x + a.width / 2),
-                worldY(a.y + a.height / 2),
-                groupBoxes()));
+        final com.gtnhplanner.ui.world.PlanSnapshot made = SnapshotMaker
+            .make(session, cards, drawers, routed, worldX(a.x + a.width / 2), worldY(a.y + a.height / 2), groupBoxes());
+        com.gtnhplanner.ui.world.PlanSnapshot.publish(made);
+        // Holograms linked to this plan keep a summary of their card; written only when it changed.
+        try {
+            com.gtnhplanner.hologram.HologramStore.get()
+                .refreshSummaries(graph(), made);
+        } catch (final RuntimeException e) {
+            com.gtnhplanner.GtnhPlanner.LOG.warn("Could not refresh the holograms", e);
+        }
     }
 
     /** The groups on show for the minimap, outer first: open frames and collapsed summary cards. */

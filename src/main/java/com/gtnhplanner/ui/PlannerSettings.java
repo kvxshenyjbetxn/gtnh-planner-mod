@@ -264,6 +264,31 @@ public final class PlannerSettings {
         set("world.arFocus", on);
     }
 
+    /** Holograms on real blocks are drawn in the world. */
+    public static boolean hologramsShown() {
+        return bool("holograms.shown", true);
+    }
+
+    public static void setHologramsShown(final boolean on) {
+        set("holograms.shown", on);
+    }
+
+    /** How far away a hologram is drawn, in blocks. */
+    public static final int[] HOLOGRAM_DISTANCES = { 8, 12, 16, 24, 32, 64 };
+
+    public static int hologramDistance() {
+        final int d = integer("holograms.distance", 12);
+        for (final int allowed : HOLOGRAM_DISTANCES) if (allowed == d) return d;
+        return 12;
+    }
+
+    public static void setHologramDistance(final int blocks) {
+        int best = HOLOGRAM_DISTANCES[0];
+        for (final int allowed : HOLOGRAM_DISTANCES)
+            if (Math.abs(allowed - blocks) < Math.abs(best - blocks)) best = allowed;
+        set("holograms.distance", best);
+    }
+
     /** Labels: each machine of the plan over the world shows its name, tier, power and count in its ghost. */
     public static boolean arLabels() {
         return bool("world.arLabels", true);

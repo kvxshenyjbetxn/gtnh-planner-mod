@@ -10,6 +10,8 @@ public class WorldHandler {
     @SubscribeEvent
     public void onClientDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         Plan.unloadPlan();
+        com.gtnhplanner.hologram.HologramStore.get()
+            .unload();
         com.gtnhplanner.nei.RecipeRefs.clearCache();
     }
 }

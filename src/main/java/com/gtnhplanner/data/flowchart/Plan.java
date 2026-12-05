@@ -297,6 +297,12 @@ public class Plan {
         } catch (final RuntimeException | LinkageError e) {
             com.gtnhplanner.GtnhPlanner.LOG.error("Could not bring over the old cloud plans", e);
         }
+        try {
+            com.gtnhplanner.hologram.HologramStore.get()
+                .load();
+        } catch (final RuntimeException | LinkageError e) {
+            com.gtnhplanner.GtnhPlanner.LOG.error("Could not load the holograms", e);
+        }
         return plan;
     }
 
