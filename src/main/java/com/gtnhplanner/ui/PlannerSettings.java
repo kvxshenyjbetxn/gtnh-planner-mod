@@ -289,6 +289,47 @@ public final class PlannerSettings {
         set("holograms.distance", best);
     }
 
+    /** Which lines join a hologram's outputs to the matching inputs of others: none, the looked-at one's, all. */
+    public enum HologramLines {
+
+        OFF("Off"),
+        FOCUS("Focus"),
+        ALL("All");
+
+        public final String label;
+
+        HologramLines(final String label) {
+            this.label = label;
+        }
+
+        public HologramLines next() {
+            final HologramLines[] all = values();
+            return all[(ordinal() + 1) % all.length];
+        }
+    }
+
+    public static HologramLines hologramLines() {
+        try {
+            return HologramLines.valueOf(load().getProperty("holograms.lines", HologramLines.FOCUS.name()));
+        } catch (final IllegalArgumentException e) {
+            return HologramLines.FOCUS;
+        }
+    }
+
+    public static void setHologramLines(final HologramLines mode) {
+        load().setProperty("holograms.lines", mode.name());
+        save();
+    }
+
+    /** The lines are also drawn faintly through walls. */
+    public static boolean hologramLinesThroughWalls() {
+        return bool("holograms.linesThroughWalls", true);
+    }
+
+    public static void setHologramLinesThroughWalls(final boolean on) {
+        set("holograms.linesThroughWalls", on);
+    }
+
     /** Labels: each machine of the plan over the world shows its name, tier, power and count in its ghost. */
     public static boolean arLabels() {
         return bool("world.arLabels", true);

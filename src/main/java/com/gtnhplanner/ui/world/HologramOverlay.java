@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.IIcon;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraftforge.client.ForgeHooksClient;
@@ -40,6 +41,7 @@ import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.hologram.Hologram;
 import com.gtnhplanner.hologram.HologramLayout;
+import com.gtnhplanner.hologram.HologramLinks;
 import com.gtnhplanner.hologram.HologramPick;
 import com.gtnhplanner.hologram.HologramStore;
 import com.gtnhplanner.ui.PlannerSettings;
@@ -95,6 +97,12 @@ public final class HologramOverlay {
     private HologramLayout.Elem hoveredIcon;
 
     private HologramOverlay() {}
+
+    /** The icon the crosshair is on, as of the last frame drawn, or null. */
+    @Nullable
+    public HologramLayout.Elem hovered() {
+        return hoveredIcon;
+    }
 
     private static void lap(final long since, final String name) {
         if (com.gtnhplanner.dev.DevPerf.on()) com.gtnhplanner.dev.DevPerf.time(name, System.nanoTime() - since);
@@ -203,6 +211,7 @@ public final class HologramOverlay {
                     unit,
                     now,
                     font);
+                v.p = p;
                 if (open && v.hitU >= 0) {
                     // The hit was measured against the panel as drawn last frame: measure again on the open one.
                     final double[] hit = HologramPick.panelHit(
@@ -222,8 +231,10 @@ public final class HologramOverlay {
                         p.height());
                     if (hit != null) hoveredIcon = p.iconAt(hit[1], hit[2]);
                 }
-                drawPanel(mc, p, v, yaw, pitch);
             }
+            // The lines go under the panels, so a panel covers where its own line starts.
+            drawLinks(mc, store, visible, best, dim, now, event.partialTicks, yaw, pitch);
+            for (final Visible v : visible) drawPanel(mc, v.p, v, yaw, pitch);
         } finally {
             GL11.glPopAttrib();
         }
@@ -243,6 +254,7 @@ public final class HologramOverlay {
         final double dx, dy, dz;
         final float fade;
         double hitU = -1, hitV = -1;
+        HologramLayout.Panel p;
 
         Visible(final Hologram h, final Entry e, final double dx, final double dy, final double dz, final float fade) {
             this.h = h;
@@ -301,6 +313,110 @@ public final class HologramOverlay {
             .equals(g.planId())) return false;
         return true;
     }
+
+    // region lines
+
+    /** The matches between holograms, worked out when the store or the player's chunk changes, never per frame. */
+    private List<HologramLinks.Link> links = List.of();
+    private int linksVersion = -1, linksDim = Integer.MIN_VALUE, linksCx, linksCz;
+    private boolean linksOn;
+    private final Map<Hologram, Visible> byHologram = new IdentityHashMap<>();
+    /** The hologram whose lines show in Focus mode, when it was last looked at (world ticks), and the link painter. */
+    @Nullable
+    private Hologram focus;
+    private double focusAt = -1_000_000;
+    private final HologramLinkPaint linkPaint = new HologramLinkPaint();
+    /** Ticks the lines of the last hologram looked at stay (10 s), the last of which they fade out. */
+    private static final double FOCUS_STAY = 200, FOCUS_FADE = 20;
+
+    private void refreshLinks(final Minecraft mc, final HologramStore store, final int dim, final boolean on) {
+        final int cx = MathHelper.floor_double(mc.thePlayer.posX) >> 4,
+            cz = MathHelper.floor_double(mc.thePlayer.posZ) >> 4;
+        if (on == linksOn && store.version() == linksVersion && dim == linksDim && cx == linksCx && cz == linksCz)
+            return;
+        final long started = System.nanoTime();
+        linksOn = on;
+        linksVersion = store.version();
+        linksDim = dim;
+        linksCx = cx;
+        linksCz = cz;
+        if (!on) {
+            links = List.of();
+            return;
+        }
+        final double reach = PlannerSettings.hologramDistance() + HologramLinks.MAX_DISTANCE;
+        final List<HologramLinks.Node> nodes = new ArrayList<>();
+        for (final Hologram h : store.inDim(dim)) {
+            final double dx = h.x + 0.5 - mc.thePlayer.posX, dy = h.y + 0.5 - mc.thePlayer.posY,
+                dz = h.z + 0.5 - mc.thePlayer.posZ;
+            if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+            final HologramLinks.Node n = HologramLinks.nodeOf(h);
+            if (n != null) nodes.add(n);
+        }
+        links = HologramLinks.compute(nodes);
+        lap(started, "ar.hologramLinks.compute");
+    }
+
+    /** Draws the lines for the mode, between holograms that are drawn this frame. */
+    private void drawLinks(final Minecraft mc, final HologramStore store, final List<Visible> visible,
+        @Nullable final Visible best, final int dim, final long now, final float partial, final float yaw,
+        final float pitch) {
+        final long started = System.nanoTime();
+        final PlannerSettings.HologramLines mode = PlannerSettings.hologramLines();
+        refreshLinks(mc, store, dim, mode != PlannerSettings.HologramLines.OFF);
+        if (mode == PlannerSettings.HologramLines.OFF || links.isEmpty()) return;
+        final double time = now + partial;
+        float alpha = 1f;
+        final boolean focusMode = mode == PlannerSettings.HologramLines.FOCUS;
+        if (focusMode) {
+            if (best != null) {
+                focus = best.h;
+                focusAt = time;
+            }
+            final double elapsed = time - focusAt;
+            if (focus == null || elapsed < 0 || elapsed >= FOCUS_STAY) return;
+            alpha = elapsed <= FOCUS_STAY - FOCUS_FADE ? 1f : (float) ((FOCUS_STAY - elapsed) / FOCUS_FADE);
+        }
+        byHologram.clear();
+        for (final Visible v : visible) byHologram.put(v.h, v);
+        final List<HologramLinkPaint.Segment> segments = new ArrayList<>();
+        for (final HologramLinks.Link l : links) {
+            if (focusMode && l.from()
+                .owner() != focus
+                && l.to()
+                    .owner() != focus)
+                continue;
+            final Visible a = byHologram.get(
+                l.from()
+                    .owner()),
+                b = byHologram.get(
+                    l.to()
+                        .owner());
+            if (a == null || b == null || a.p == null || b.p == null) continue;
+            final double[] from = endpoint(a, true, l.fromSlot(), yaw, pitch),
+                to = endpoint(b, false, l.toSlot(), yaw, pitch);
+            segments.add(new HologramLinkPaint.Segment(from, to, Math.min(a.fade, b.fade)));
+        }
+        if (!segments.isEmpty())
+            linkPaint.draw(segments, time / 20.0, alpha, Hyb.SOURCE_INK, PlannerSettings.hologramLinesThroughWalls());
+        lap(started, "ar.hologramLinks");
+    }
+
+    /** Where a link meets a panel, relative to the camera: its icon's middle, else the panel's edge. */
+    private static double[] endpoint(final Visible v, final boolean output, final int index, final float yaw,
+        final float pitch) {
+        final HologramLayout.Port port = v.p.port(output, index);
+        final double px = port != null ? port.x() : output ? v.p.width() : 0;
+        final double py = port != null ? port.y() : v.p.height() / 2.0;
+        // The panel is drawn turned by -yaw about Y after pitch about X, scaled -PIXEL, centred on its middle.
+        final double lx = -(px - v.p.width() / 2.0) * PIXEL, ly = -(py - v.p.height() / 2.0) * PIXEL;
+        final double rp = Math.toRadians(pitch), ry = Math.toRadians(yaw);
+        final double y1 = ly * Math.cos(rp), z1 = ly * Math.sin(rp);
+        final double x2 = lx * Math.cos(ry) - z1 * Math.sin(ry), z2 = lx * Math.sin(ry) + z1 * Math.cos(ry);
+        return new double[] { v.dx + x2, v.dy + y1, v.dz + z2 };
+    }
+
+    // endregion
 
     // region drawing
 
@@ -526,6 +642,8 @@ public final class HologramOverlay {
         } else if (!icon.tip()
             .isEmpty()) lines.add(icon.tip());
         if (lines.isEmpty()) return;
+        final String hint = HologramNei.hint(icon);
+        if (hint != null) lines.add("§7" + hint);
         final FontRenderer font = mc.fontRenderer;
         final ScaledResolution res = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
         int w = 0;
@@ -547,5 +665,6 @@ public final class HologramOverlay {
     public void clearCaches() {
         entries.clear();
         seenVersion = -1;
+        linksVersion = -1;
     }
 }

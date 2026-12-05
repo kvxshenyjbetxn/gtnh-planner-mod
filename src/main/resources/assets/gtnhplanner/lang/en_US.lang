@@ -242,3 +242,4 @@ key.gtnhplanner.focus=Card when you look at a machine (with sneak)
 key.gtnhplanner.labels=Labels on machines (with sneak)
 key.gtnhplanner.hologram=Hologram on the block you look at (with sneak)
 key.gtnhplanner.holograms=Show or hide holograms
+key.gtnhplanner.hologramLines=Cycle hologram lines (off, focus, all)

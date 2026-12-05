@@ -418,6 +418,20 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         return 0;
                     }, i -> PlannerSettings.setHologramDistance(PlannerSettings.HOLOGRAM_DISTANCES[i]))
                         .about("Hides holograms farther away than this."),
+                    choice(
+                        "Lines",
+                        key(PlannerKeys.HOLOGRAM_LINES),
+                        new String[] { "Off", "Focus", "All" },
+                        () -> PlannerSettings.hologramLines()
+                            .ordinal(),
+                        i -> PlannerSettings.setHologramLines(PlannerSettings.HologramLines.values()[i]))
+                            .about("Draws a line from what a hologram makes to the holograms that take it."),
+                    toggle(
+                        "Lines through walls",
+                        null,
+                        PlannerSettings::hologramLinesThroughWalls,
+                        PlannerSettings::setHologramLinesThroughWalls)
+                            .about("Shows those lines faintly behind blocks."),
                     new Row(
                         "Import from Factory Holograms",
                         null,
