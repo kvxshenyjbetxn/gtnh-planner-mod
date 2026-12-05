@@ -136,6 +136,27 @@ public final class HologramLinks {
         return links;
     }
 
+    /** Which recipe of a hologram holds its {@code index}th output or input; -1 when it has no recipes to tell. */
+    @FunctionalInterface
+    public interface RecipeOf {
+
+        int of(Object owner, boolean output, int index);
+    }
+
+    /**
+     * Whether Focus mode shows a link, as Factory Holograms picks them: of the hologram looked at only; of one icon
+     * when the crosshair is on it ({@code icon} the port; null for none), else of one recipe when it is on that
+     * recipe's rows ({@code recipe} 0 or more), else all of its own.
+     */
+    public static boolean selects(final Link l, final Object focus, @Nullable final HologramLayout.Port icon,
+        final int recipe, final RecipeOf recipeOf) {
+        final boolean out = l.from.owner == focus;
+        if (!out && l.to.owner != focus) return false;
+        final int slot = out ? l.fromSlot : l.toSlot;
+        if (icon != null) return icon.output() == out && icon.index() == slot;
+        return recipe < 0 || recipeOf.of(focus, out, slot) == recipe;
+    }
+
     private static int cellOf(final double v) {
         return (int) Math.floor(v / MAX_DISTANCE);
     }

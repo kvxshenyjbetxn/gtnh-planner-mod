@@ -22,7 +22,6 @@ import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.IIcon;
-import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraftforge.client.ForgeHooksClient;
@@ -230,11 +229,15 @@ public final class HologramOverlay {
                         PIXEL,
                         p.width(),
                         p.height());
-                    if (hit != null) hoveredIcon = p.iconAt(hit[1], hit[2]);
+                    if (hit != null) {
+                        hoveredIcon = p.iconAt(hit[1], hit[2]);
+                        v.hitU = hit[1];
+                        v.hitV = hit[2];
+                    } else v.hitU = -1;
                 }
             }
             // The lines go under the panels, so a panel covers where its own line starts.
-            drawLinks(mc, store, visible, best, dim, now, event.partialTicks, yaw, pitch);
+            drawLinks(mc, store, visible, best, dim, now, event.partialTicks, yaw, pitch, camX, camY, camZ, unit, font);
             for (final Visible v : visible) drawPanel(mc, v.p, v, yaw, pitch);
         } finally {
             GL11.glPopAttrib();
@@ -317,11 +320,20 @@ public final class HologramOverlay {
 
     // region lines
 
-    /** The matches between holograms, worked out when the store or the player's chunk changes, never per frame. */
+    /**
+     * The matches between every hologram of the dimension (Factory Holograms': however far from the player), worked
+     * out when the store or the dimension changes, never per frame.
+     */
     private List<HologramLinks.Link> links = List.of();
-    private int linksVersion = -1, linksDim = Integer.MIN_VALUE, linksCx, linksCz;
+    private int linksVersion = -1, linksDim = Integer.MIN_VALUE;
     private boolean linksOn;
     private final Map<Hologram, Visible> byHologram = new IdentityHashMap<>();
+    /** Holograms whose block is not there (or whose chunk is not loaded) this frame: their lines are left out. */
+    private final java.util.Set<Hologram> unusable = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    /** What Focus mode follows: the icon the crosshair is on, else the recipe whose rows it is on (-1 all). */
+    @Nullable
+    private HologramLayout.Port focusPort;
+    private int focusRecipe = -1;
     /** The hologram whose lines show in Focus mode, when it was last looked at (world ticks), and the link painter. */
     @Nullable
     private Hologram focus;
@@ -331,26 +343,17 @@ public final class HologramOverlay {
     private static final double FOCUS_STAY = 200, FOCUS_FADE = 20;
 
     private void refreshLinks(final Minecraft mc, final HologramStore store, final int dim, final boolean on) {
-        final int cx = MathHelper.floor_double(mc.thePlayer.posX) >> 4,
-            cz = MathHelper.floor_double(mc.thePlayer.posZ) >> 4;
-        if (on == linksOn && store.version() == linksVersion && dim == linksDim && cx == linksCx && cz == linksCz)
-            return;
+        if (on == linksOn && store.version() == linksVersion && dim == linksDim) return;
         final long started = System.nanoTime();
         linksOn = on;
         linksVersion = store.version();
         linksDim = dim;
-        linksCx = cx;
-        linksCz = cz;
         if (!on) {
             links = List.of();
             return;
         }
-        final double reach = PlannerSettings.hologramDistance() + HologramLinks.MAX_DISTANCE;
         final List<HologramLinks.Node> nodes = new ArrayList<>();
         for (final Hologram h : store.inDim(dim)) {
-            final double dx = h.x + 0.5 - mc.thePlayer.posX, dy = h.y + 0.5 - mc.thePlayer.posY,
-                dz = h.z + 0.5 - mc.thePlayer.posZ;
-            if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
             final HologramLinks.Node n = HologramLinks.nodeOf(h);
             if (n != null) nodes.add(n);
         }
@@ -358,10 +361,15 @@ public final class HologramOverlay {
         lap(started, "ar.hologramLinks.compute");
     }
 
-    /** Draws the lines for the mode, between holograms that are drawn this frame. */
+    /**
+     * Draws the lines for the mode, as Factory Holograms does: every link whose two blocks are there, and either of
+     * whose holograms is within the distance plus 16 blocks, even when the far one's panel is not drawn (its line
+     * then meets where its compact panel would put the icon).
+     */
     private void drawLinks(final Minecraft mc, final HologramStore store, final List<Visible> visible,
         @Nullable final Visible best, final int dim, final long now, final float partial, final float yaw,
-        final float pitch) {
+        final float pitch, final double camX, final double camY, final double camZ, final Fmt.RateUnit unit,
+        final FontRenderer font) {
         final long started = System.nanoTime();
         final PlannerSettings.HologramLines mode = PlannerSettings.hologramLines();
         refreshLinks(mc, store, dim, mode != PlannerSettings.HologramLines.OFF);
@@ -373,39 +381,80 @@ public final class HologramOverlay {
             if (best != null) {
                 focus = best.h;
                 focusAt = time;
+                final boolean onIt = best.hitU >= 0;
+                focusPort = onIt && hoveredIcon != null ? best.p.portOf(hoveredIcon) : null;
+                focusRecipe = onIt ? best.p.recipeAt(best.hitV) : -1;
             }
             final double elapsed = time - focusAt;
             if (focus == null || elapsed < 0 || elapsed >= FOCUS_STAY) return;
+            // Looking away drops the icon, not the recipe (Factory Holograms').
+            if (best == null) focusPort = null;
             alpha = elapsed <= FOCUS_STAY - FOCUS_FADE ? 1f : (float) ((FOCUS_STAY - elapsed) / FOCUS_FADE);
         }
         byHologram.clear();
+        unusable.clear();
         for (final Visible v : visible) byHologram.put(v.h, v);
+        final double reach = PlannerSettings.hologramDistance() + 16;
+        final HologramLinks.RecipeOf recipeOf = (owner, output, index) -> {
+            final Visible v = view(mc, (Hologram) owner, camX, camY, camZ, now, unit, font);
+            final HologramLayout.Port port = v == null ? null : v.p.port(output, index);
+            return port == null ? -1 : port.recipe();
+        };
         final List<HologramLinkPaint.Segment> segments = new ArrayList<>();
         for (final HologramLinks.Link l : links) {
-            if (focusMode && l.from()
-                .owner() != focus
-                && l.to()
-                    .owner() != focus)
-                continue;
-            final Visible a = byHologram.get(
-                l.from()
-                    .owner()),
-                b = byHologram.get(
-                    l.to()
-                        .owner());
-            if (a == null || b == null || a.p == null || b.p == null) continue;
+            if (focusMode && !HologramLinks.selects(l, focus, focusPort, focusRecipe, recipeOf)) continue;
+            final Hologram ha = (Hologram) l.from()
+                .owner(),
+                hb = (Hologram) l.to()
+                    .owner();
+            if (!near(ha, camX, camY, camZ, reach) && !near(hb, camX, camY, camZ, reach)) continue;
+            final Visible a = view(mc, ha, camX, camY, camZ, now, unit, font),
+                b = view(mc, hb, camX, camY, camZ, now, unit, font);
+            if (a == null || b == null) continue;
             final double[] from = endpoint(a, true, l.fromSlot(), yaw, pitch),
                 to = endpoint(b, false, l.toSlot(), yaw, pitch);
             segments.add(
                 new HologramLinkPaint.Segment(
                     from,
                     to,
-                    Math.min(a.fade, b.fade),
+                    1f,
                     a.h.color < 0 ? Hyb.SOURCE_INK : 0xFF000000 | HologramColors.line(a.h.color)));
         }
         if (!segments.isEmpty())
             linkPaint.draw(segments, time / 20.0, alpha, PlannerSettings.hologramLinesThroughWalls());
         lap(started, "ar.hologramLinks");
+    }
+
+    private static boolean near(final Hologram h, final double x, final double y, final double z, final double range) {
+        final double dx = h.x + 0.5 - x, dy = h.y + 0.5 - y, dz = h.z + 0.5 - z;
+        return dx * dx + dy * dy + dz * dz <= range * range;
+    }
+
+    /**
+     * The hologram as a line sees it: as drawn this frame, else (a far one) its compact panel at its anchor; null when
+     * its block is not there.
+     */
+    @Nullable
+    private Visible view(final Minecraft mc, final Hologram h, final double camX, final double camY, final double camZ,
+        final long now, final Fmt.RateUnit unit, final FontRenderer font) {
+        final Visible drawn = byHologram.get(h);
+        if (drawn != null) return drawn;
+        if (unusable.contains(h)) return null;
+        final Entry e = entries.computeIfAbsent(h, k -> new Entry());
+        if (!blockOk(mc, h, e, now)) {
+            unusable.add(h);
+            return null;
+        }
+        final Visible v = new Visible(
+            h,
+            e,
+            h.x + 0.5 + h.offsetX - camX,
+            h.y + Hologram.ANCHOR_Y + h.offsetY - camY,
+            h.z + 0.5 + h.offsetZ - camZ,
+            1f);
+        v.p = panel(h, e, HologramLayout.Mode.COMPACT, unit, now, font);
+        byHologram.put(h, v);
+        return v;
     }
 
     /** Where a link meets a panel, relative to the camera: its icon's middle, else the panel's edge. */

@@ -227,6 +227,54 @@ class HologramLinksTest {
     }
 
     @Test
+    void farHologramsLinkWhateverTheirDistanceFromAnyPlayer() {
+        // Pairs are by distance between the two only: nothing here knows where anyone stands.
+        final Node a = node("a", 0, 100000, List.of(), List.of(item("x", 0)));
+        final Node b = node("b", 0, 100030, List.of(item("x", 0)), List.of());
+        assertEquals(
+            1,
+            HologramLinks.compute(List.of(a, b))
+                .size());
+    }
+
+    @Test
+    void focusSelectsByIconThenRecipeThenWholeHologram() {
+        final Node a = node("a", 0, 0, List.of(), List.of(item("x", 0), item("y", 0), item("z", 0)));
+        final Node b = node("b", 0, 5, List.of(item("x", 0), item("y", 0)), List.of(item("w", 0)));
+        final Node c = node("c", 0, 9, List.of(item("w", 0), item("z", 0)), List.of());
+        final List<Link> links = HologramLinks.compute(List.of(a, b, c));
+        assertEquals(4, links.size());
+        // a's outputs 0 and 1 are recipe 0, output 2 recipe 1.
+        final HologramLinks.RecipeOf recipes = (o, out, i) -> i >= 2 ? 1 : 0;
+        long all = 0, recipe0 = 0, recipe1 = 0, icon = 0, other = 0;
+        for (final Link l : links) {
+            if (HologramLinks.selects(l, "a", null, -1, recipes)) all++;
+            if (HologramLinks.selects(l, "a", null, 0, recipes)) recipe0++;
+            if (HologramLinks.selects(l, "a", null, 1, recipes)) recipe1++;
+            if (HologramLinks.selects(l, "a", new HologramLayout.Port(true, 1, 0, 0, 0), -1, recipes)) icon++;
+            if (HologramLinks.selects(l, "elsewhere", null, -1, recipes)) other++;
+        }
+        assertEquals(3, all);
+        assertEquals(2, recipe0);
+        assertEquals(1, recipe1);
+        assertEquals(1, icon);
+        assertEquals(0, other);
+        // An input icon of b picks b's links in, not an output of the same number.
+        final HologramLayout.Port in0 = new HologramLayout.Port(false, 0, 0, 0, 0);
+        assertEquals(
+            1,
+            links.stream()
+                .filter(l -> HologramLinks.selects(l, "b", in0, -1, recipes))
+                .count());
+        // Looking at b with no icon: its two inputs and its output.
+        assertEquals(
+            3,
+            links.stream()
+                .filter(l -> HologramLinks.selects(l, "b", null, -1, recipes))
+                .count());
+    }
+
+    @Test
     void ribbonMaths() {
         assertEquals(0.035, HologramLinks.ribbonHalfWidth(1), 1e-9);
         assertEquals(0.22, HologramLinks.ribbonHalfWidth(100), 1e-9);

@@ -46,8 +46,8 @@ with depth writes off, so walls hide them; 0.0125 blocks a panel pixel; billboar
 - **Near, not looked at**: the compact view (`HologramLayout.Mode.COMPACT`), as wide as its widest row. Row 1: count,
   tier chip (`Hyb.tierTag` look), the name or title (cut by whole words with ".." only past about 180 panel px, count
   and chip included). Linked: a status dot ends row 1 (the tone, or green when fine), and row 2 is the summary's
-  inputs -> outputs as 16 px icons (up to 3 each, "+N" for more), no rates or EU/t. Custom: one row per recipe,
-  its input icons, "->", its output icons, no recipe names, a hairline between recipes; empty recipes skipped; no
+  inputs -> outputs as 16 px icons (up to 3 each, "+N" for more), no rates or EU/t. Custom: one band per recipe,
+  its input icons, "->", its output icons (grids, below), no recipe names, a hairline between recipes; empty recipes skipped; no
   title, only the rows; no icons, only the title row. Every icon drawn has a line endpoint (`Panel.ports`).
 - **Looked at** (the crosshair on the block, or on the panel: Factory Holograms' `HologramPick`): it opens up.
   Linked: the card name and tier on the first row; inputs → outputs as icons with rates under them (in the player's
@@ -55,6 +55,12 @@ with depth writes off, so walls hide them; 0.0125 blocks a panel pixel; billboar
   draws them (inputs → outputs, a hairline between recipes, the recipe's name if any). Item tooltips on the icon under
   the crosshair, as in Factory Holograms.
 - Shown while the gear's Holograms setting is on; a Controls binding (unbound) toggles it.
+
+**Icon grids** (Factory Holograms' layout, custom holograms in both views): each side of a recipe wraps four icons a
+row (up to 16 a side, so four rows); a short last row is centred under the rest, a side is centred in its column (the
+widest input and output side over all recipes), the "->" sits between the columns centred down the rows, the sides
+top-aligned. At most 4 icons + arrow + 4 icons wide. `Panel.ports` follow the wrapped positions and carry their recipe;
+`Panel.bands` give each recipe's rows for the focus. Linked panels show at most 3 a side, one row.
 
 ## Making and editing
 
@@ -100,13 +106,20 @@ The gear's new **Holograms** section: Holograms (on/off), Hologram distance (8, 
 R and U (NEI's own recipe and usage keys) on an icon under the crosshair open its recipes or uses
 (`ui/world/HologramNei`); its tooltip says so.
 
-Lines (`hologram/HologramLinks`, pure; `ui/world/HologramLinkPaint`), Factory Holograms' links: an output of one
-hologram and an input of another (same item and damage, 32767 either side a wildcard, NBT ignored; fluids by name)
-are joined by a lifted curved ribbon with moving arrowheads, icon centre to icon centre (a panel edge where the icon
-is not drawn). Within 48 blocks of each other, 1024 at most, worked out again only when the store, the dimension or
-the player's chunk changes. A linked hologram matches on every resource of its card (`Summary.allInputs/allOutputs`).
-The gear's Lines: Off, Focus (only the hologram looked at, kept 10 s after) or All, default Focus; Lines through walls
-(a faint pass, on by default); a Controls key (unbound) cycles them. A hologram's own Lines toggle takes it out.
+Lines (`hologram/HologramLinks`, pure; `ui/world/HologramLinkPaint`) follow Factory Holograms' links exactly:
+- Pairs: an output of one hologram and an input of another (same item and damage, 32767 either side a wildcard, NBT
+  ignored; fluids by name) within 48 blocks of each other, 1024 at most. One line per icon pair (no bundling), worked
+  out for every hologram of the dimension, wherever the player is, and again only when the store or the dimension
+  changes. A linked hologram matches on every resource of its card (`Summary.allInputs/allOutputs`).
+- Shown when both blocks are there (loaded, same block) and either hologram is within the gear's Hologram distance
+  plus 16 blocks, even when the far one's panel is not drawn (then its line meets where its compact panel would put the
+  icon: icon centre to icon centre, a panel edge where an icon is not drawn). No fade with distance; a line out of a
+  hologram takes its colour.
+- Focus follows what the crosshair is on: an icon (that icon's lines), else a recipe's rows (that recipe's), else the
+  block or the panel's title (all the hologram's), kept 10 s after looking away with the last 1 s fading; looking away
+  drops the icon, keeps the recipe (`HologramLinks.selects`).
+The gear's Lines: Off, Focus or All, default Focus; Lines through walls (a faint pass, on by default); a Controls key
+(unbound) cycles them. A hologram's own Lines toggle takes it out.
 
 ## Colour
 

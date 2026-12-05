@@ -411,6 +411,134 @@ class HologramLayoutTest {
         for (final var e : p.elems()) assertTrue(e.x() >= 0 && e.x() + e.w() <= p.width());
     }
 
+    private static Hologram grid(final int in, final int out) {
+        final FakeItems items = new FakeItems();
+        final Hologram h = new Hologram(0, 0, 0, 0);
+        final Hologram.Recipe r = new Hologram.Recipe();
+        for (int i = 0; i < in; i++) r.inputs[i] = items.stack("i" + i);
+        for (int i = 0; i < out; i++) r.outputs[i] = items.stack("o" + i);
+        h.recipes.add(r);
+        return h;
+    }
+
+    private static List<HologramLayout.Port> side(final Panel p, final boolean output) {
+        return p.ports()
+            .stream()
+            .filter(x -> x.output() == output)
+            .toList();
+    }
+
+    @Test
+    void manyIconsWrapFourToARowInBothViews() {
+        for (final Mode mode : Mode.values()) for (final int[] n : new int[][] { { 16, 16 }, { 7, 1 }, { 1, 9 } }) {
+            final Panel p = HologramLayout.layout(grid(n[0], n[1]), mode, Fmt.RateUnit.SECOND, false, W);
+            assertEquals(
+                n[0] + n[1],
+                p.ports()
+                    .size());
+            // Never wider than four icons a side and the arrow.
+            assertTrue(p.width() <= 2 * 4 * HologramLayout.CELL + 18 + 2 * HologramLayout.PAD, "" + p.width());
+            final int rows = (Math.max(n[0], n[1]) + 3) / 4;
+            assertEquals(HologramLayout.PAD + rows * HologramLayout.CELL + 2 + HologramLayout.PAD - 1, p.height());
+            for (final boolean output : new boolean[] { false, true }) {
+                final var ports = side(p, output);
+                assertEquals(
+                    Math.min(4, ports.size()),
+                    ports.stream()
+                        .map(HologramLayout.Port::y)
+                        .filter(
+                            y -> y == ports.get(0)
+                                .y())
+                        .count());
+                for (int i = 0; i < ports.size(); i++) {
+                    assertEquals(
+                        i,
+                        ports.get(i)
+                            .index());
+                    assertEquals(
+                        ports.get(0)
+                            .y() + i / 4 * HologramLayout.CELL,
+                        ports.get(i)
+                            .y(),
+                        1e-4);
+                    assertTrue(
+                        ports.get(i)
+                            .x() >= 0
+                            && ports.get(i)
+                                .x() <= p.width());
+                }
+            }
+            // Every icon inside the panel.
+            for (final var e : p.elems()) assertTrue(e.x() >= 0 && e.x() + e.w() <= p.width());
+        }
+    }
+
+    @Test
+    void shortLastRowIsCentredAndTheArrowSitsMidWay() {
+        final Panel p = HologramLayout.layout(grid(7, 1), Mode.OPEN, Fmt.RateUnit.SECOND, false, W);
+        final var ins = side(p, false);
+        // Row 2 holds three icons, centred under the four of row 1: half a cell in.
+        assertEquals(
+            ins.get(0)
+                .x() + HologramLayout.CELL / 2f,
+            ins.get(4)
+                .x(),
+            1e-4);
+        assertEquals(
+            ins.get(1)
+                .x(),
+            ins.get(4)
+                .x() + HologramLayout.CELL / 2f,
+            1e-4);
+        // The lone output is centred in its own column, level with the middle of two rows.
+        final var out = side(p, true).get(0);
+        assertEquals(
+            ins.get(0)
+                .y(),
+            out.y(),
+            1e-4);
+        final var arrow = p.elems()
+            .stream()
+            .filter(e -> "->".equals(e.text()))
+            .findFirst()
+            .get();
+        assertEquals(HologramLayout.PAD + HologramLayout.CELL - 4.5f, arrow.y(), 1e-3);
+    }
+
+    @Test
+    void recipeBandsAndPortsKnowTheirRecipe() {
+        final Hologram h = grid(5, 1);
+        final Hologram g = grid(1, 1);
+        h.recipes.add(g.recipes.get(0));
+        h.title = "T";
+        final Panel p = HologramLayout.layout(h, Mode.OPEN, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(
+            0,
+            p.port(false, 4)
+                .recipe());
+        assertEquals(
+            1,
+            p.port(false, 5)
+                .recipe());
+        assertEquals(
+            1,
+            p.recipeAt(
+                p.port(false, 5)
+                    .y()));
+        assertEquals(
+            0,
+            p.recipeAt(
+                p.port(false, 0)
+                    .y()));
+        assertEquals(-1, p.recipeAt(2));
+        final var e = p.elems()
+            .stream()
+            .filter(x -> x.kind() == Kind.ICON)
+            .findFirst()
+            .get();
+        assertSame(p.port(false, 0), p.portOf(e));
+    }
+
     @Test
     void linkedPortsFollowTheShownFlows() {
         final Panel p = HologramLayout
