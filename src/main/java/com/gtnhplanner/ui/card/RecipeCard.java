@@ -739,7 +739,29 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      * is on now), the rest are dimmed.
      */
     private void drawLinkMode() {
-        if (!com.gtnhplanner.ui.world.LinkTarget.active() || model == null || layout == null) return;
+        if (model == null || layout == null) return;
+        if (com.gtnhplanner.hologram.HologramCardPick.active()) {
+            // Picking a card for a hologram: every card is ringed, the one linked now in gold.
+            final com.gtnhplanner.hologram.HologramCardPick.Target pick = com.gtnhplanner.hologram.HologramCardPick
+                .target();
+            final var link = pick.existing() == null ? null : pick.existing().link;
+            if (link != null && link.node()
+                .equals(model.node.id.toString())
+                && (link.plan()
+                    .isEmpty()
+                    || session.graph()
+                        .isPlan(link.plan())))
+                Hyb.ring(-3, -3, CardLayout.W + 6, layout.height + 6, 2, Hyb.LIT);
+            else Hyb.ring(
+                -4,
+                -4,
+                CardLayout.W + 8,
+                layout.height + 8,
+                3,
+                Hyb.mix(Hyb.SELECTION, 0xFFFFFF, 0.3f + 0.7f * breathe()));
+            return;
+        }
+        if (!com.gtnhplanner.ui.world.LinkTarget.active()) return;
         final int h = layout.height;
         final Node node = model.node;
         if (com.gtnhplanner.ui.world.LinkTarget.holds(node)) Hyb.ring(-3, -3, CardLayout.W + 6, h + 6, 2, Hyb.LIT);
@@ -750,7 +772,10 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
 
     /** A click on the card while linking a machine from the world: this card is the pick. */
     void chooseForLink() {
-        if (model != null) com.gtnhplanner.ui.world.LinkTarget.choose(session.graph(), model.node);
+        if (model == null) return;
+        if (com.gtnhplanner.hologram.HologramCardPick.active())
+            com.gtnhplanner.hologram.HologramCardPick.choose(session, model.node);
+        else com.gtnhplanner.ui.world.LinkTarget.choose(session.graph(), model.node);
     }
 
     private void drawCard(final ModularGuiContext context, final WidgetThemeEntry<?> widgetTheme) {
@@ -2329,7 +2354,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
     @Override
     public Result onMousePressed(final int mouseButton) {
         if (model == null) return Result.IGNORE;
-        if (com.gtnhplanner.ui.world.LinkTarget.active()) {
+        if (com.gtnhplanner.ui.world.LinkTarget.active() || com.gtnhplanner.hologram.HologramCardPick.active()) {
             if (mouseButton == 0) chooseForLink();
             return Result.ACCEPT;
         }

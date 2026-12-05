@@ -142,6 +142,7 @@ public final class LinkTarget {
     public void onTick(final TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         final Minecraft mc = Minecraft.getMinecraft();
+        com.gtnhplanner.hologram.HologramCardPick.tick();
         if (closing) {
             closing = false;
             if (Planner.isPlanner(mc.currentScreen)) mc.displayGuiScreen(null);

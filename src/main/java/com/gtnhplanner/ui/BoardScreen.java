@@ -799,6 +799,11 @@ public final class BoardScreen extends ModularScreen {
             com.gtnhplanner.ui.world.LinkTarget.cancel();
             return super.onKeyPressed(typedChar, keyCode);
         }
+        if (com.gtnhplanner.hologram.HologramCardPick.active() && keyCode == org.lwjgl.input.Keyboard.KEY_ESCAPE
+            && !textFocused(this)) {
+            com.gtnhplanner.hologram.HologramCardPick.cancel();
+            return super.onKeyPressed(typedChar, keyCode);
+        }
         if (!textFocused(this)) {
             // Delete or Backspace removes the selection; Esc clears it (and only closes the planner when nothing is
             // selected).
@@ -880,6 +885,7 @@ public final class BoardScreen extends ModularScreen {
     public boolean onMousePressed(final int mouseButton) {
         final ItemStack carried = codechicken.nei.ItemPanels.itemPanel.draggedStack;
         final int mx = getContext().getAbsMouseX(), my = getContext().getAbsMouseY();
+        if (mouseButton == 0 && hologramBannerClick(mx, my)) return true;
         // Any other press ends a middle pan whose release went missing.
         if (mouseButton != 2) canvas.endMiddlePan();
         // The middle button pans from anywhere on the board, cards included.
@@ -965,6 +971,7 @@ public final class BoardScreen extends ModularScreen {
         org.lwjgl.opengl.GL11.glScalef(k, k, 1);
         super.drawForeground();
         drawLinkBanner();
+        drawHologramBanner();
         drawPortTooltip();
         org.lwjgl.opengl.GL11.glPopMatrix();
     }
@@ -994,6 +1001,74 @@ public final class BoardScreen extends ModularScreen {
         Hyb.text(what, x + 28, y + 5, Hyb.INK);
         Hyb.text(how, x + 28, y + 17, Hyb.MUTED);
         if (!note.isEmpty()) Hyb.text(note, x + 28, y + 29, Hyb.RED_INK);
+    }
+
+    /** The hologram banner's keys as drawn last: x, y, width, height each, in the board's pixels. */
+    private float[][] hologramKeys = new float[0][];
+
+    private static String[] hologramKeyLabels() {
+        return com.gtnhplanner.hologram.HologramCardPick.canRemove()
+            ? new String[] { "Custom hologram", "Remove hologram" }
+            : new String[] { "Custom hologram" };
+    }
+
+    /** While picking a card for a hologram on a block from the world: which block, what to do, and its keys. */
+    private void drawHologramBanner() {
+        final com.gtnhplanner.hologram.HologramCardPick.Target b = com.gtnhplanner.hologram.HologramCardPick.target();
+        if (b == null) {
+            hologramKeys = new float[0][];
+            return;
+        }
+        final String what = "Pick a card for this block";
+        final String where = (b.item() == null ? ""
+            : b.item()
+                .getDisplayName() + " at ")
+            + b.x()
+            + ", "
+            + b.y()
+            + ", "
+            + b.z();
+        final String how = "Click a card, in this plan or another (tabs, Plans). Esc cancels.";
+        final String[] labels = hologramKeyLabels();
+        float keysW = 0;
+        for (final String l : labels) keysW += Hyb.width(l) + 14 + 4;
+        final int w = (int) Math.max(Math.max(Hyb.width(what), Hyb.width(how)) + 36, keysW + 36);
+        final int h = 62;
+        final com.cleanroommc.modularui.widget.sizer.Area a = canvas.getArea();
+        final float x = a.x + (a.width - w) / 2f, y = a.y + a.height - h - 10;
+        Hyb.rect(x - 1, y - 1, w + 2, h + 2, Hyb.SELECTION);
+        Hyb.rect(x, y, w, h, 0xF0141416);
+        if (b.item() != null) Hyb.item(b.item(), x + 6, y + 7, 16, 0);
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_LIGHTING);
+        Hyb.text(what, x + 28, y + 5, Hyb.INK);
+        Hyb.text(where, x + 28, y + 17, Hyb.MUTED);
+        Hyb.text(how, x + 28, y + 29, Hyb.MUTED);
+        final int mx = getContext().getAbsMouseX(), my = getContext().getAbsMouseY();
+        hologramKeys = new float[labels.length][];
+        float kx = x + 28;
+        for (int i = 0; i < labels.length; i++) {
+            final float kw = Hyb.width(labels[i]) + 14, ky = y + h - 22;
+            hologramKeys[i] = new float[] { kx, ky, kw, 16 };
+            final boolean over = mx >= kx && mx < kx + kw && my >= ky && my < ky + 16;
+            Hyb.bevel(kx, ky, kw, 16, over ? Hyb.KEY_HOVER : Hyb.KEY, Hyb.KEY_HI, Hyb.KEY_LO, 0, 1);
+            Hyb.textCentered(labels[i], kx + kw / 2f, ky + 4, Hyb.INK);
+            kx += kw + 4;
+        }
+    }
+
+    /** A press on one of the hologram banner's keys. */
+    private boolean hologramBannerClick(final int mx, final int my) {
+        if (!com.gtnhplanner.hologram.HologramCardPick.active()) return false;
+        final String[] labels = hologramKeyLabels();
+        for (int i = 0; i < hologramKeys.length && i < labels.length; i++) {
+            final float[] k = hologramKeys[i];
+            if (mx < k[0] || mx >= k[0] + k[2] || my < k[1] || my >= k[1] + k[3]) continue;
+            Hyb.click();
+            if (i == 0) com.gtnhplanner.hologram.HologramCardPick.customHologram();
+            else com.gtnhplanner.hologram.HologramCardPick.removeHologram();
+            return true;
+        }
+        return false;
     }
 
     /**

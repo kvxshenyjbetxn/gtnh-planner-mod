@@ -67,6 +67,8 @@ public class NEIPlanConfig implements IConfigureNEI {
     public void loadConfig() {
         // First in line, so an item dropped from NEI's list reaches the board before ModularUI's own handler.
         codechicken.nei.api.GuiInfo.guiHandlers.addFirst(new FlowchartGuiHandler());
+        // The hologram editor's ghost slots take items dragged from NEI's list.
+        codechicken.nei.api.GuiInfo.guiHandlers.add(new HologramNeiBrowser.Handler());
         // NEI's layout beside the board is FlowchartLayoutStyle, for the board alone (LayoutManagerMixin): it no
         // longer takes the place of NEI's own layout on every screen.
         MinecraftForge.EVENT_BUS.register(this);
