@@ -40,8 +40,25 @@ public final class HologramLayout {
     public record Elem(Kind kind, float x, float y, float w, float h, int color, String text, float scale,
         @Nullable ItemStack stack, @Nullable String fluid, String tip) {}
 
+    /**
+     * Where the {@code index}th resource of a hologram's inputs or outputs ({@link HologramLinks#resources}) is drawn
+     * in this view: the middle of its icon, in panel pixels.
+     */
+    public record Port(boolean output, int index, float x, float y) {}
+
     /** The panel: its size, what is on it, and whether it is drawn dimmed (a card that is gone). */
-    public record Panel(int width, int height, List<Elem> elems, boolean dim) {
+    public record Panel(int width, int height, List<Elem> elems, boolean dim, List<Port> ports) {
+
+        public Panel(final int width, final int height, final List<Elem> elems, final boolean dim) {
+            this(width, height, elems, dim, List.of());
+        }
+
+        /** The icon drawn for the {@code index}th resource of the hologram's inputs or outputs, or null. */
+        @Nullable
+        public Port port(final boolean output, final int index) {
+            for (final Port p : ports) if (p.output == output && p.index == index) return p;
+            return null;
+        }
 
         /** The icon under a panel pixel, or null. */
         @Nullable
@@ -105,9 +122,12 @@ public final class HologramLayout {
             out.add(dot(TAG_MIN - 10, GREY));
             return new Panel(TAG_MIN, TAG_HEIGHT, out, gone);
         }
+        final List<Port> ports = new ArrayList<>();
         float x = 2;
         if (s.mainOutput() != null) {
             out.add(icon(x, 1, s.mainOutput(), null, s.name()));
+            final int main = mainIndex(s);
+            if (main >= 0) ports.add(new Port(true, main, x + ICON / 2f, 1 + ICON / 2f));
             x += ICON + 3;
         } else {
             x = PAD;
@@ -141,20 +161,51 @@ public final class HologramLayout {
         }
         final int w = Math.max(TAG_MIN, Math.min(TAG_MAX, (int) Math.ceil(x) + 6 + 3));
         out.add(dot(w - 9, s.gone() || gone ? GREY : s.tone() == 0 ? GREEN : s.tone() | 0xFF000000));
-        return new Panel(w, TAG_HEIGHT, out, gone);
+        return new Panel(w, TAG_HEIGHT, out, gone, ports);
     }
 
     private static Panel customTag(final Hologram h, final ToIntFunction<String> width) {
         final List<Elem> out = new ArrayList<>();
+        final List<Port> ports = new ArrayList<>();
         final ItemStack first = firstIcon(h);
-        if (first != null) out.add(icon(2, 1, first, null, h.title));
-        final int x = first != null ? 2 + ICON + 3 : PAD;
+        if (first != null) {
+            out.add(icon(2, 1, first, null, h.title));
+            // The first icon is the first output, else the first input.
+            ports.add(new Port(hasOutput(h), 0, 2 + ICON / 2f, 1 + ICON / 2f));
+        }
+        float x = first != null ? 2 + ICON + 3 : PAD;
+        if (h.count > 0) {
+            final String c = h.count + "×";
+            out.add(text(c, x, 5, Hyb.INK));
+            x += width.applyAsInt(c) + 3;
+        }
+        if (h.tier != null && !h.tier.isEmpty()) {
+            final String name = Hyb.tier(h.tier)
+                .name();
+            final int cw = width.applyAsInt(name) + 6;
+            out.add(new Elem(Kind.TIER, x, 3, cw, CHIP_H, 0, name, 1f, null, null, ""));
+            x += cw + 3;
+        }
         final String full = h.title == null ? "" : h.title.trim();
-        final int natural = x + width.applyAsInt(full) + 4;
+        final int natural = (int) Math.ceil(x) + width.applyAsInt(full) + 4;
         final int w = Math.max(TAG_MIN, Math.min(TAG_MAX, natural));
-        final String title = shorten(full, w - x - 4, width);
+        final String title = shorten(full, w - (int) Math.ceil(x) - 4, width);
         if (!title.isEmpty()) out.add(text(title, x, 5, Hyb.INK));
-        return new Panel(w, TAG_HEIGHT, out, false);
+        return new Panel(w, TAG_HEIGHT, out, false, ports);
+    }
+
+    private static boolean hasOutput(final Hologram h) {
+        for (final Hologram.Recipe r : h.recipes) for (final ItemStack s : r.outputs) if (s != null) return true;
+        return false;
+    }
+
+    /** Where a linked card's main output is among its resources, or -1. */
+    private static int mainIndex(final Summary s) {
+        final HologramLinks.Res main = HologramLinks.Res.of(s.mainOutput());
+        final List<HologramLinks.Res> outs = HologramLinks.resources(s, true);
+        for (int i = 0; i < outs.size(); i++) if (outs.get(i)
+            .matches(main)) return i;
+        return -1;
     }
 
     /** A custom hologram's first output icon, else its first input. */
@@ -222,14 +273,17 @@ public final class HologramLayout {
         y += CHIP_H + 3;
         // The flows, centred as a row.
         float x = PAD + (inner - rowW) / 2f;
-        for (final Cell c : ins) x = place(out, c, x, y);
+        final List<Port> ports = new ArrayList<>();
+        final int[] seen = new int[1];
+        for (final Cell c : ins) x = place(out, ports, false, seen, c, x, y);
         if (!moreIn.isEmpty()) {
             out.add(text(moreIn, x + 1, y + 5, ink));
             x += width.applyAsInt(moreIn) + 4;
         }
         out.add(text("->", x + 3, y + 5, Hyb.MUTED));
         x += arrowW;
-        for (final Cell c : outs) x = place(out, c, x, y);
+        seen[0] = 0;
+        for (final Cell c : outs) x = place(out, ports, true, seen, c, x, y);
         if (!moreOut.isEmpty()) out.add(text(moreOut, x + 1, y + 5, ink));
         y += CELL + 8 + 2;
         if (!euLine.isEmpty()) {
@@ -240,7 +294,7 @@ public final class HologramLayout {
             out.add(text("card gone", PAD, y, Hyb.RED_INK));
             y += 10;
         }
-        return new Panel(w, y + PAD - 1, out, gone);
+        return new Panel(w, y + PAD - 1, out, gone, ports);
     }
 
     private static String euLine(final Summary s) {
@@ -268,11 +322,15 @@ public final class HologramLayout {
         return out;
     }
 
-    private static float place(final List<Elem> out, final Cell c, final float x, final int y) {
+    private static float place(final List<Elem> out, final List<Port> ports, final boolean output, final int[] seen,
+        final Cell c, final float x, final int y) {
         final Summary.Rate r = c.rate;
         final float ix = x + (c.w - ICON) / 2f;
         if (r.stack() == null && r.fluid() == null) out.add(text("EU", ix + 2, y + 5, Hyb.ENERGY));
-        else out.add(icon(ix, y + 1, r.stack(), r.fluid(), r.label()));
+        else {
+            out.add(icon(ix, y + 1, r.stack(), r.fluid(), r.label()));
+            ports.add(new Port(output, seen[0]++, ix + ICON / 2f, y + 1 + ICON / 2f));
+        }
         out.add(small(c.label, x + (c.w - c.labelW) / 2f, y + CELL + 1, Hyb.MUTED));
         return x + c.w;
     }
@@ -291,15 +349,34 @@ public final class HologramLayout {
         }
         final int gridIn = Math.max(1, maxIn) * CELL, gridOut = Math.max(1, maxOut) * CELL;
         int inner = gridIn + arrowW + gridOut;
-        inner = Math.max(inner, width.applyAsInt(title));
+        // The title's row: the count, the tier chip, then the title, centred together.
+        final String countText = h.count > 0 ? h.count + "×" : "";
+        final String tierName = h.tier == null || h.tier.isEmpty() ? ""
+            : Hyb.tier(h.tier)
+                .name();
+        final int countW = countText.isEmpty() ? 0 : width.applyAsInt(countText) + 3;
+        final int chipW = tierName.isEmpty() ? 0 : width.applyAsInt(tierName) + 6;
+        final int headW = countW + (chipW == 0 ? 0 : chipW + 3) + width.applyAsInt(title);
+        inner = Math.max(inner, headW);
         for (final Hologram.Recipe r : h.recipes)
             inner = Math.max(inner, width.applyAsInt(shorten(r.name, 200, width)));
         final int w = Math.max(TAG_MIN, inner + 2 * PAD);
         int y = PAD;
-        if (!title.isEmpty()) {
-            out.add(text(title, (w - width.applyAsInt(title)) / 2f, y, Hyb.INK));
-            y += 11;
+        if (headW > 0) {
+            float hx = (w - headW) / 2f;
+            if (countW > 0) {
+                out.add(text(countText, hx, y + (chipW > 0 ? 2 : 0), Hyb.INK));
+                hx += countW;
+            }
+            if (chipW > 0) {
+                out.add(new Elem(Kind.TIER, hx, y, chipW, CHIP_H, 0, tierName, 1f, null, null, ""));
+                hx += chipW + 3;
+            }
+            if (!title.isEmpty()) out.add(text(title, hx, y + (chipW > 0 ? 2 : 0), Hyb.INK));
+            y += chipW > 0 ? CHIP_H + 2 : 11;
         }
+        final List<Port> ports = new ArrayList<>();
+        final int[] seen = new int[2];
         boolean first = true;
         for (final Hologram.Recipe r : h.recipes) {
             final boolean icons = count(r.inputs) + count(r.outputs) > 0;
@@ -317,26 +394,30 @@ public final class HologramLayout {
             if (!icons) continue;
             final float left = (w - (gridIn + arrowW + gridOut)) / 2f;
             final int rowsIn = rows(count(r.inputs), cols), rowsOut = rows(count(r.outputs), cols);
-            grid(out, r.inputs, left, y, cols);
+            seen[0] = grid(out, ports, false, seen[0], r.inputs, left, y, cols);
             out.add(text("->", left + gridIn + 3, y + 5, Hyb.MUTED));
-            grid(out, r.outputs, left + gridIn + arrowW, y, cols);
+            seen[1] = grid(out, ports, true, seen[1], r.outputs, left + gridIn + arrowW, y, cols);
             y += Math.max(1, Math.max(rowsIn, rowsOut)) * CELL + 2;
         }
         if (out.isEmpty()) {
             out.add(text("empty", PAD, y, Hyb.MUTED));
             y += 10;
         }
-        return new Panel(w, y + PAD - 1, out, false);
+        return new Panel(w, y + PAD - 1, out, false, ports);
     }
 
-    private static void grid(final List<Elem> out, final ItemStack[] stacks, final float x, final int y,
-        final int cols) {
+    /** One recipe's icons in a grid; returns the next resource index. */
+    private static int grid(final List<Elem> out, final List<Port> ports, final boolean output, final int base,
+        final ItemStack[] stacks, final float x, final int y, final int cols) {
         int i = 0;
         for (final ItemStack s : stacks) {
             if (s == null) continue;
-            out.add(icon(x + (i % cols) * CELL + 1, y + (i / cols) * CELL + 1, s, null, ""));
+            final float ix = x + (i % cols) * CELL + 1, iy = y + (i / cols) * CELL + 1;
+            out.add(icon(ix, iy, s, null, ""));
+            ports.add(new Port(output, base + i, ix + ICON / 2f, iy + ICON / 2f));
             i++;
         }
+        return base + i;
     }
 
     private static int count(final ItemStack[] a) {

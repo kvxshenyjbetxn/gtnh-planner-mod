@@ -115,6 +115,8 @@ public final class HologramNbt {
         if (s.mainOutput() != null) t.setTag("Main", items.write(s.mainOutput()));
         t.setTag("In", rates(s.inputs(), items));
         t.setTag("Out", rates(s.outputs(), items));
+        t.setTag("AllIn", rates(s.allInputs(), items));
+        t.setTag("AllOut", rates(s.allOutputs(), items));
         t.setInteger("MoreIn", s.moreInputs());
         t.setInteger("MoreOut", s.moreOutputs());
         t.setDouble("Eu", s.euPerTick());
@@ -190,19 +192,21 @@ public final class HologramNbt {
             bound(t.getString("Tier"), 32),
             t.hasKey("Main", 10) ? items.read(t.getCompoundTag("Main")) : null,
             bound(t.getString("Count"), 32),
-            readRates(t.getTagList("In", 10), items),
-            readRates(t.getTagList("Out", 10), items),
+            readRates(t.getTagList("In", 10), items, Summary.MAX_RATES),
+            readRates(t.getTagList("Out", 10), items, Summary.MAX_RATES),
             Math.max(0, t.getInteger("MoreIn")),
             Math.max(0, t.getInteger("MoreOut")),
             t.getDouble("Eu"),
             t.getDouble("Made"),
             t.getInteger("Tone"),
-            t.getBoolean("Gone"));
+            t.getBoolean("Gone"),
+            readRates(t.getTagList("AllIn", 10), items, Summary.MAX_RESOURCES),
+            readRates(t.getTagList("AllOut", 10), items, Summary.MAX_RESOURCES));
     }
 
-    private static List<Summary.Rate> readRates(final NBTTagList list, final Items items) {
+    private static List<Summary.Rate> readRates(final NBTTagList list, final Items items, final int max) {
         final List<Summary.Rate> out = new ArrayList<>();
-        for (int i = 0; i < Math.min(Summary.MAX_RATES, list.tagCount()); i++) {
+        for (int i = 0; i < Math.min(max, list.tagCount()); i++) {
             final NBTTagCompound e = list.getCompoundTagAt(i);
             out.add(
                 new Summary.Rate(

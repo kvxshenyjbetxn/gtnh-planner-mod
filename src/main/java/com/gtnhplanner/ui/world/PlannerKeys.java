@@ -59,6 +59,12 @@ public final class PlannerKeys {
         Keyboard.KEY_NONE,
         CATEGORY);
 
+    /** Cycles the lines between holograms: off, focus, all. */
+    public static final KeyBinding HOLOGRAM_LINES = new KeyBinding(
+        "key.gtnhplanner.hologramLines",
+        Keyboard.KEY_NONE,
+        CATEGORY);
+
     private static final KeyBinding[] BY_CODE = { ROTATE, PICK_UP, REMOVE, FOCUS, LABELS, HOLOGRAM };
 
     /** Whether a key is the one a binding is set to; one set to none matches nothing. */
@@ -166,8 +172,8 @@ public final class PlannerKeys {
 
     public static void register() {
         for (final KeyBinding k : new KeyBinding[] { MINIMAP, ZOOM_IN, ZOOM_OUT, PAN_UP, PAN_DOWN, PAN_LEFT, PAN_RIGHT,
-            RECENTRE, AR, LINK, PIN_LIST, TASK_SHOW, ROTATE, PICK_UP, REMOVE, FOCUS, LABELS, HOLOGRAM, SHOW_HOLOGRAMS })
-            ClientRegistry.registerKeyBinding(k);
+            RECENTRE, AR, LINK, PIN_LIST, TASK_SHOW, ROTATE, PICK_UP, REMOVE, FOCUS, LABELS, HOLOGRAM, SHOW_HOLOGRAMS,
+            HOLOGRAM_LINES }) ClientRegistry.registerKeyBinding(k);
     }
 
     /** The presses: show or hide, zoom a step, re-centre, the AR lens, linking. */
@@ -193,6 +199,17 @@ public final class PlannerKeys {
                 : com.gtnhplanner.ui.sound.Sfx.TOGGLE_OFF).play();
             WorldView.say(PlannerSettings.hologramsShown() ? "Holograms: on" : "Holograms: off");
         }
+        while (HOLOGRAM_LINES.isPressed()) {
+            final PlannerSettings.HologramLines next = PlannerSettings.hologramLines()
+                .next();
+            PlannerSettings.setHologramLines(next);
+            (next == PlannerSettings.HologramLines.OFF ? com.gtnhplanner.ui.sound.Sfx.TOGGLE_OFF
+                : com.gtnhplanner.ui.sound.Sfx.TOGGLE_ON).play();
+            final Minecraft mc = Minecraft.getMinecraft();
+            if (mc.ingameGUI != null) mc.ingameGUI.func_110326_a("Hologram lines: " + next.label, false);
+        }
+        // R and U on a hologram's icon open NEI's recipes and uses.
+        com.gtnhplanner.ui.world.HologramNei.onKey();
         // Sneak and the hologram key (read by code, so setting it never takes a key from another binding).
         if (org.lwjgl.input.Keyboard.getEventKeyState() && PlacementKeys.sneaking()
             && is(HOLOGRAM, org.lwjgl.input.Keyboard.getEventKey()))

@@ -24,9 +24,34 @@ import com.gtnhplanner.ui.world.PlanSnapshot;
  */
 public record Summary(String name, @Nullable ItemStack machine, String tier, @Nullable ItemStack mainOutput,
     String countText, List<Rate> inputs, List<Rate> outputs, int moreInputs, int moreOutputs, double euPerTick,
-    double madeEuPerTick, int tone, boolean gone) {
+    double madeEuPerTick, int tone, boolean gone, List<Rate> allInputs, List<Rate> allOutputs) {
 
     public static final int MAX_RATES = 3;
+    /** Most resources kept of each side, for matching with other holograms. */
+    public static final int MAX_RESOURCES = 64;
+
+    /** A summary without the full resource lists (they read as the shown rates). */
+    public Summary(final String name, @Nullable final ItemStack machine, final String tier,
+        @Nullable final ItemStack mainOutput, final String countText, final List<Rate> inputs, final List<Rate> outputs,
+        final int moreInputs, final int moreOutputs, final double euPerTick, final double madeEuPerTick, final int tone,
+        final boolean gone) {
+        this(
+            name,
+            machine,
+            tier,
+            mainOutput,
+            countText,
+            inputs,
+            outputs,
+            moreInputs,
+            moreOutputs,
+            euPerTick,
+            madeEuPerTick,
+            tone,
+            gone,
+            List.of(),
+            List.of());
+    }
 
     /**
      * One flow of the card: an item as its stack, a fluid by its registry name (stack null), a power flow neither.
@@ -56,7 +81,9 @@ public record Summary(String name, @Nullable ItemStack machine, String tier, @Nu
             euPerTick,
             madeEuPerTick,
             tone,
-            g);
+            g,
+            allInputs,
+            allOutputs);
     }
 
     /** What a card of the snapshot comes to. */
@@ -103,7 +130,21 @@ public record Summary(String name, @Nullable ItemStack machine, String tier, @Nu
             c.euPerTick(),
             c.madeEuPerTick(),
             CardFace.edge(c.foot()),
-            false);
+            false,
+            resources(c.inputs()),
+            resources(c.outputs()));
+    }
+
+    /** Every item or fluid among the flows, as bare keys for matching (no label, no rate). */
+    private static List<Rate> resources(final List<PlanSnapshot.Flow> flows) {
+        final List<Rate> out = new ArrayList<>();
+        for (final PlanSnapshot.Flow f : flows) {
+            if (out.size() >= MAX_RESOURCES) break;
+            final Rate r = rate(f);
+            if (r.stack() == null && r.fluid() == null) continue;
+            out.add(new Rate(r.stack(), r.fluid(), "", 0));
+        }
+        return List.copyOf(out);
     }
 
     private static Rate rate(final PlanSnapshot.Flow f) {
@@ -137,7 +178,9 @@ public record Summary(String name, @Nullable ItemStack machine, String tier, @Nu
             && sameStack(machine, o.machine)
             && sameStack(mainOutput, o.mainOutput)
             && sameRates(inputs, o.inputs)
-            && sameRates(outputs, o.outputs);
+            && sameRates(outputs, o.outputs)
+            && sameRates(allInputs, o.allInputs)
+            && sameRates(allOutputs, o.allOutputs);
     }
 
     private static boolean sameRates(final List<Rate> a, final List<Rate> b) {

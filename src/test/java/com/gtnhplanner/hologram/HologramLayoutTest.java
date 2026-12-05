@@ -219,4 +219,120 @@ class HologramLayoutTest {
         assertEquals(9, hit[2], 1e-6);
         assertNull(HologramPick.panelHit(2, 0, 5, 0, 0, -1, 0, 0, 0, 0, 0, 0.0125, 80, 18));
     }
+
+    @Test
+    void customTagShowsCountAndTierBeforeTheTitle() {
+        final Hologram h = new Hologram(0, 0, 0, 0);
+        h.title = "Line";
+        h.count = 4;
+        h.tier = "HV";
+        final Panel p = HologramLayout.layout(h, Mode.TAG, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(1, count(p, Kind.TIER));
+        final var texts = p.elems()
+            .stream()
+            .filter(e -> e.kind() == Kind.TEXT)
+            .toList();
+        assertEquals(
+            "4×",
+            texts.get(0)
+                .text());
+        assertEquals(
+            "Line",
+            texts.get(1)
+                .text());
+        final var chip = p.elems()
+            .stream()
+            .filter(e -> e.kind() == Kind.TIER)
+            .findFirst()
+            .get();
+        assertTrue(
+            texts.get(0)
+                .x() < chip.x());
+        assertTrue(
+            chip.x() + chip.w() <= texts.get(1)
+                .x());
+        // None set: as before.
+        h.count = 0;
+        h.tier = "";
+        final Panel q = HologramLayout.layout(h, Mode.TAG, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(0, count(q, Kind.TIER));
+        assertEquals(1, count(q, Kind.TEXT));
+    }
+
+    @Test
+    void customOpenShowsCountAndTierBesideTheTitle() {
+        final Hologram h = new Hologram(0, 0, 0, 0);
+        h.title = "Line";
+        h.count = 12;
+        h.tier = "EV";
+        final Hologram.Recipe r = new Hologram.Recipe();
+        r.name = "R";
+        h.recipes.add(r);
+        final Panel p = HologramLayout.layout(h, Mode.OPEN, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(1, count(p, Kind.TIER));
+        assertTrue(
+            p.elems()
+                .stream()
+                .anyMatch(e -> "12×".equals(e.text())));
+        for (final var e : p.elems()) assertTrue(e.x() >= 0 && e.x() + e.w() <= p.width());
+    }
+
+    @Test
+    void customPortsNumberTheIconsAcrossRecipes() {
+        final FakeItems items = new FakeItems();
+        final Hologram h = new Hologram(0, 0, 0, 0);
+        h.title = "T";
+        for (int k = 0; k < 2; k++) {
+            final Hologram.Recipe r = new Hologram.Recipe();
+            r.inputs[0] = items.stack("i" + k);
+            r.outputs[0] = items.stack("o" + k);
+            r.outputs[3] = items.stack("p" + k);
+            h.recipes.add(r);
+        }
+        final Panel p = HologramLayout.layout(h, Mode.OPEN, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(
+            2,
+            p.ports()
+                .stream()
+                .filter(x -> !x.output())
+                .count());
+        assertEquals(
+            4,
+            p.ports()
+                .stream()
+                .filter(HologramLayout.Port::output)
+                .count());
+        assertNotNull(p.port(true, 3));
+        assertNotNull(p.port(false, 1));
+        assertNull(p.port(false, 2));
+        assertEquals(
+            4,
+            HologramLinks.resources(h, true)
+                .size());
+        // The tag shows only its first icon, the first output.
+        final Panel tag = HologramLayout.layout(h, Mode.TAG, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(
+            1,
+            tag.ports()
+                .size());
+        assertNotNull(tag.port(true, 0));
+    }
+
+    @Test
+    void linkedPortsFollowTheShownFlows() {
+        final Panel p = HologramLayout
+            .layout(linked(summary("Mixer", false, 0, 0)), Mode.OPEN, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(
+            3,
+            p.ports()
+                .stream()
+                .filter(x -> !x.output())
+                .count());
+        assertEquals(
+            1,
+            p.ports()
+                .stream()
+                .filter(HologramLayout.Port::output)
+                .count());
+    }
 }
