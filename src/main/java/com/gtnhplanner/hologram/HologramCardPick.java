@@ -108,7 +108,7 @@ public final class HologramCardPick {
         final Target t = lookedAt();
         if (t == null) return;
         final Hologram existing = t.existing();
-        if (existing != null && !existing.isLinked()) {
+        if (existing != null) {
             HologramEditor.open(existing, null, hasPlans());
             return;
         }

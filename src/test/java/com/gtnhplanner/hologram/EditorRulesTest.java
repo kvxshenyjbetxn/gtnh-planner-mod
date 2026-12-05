@@ -19,6 +19,37 @@ class EditorRulesTest {
     }
 
     @Test
+    void tiersCycleThroughNoneAndWrap() {
+        assertEquals("ULV", EditorRules.cycleTier("", 1));
+        assertEquals("LV", EditorRules.cycleTier("ULV", 1));
+        assertEquals("MAX", EditorRules.cycleTier("", -1));
+        assertEquals("", EditorRules.cycleTier("ULV", -1));
+        assertEquals("", EditorRules.cycleTier("MAX", 1));
+        assertEquals("ULV", EditorRules.cycleTier("junk", 1));
+    }
+
+    @Test
+    void tierNamesAreKnownOrNone() {
+        assertEquals("LuV", EditorRules.tierName("luv"));
+        assertEquals("", EditorRules.tierName("OFF"));
+        assertEquals("", EditorRules.tierName(null));
+    }
+
+    @Test
+    void countsParseFromFieldsAndCardText() {
+        assertEquals(0, EditorRules.parseCount(""));
+        assertEquals(12, EditorRules.parseCount("12"));
+        assertEquals(123456, EditorRules.parseCount("12345678"));
+        assertEquals("123", EditorRules.digitsOnly("1a2-3"));
+        assertEquals("123456", EditorRules.digitsOnly("1234567"));
+        assertEquals(4, EditorRules.countFromText("×4"));
+        assertEquals(4, EditorRules.countFromText("2/4"));
+        assertEquals(3, EditorRules.countFromText("×2.5"));
+        assertEquals(1200, EditorRules.countFromText("×1,200"));
+        assertEquals(0, EditorRules.countFromText(""));
+    }
+
+    @Test
     void aSideShowsItsIconsAndTheNextEmptyCell() {
         final String[] side = new String[16];
         assertEquals(1, EditorRules.cells(side));

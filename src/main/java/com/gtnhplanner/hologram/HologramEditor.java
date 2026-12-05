@@ -16,8 +16,11 @@ import net.minecraft.client.renderer.entity.RenderItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -25,8 +28,11 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import com.gtnhplanner.nei.HologramNeiBrowser;
+import com.gtnhplanner.ui.Planner;
 import com.gtnhplanner.ui.theme.Hyb;
 import com.gtnhplanner.ui.world.WorldView;
+
+import cpw.mods.fml.common.registry.GameData;
 
 /**
  * The editor of a custom hologram, Factory Holograms' editor ported (docs/design/holograms.md): a title, recipes of up
@@ -35,12 +41,14 @@ import com.gtnhplanner.ui.world.WorldView;
  */
 public final class HologramEditor extends GuiContainer {
 
-    private static final int APPLY = 0, DELETE = 1, RESET = 2, LINK = 3;
+    private static final int APPLY = 0, DELETE = 1, RESET = 2, LINK = 3, LINES = 4, TIER = 5, EDIT_CARD = 6,
+        PICK_CARD = 7, MAKE_CUSTOM = 8;
     private static final int OFFSET_FIRST = 10;
     private static final int RECIPE_PREV = 20, RECIPE_NEXT = 21, RECIPE_ADD = 22, RECIPE_REMOVE = 23;
     private static final int SELECTOR_Y = 43, GHOST_Y = 60, ACTION_Y = GHOST_Y + 78, INVENTORY_Y = 172, HOTBAR_Y = 230,
-        TITLE_Y = 6, TITLE_FIELD_Y = 18, ROW_Y = 22, ROW_STEP = 24, RESET_Y = 96, STEP_HINT_Y = 118, LINK_Y = 138,
-        ICONS_PER_ROW = 4;
+        TITLE_Y = 6, TITLE_FIELD_Y = 18, ROW_Y = 22, ROW_STEP = 24, RESET_Y = 96, STEP_HINT_Y = 118, ICONS_PER_ROW = 4,
+        TIER_Y = 134, COUNT_Y = 158, LINES_Y = 180, LINK_Y = 202, LINKED_LINES_Y = 134, CARD_Y = 18, CARD_ICONS_Y = 50,
+        NOTE_Y = 78, EDIT_Y = 100, PICK_Y = 120, MAKE_Y = 140, LINKED_ACTION_Y = 164;
 
     private static final int PANEL = 0xFF141416, EDGE = Hyb.KEY_HI, INSET = 0xFF0D0E10, SLOT = 0xFF1D1F23;
 
@@ -48,12 +56,17 @@ public final class HologramEditor extends GuiContainer {
     @Nullable
     private final String presetTitle;
     private final boolean canLink;
+    private boolean linked;
+    private String tier;
+    private boolean showLinks;
+    private String countText = "";
+    private String startTitle;
     private final List<Hologram.Recipe> recipes = new ArrayList<>();
     private final float[] offsets = new float[3];
     private final RenderItem itemRenderer = new RenderItem();
     private final GhostDrag drag = new GhostDrag();
     private EntityPlayer contextPlayer;
-    private GuiTextField titleField, recipeField;
+    private GuiTextField titleField, recipeField, countField;
     private GuiButton pressedButton;
     private boolean gestureStartedOnPress, gestureMoved, repeatStateSaved, previousRepeatState;
     private int pressedMouseButton = -1, currentRecipe;
@@ -109,6 +122,11 @@ public final class HologramEditor extends GuiContainer {
         this.target = h;
         this.presetTitle = title;
         this.canLink = canLink;
+        this.linked = h.isLinked();
+        this.tier = EditorRules.tierName(h.tier);
+        this.showLinks = h.showLinks;
+        this.countText = h.count > 0 ? Integer.toString(h.count) : "";
+        this.startTitle = title != null ? title : h.title;
         offsets[0] = h.offsetX;
         offsets[1] = h.offsetY;
         offsets[2] = h.offsetZ;
@@ -116,7 +134,37 @@ public final class HologramEditor extends GuiContainer {
             if (recipes.size() >= Hologram.MAX_RECIPES) break;
             recipes.add(copy(r));
         }
+        if (linked && title != null) makeCustom();
         if (recipes.isEmpty()) recipes.add(new Hologram.Recipe());
+    }
+
+    /** The linked card's summary copied into the editor's custom fields (nothing is written until Apply). */
+    private void makeCustom() {
+        final Summary s = target.summary;
+        linked = false;
+        startTitle = s != null ? s.name() : target.title;
+        if (s != null) {
+            tier = EditorRules.tierName(s.tier());
+            final int n = EditorRules.countFromText(s.countText());
+            countText = n > 0 ? Integer.toString(n) : "";
+        }
+        recipes.clear();
+        final Hologram.Recipe r = new Hologram.Recipe();
+        if (s != null) {
+            fill(r.inputs, s.inputs());
+            fill(r.outputs, s.outputs());
+        }
+        recipes.add(r);
+        currentRecipe = 0;
+    }
+
+    private static void fill(final ItemStack[] side, final List<Summary.Rate> rates) {
+        int n = 0;
+        for (final Summary.Rate rate : rates) {
+            if (n >= side.length) break;
+            final ItemStack icon = iconCopy(rate.stack());
+            if (icon != null) side[n++] = icon;
+        }
     }
 
     private static Hologram.Recipe copy(final Hologram.Recipe r) {
@@ -143,34 +191,50 @@ public final class HologramEditor extends GuiContainer {
             repeatStateSaved = true;
         }
         Keyboard.enableRepeatEvents(true);
-        final String title = titleField != null ? titleField.getText()
-            : presetTitle != null ? presetTitle : target.title;
+        final String title = titleField != null ? titleField.getText() : startTitle;
         final boolean titleFocused = titleField == null || titleField.isFocused();
+        if (countField != null) countText = countField.getText();
         titleField = new GuiTextField(fontRendererObj, guiLeft + 9, guiTop + TITLE_FIELD_Y, 158, 18);
         titleField.setMaxStringLength(Hologram.MAX_TITLE);
         titleField.setText(title == null ? "" : title);
-        titleField.setFocused(titleFocused);
+        titleField.setFocused(titleFocused && !linked);
+        final boolean countFocused = countField != null && countField.isFocused();
+        countField = new GuiTextField(fontRendererObj, guiLeft + 242, guiTop + COUNT_Y, 54, 16);
+        countField.setMaxStringLength(6);
+        countField.setText(countText);
+        countField.setFocused(countFocused && !linked);
         final boolean recipeFocused = recipeField != null && recipeField.isFocused();
         recipeField = new GuiTextField(fontRendererObj, guiLeft + 22, guiTop + SELECTOR_Y, 82, 12);
         recipeField.setMaxStringLength(Hologram.MAX_RECIPE_NAME);
-        recipeField.setFocused(recipeFocused && !titleFocused);
+        recipeField.setFocused(recipeFocused && !titleFocused && !linked);
         currentRecipe = Math.max(0, Math.min(currentRecipe, recipes.size() - 1));
         loadRecipeField();
 
         buttonList.clear();
-        buttonList.add(new Flat(APPLY, guiLeft + 8, guiTop + ACTION_Y, 78, 18, "Apply"));
-        buttonList.add(new Flat(DELETE, guiLeft + 90, guiTop + ACTION_Y, 78, 18, "Delete"));
-        buttonList.add(new Flat(RECIPE_PREV, guiLeft + 8, guiTop + SELECTOR_Y, 12, 12, "<"));
-        buttonList.add(new Flat(RECIPE_NEXT, guiLeft + 106, guiTop + SELECTOR_Y, 12, 12, ">"));
-        buttonList.add(new Flat(RECIPE_ADD, guiLeft + 142, guiTop + SELECTOR_Y, 12, 12, "+"));
-        buttonList.add(new Flat(RECIPE_REMOVE, guiLeft + 156, guiTop + SELECTOR_Y, 12, 12, "-"));
+        final int actionY = linked ? LINKED_ACTION_Y : ACTION_Y;
+        buttonList.add(new Flat(APPLY, guiLeft + 8, guiTop + actionY, 78, 18, "Apply"));
+        buttonList.add(new Flat(DELETE, guiLeft + 90, guiTop + actionY, 78, 18, "Delete"));
+        if (linked) {
+            buttonList.add(new Flat(EDIT_CARD, guiLeft + 8, guiTop + EDIT_Y, 160, 18, "Edit card in plan"));
+            buttonList.add(new Flat(PICK_CARD, guiLeft + 8, guiTop + PICK_Y, 160, 18, "Pick another card"));
+            buttonList.add(new Flat(MAKE_CUSTOM, guiLeft + 8, guiTop + MAKE_Y, 160, 18, "Make custom"));
+        } else {
+            buttonList.add(new Flat(RECIPE_PREV, guiLeft + 8, guiTop + SELECTOR_Y, 12, 12, "<"));
+            buttonList.add(new Flat(RECIPE_NEXT, guiLeft + 106, guiTop + SELECTOR_Y, 12, 12, ">"));
+            buttonList.add(new Flat(RECIPE_ADD, guiLeft + 142, guiTop + SELECTOR_Y, 12, 12, "+"));
+            buttonList.add(new Flat(RECIPE_REMOVE, guiLeft + 156, guiTop + SELECTOR_Y, 12, 12, "-"));
+            buttonList.add(new TierKey(TIER, guiLeft + 214, guiTop + TIER_Y, 82, 18));
+        }
         for (int axis = 0; axis < 3; axis++) {
             final int y = guiTop + ROW_Y + axis * ROW_STEP;
             buttonList.add(new Flat(OFFSET_FIRST + axis * 2, guiLeft + 198, y, 18, 18, "-"));
             buttonList.add(new Flat(OFFSET_FIRST + axis * 2 + 1, guiLeft + 278, y, 18, 18, "+"));
         }
         buttonList.add(new Flat(RESET, guiLeft + 184, guiTop + RESET_Y, 112, 18, "Reset position"));
-        if (canLink) buttonList.add(new Flat(LINK, guiLeft + 184, guiTop + LINK_Y, 112, 18, "Link to a card"));
+        buttonList
+            .add(new Flat(LINES, guiLeft + 184, guiTop + (linked ? LINKED_LINES_Y : LINES_Y), 112, 18, linesLabel()));
+        if (canLink && !linked)
+            buttonList.add(new Flat(LINK, guiLeft + 184, guiTop + LINK_Y, 112, 18, "Link to a card"));
         updateButtons();
     }
 
@@ -180,12 +244,18 @@ public final class HologramEditor extends GuiContainer {
         if (!checkContext()) return;
         titleField.updateCursorCounter();
         recipeField.updateCursorCounter();
+        countField.updateCursorCounter();
         updateButtons();
+    }
+
+    private String linesLabel() {
+        return showLinks ? "Lines: on" : "Lines: off";
     }
 
     private void updateButtons() {
         for (final Object value : buttonList) {
             final GuiButton button = (GuiButton) value;
+            if (button.id == LINES) button.displayString = linesLabel();
             final int index = button.id - OFFSET_FIRST;
             if (index >= 0 && index < 6)
                 button.enabled = EditorRules.canStep(offsets[index / 2], index % 2 == 0 ? -1 : 1);
@@ -220,7 +290,7 @@ public final class HologramEditor extends GuiContainer {
                 mc.displayGuiScreen(null);
                 return;
             }
-            case LINK -> {
+            case LINK, PICK_CARD -> {
                 final HologramCardPick.Target t = new HologramCardPick.Target(
                     target.dim,
                     target.x,
@@ -228,12 +298,31 @@ public final class HologramEditor extends GuiContainer {
                     target.z,
                     target.blockName,
                     target.blockMeta,
-                    null,
+                    blockItem(),
                     stored() ? target : null);
                 mc.displayGuiScreen(null);
                 HologramCardPick.begin(t);
                 return;
             }
+            case EDIT_CARD -> {
+                final com.gtnhplanner.data.flowchart.Tasks.Link link = target.link;
+                mc.displayGuiScreen(null);
+                final com.gtnhplanner.ui.BoardScreen board = Planner.open();
+                if (board != null && link != null) board.session()
+                    .openLink(link);
+                return;
+            }
+            case MAKE_CUSTOM -> {
+                makeCustom();
+                initGui();
+                titleField.setText(startTitle == null ? "" : startTitle);
+                titleField.setCursorPositionEnd();
+                titleField.setFocused(true);
+                updateButtons();
+                return;
+            }
+            case LINES -> showLinks = !showLinks;
+            case TIER -> tier = EditorRules.cycleTier(tier, 1);
             case RECIPE_PREV -> {
                 currentRecipe = Math.max(0, currentRecipe - 1);
                 loadRecipeField();
@@ -267,26 +356,50 @@ public final class HologramEditor extends GuiContainer {
         updateButtons();
     }
 
+    /** The block as an item, for the pick banner (null when it has none). */
+    @Nullable
+    private ItemStack blockItem() {
+        try {
+            final Object block = GameData.getBlockRegistry()
+                .getObject(target.blockName);
+            final Item item = block instanceof net.minecraft.block.Block b ? Item.getItemFromBlock(b) : null;
+            return item == null ? null : new ItemStack(item, 1, target.blockMeta);
+        } catch (final RuntimeException e) {
+            return null;
+        }
+    }
+
     /** Writes the copies into the hologram and keeps it; a world already full of them refuses and the editor stays. */
     private void apply() {
         final String name = titleField.getText()
             .trim();
         final Hologram h = target;
+        final boolean wasLines = h.showLinks;
+        final String wasTier = h.tier;
+        final int wasCount = h.count;
         final String title = h.title;
         final float x = h.offsetX, y = h.offsetY, z = h.offsetZ;
         final com.gtnhplanner.data.flowchart.Tasks.Link link = h.link;
         final Summary summary = h.summary;
         final List<Hologram.Recipe> was = new ArrayList<>(h.recipes);
-        h.title = name;
         h.offsetX = offsets[0];
         h.offsetY = offsets[1];
         h.offsetZ = offsets[2];
-        h.link = null;
-        h.summary = null;
-        h.recipes.clear();
-        h.recipes.addAll(recipes);
+        h.showLinks = showLinks;
+        if (!linked) {
+            h.title = name;
+            h.tier = tier;
+            h.count = EditorRules.parseCount(countField.getText());
+            h.link = null;
+            h.summary = null;
+            h.recipes.clear();
+            h.recipes.addAll(recipes);
+        }
         if (!HologramStore.get()
             .put(h)) {
+            h.showLinks = wasLines;
+            h.tier = wasTier;
+            h.count = wasCount;
             h.title = title;
             h.offsetX = x;
             h.offsetY = y;
@@ -312,6 +425,16 @@ public final class HologramEditor extends GuiContainer {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             if (drag.active()) clearDrag();
             else mc.displayGuiScreen(null);
+            return;
+        }
+        if (linked) {
+            if (keyCode == mc.gameSettings.keyBindInventory.getKeyCode()) mc.displayGuiScreen(null);
+            return;
+        }
+        if (countField.isFocused()) {
+            if (character >= ' ' && character != 127 && !Character.isDigit(character)) return;
+            countField.textboxKeyTyped(character, keyCode);
+            countField.setText(EditorRules.digitsOnly(countField.getText()));
             return;
         }
         if (keyCode == Keyboard.KEY_TAB) {
@@ -368,11 +491,21 @@ public final class HologramEditor extends GuiContainer {
         }
         // Even a panel click must reach the bridge so it can relinquish search focus.
         final boolean consumed = HologramNeiBrowser.mouseDown(this, mouseX, mouseY, mouseButton);
-        titleField.mouseClicked(mouseX, mouseY, mouseButton);
-        recipeField.mouseClicked(mouseX, mouseY, mouseButton);
+        if (!linked) {
+            titleField.mouseClicked(mouseX, mouseY, mouseButton);
+            recipeField.mouseClicked(mouseX, mouseY, mouseButton);
+            countField.mouseClicked(mouseX, mouseY, mouseButton);
+            if (countField.isFocused()) {
+                titleField.setFocused(false);
+                recipeField.setFocused(false);
+            } else if (titleField.isFocused() || recipeField.isFocused()) {
+                countField.setFocused(false);
+            }
+        }
         if (consumed) {
             titleField.setFocused(false);
             recipeField.setFocused(false);
+            countField.setFocused(false);
             return;
         }
         if (mouseButton == 0 && drag.active() && (inTitleField(mouseX, mouseY) || inRecipeField(mouseX, mouseY))) {
@@ -395,6 +528,16 @@ public final class HologramEditor extends GuiContainer {
                 drag.begin(iconCopy(source), mouseX, mouseY);
                 gestureStartedOnPress = true;
                 return;
+            }
+        }
+        if (mouseButton == 1 && !linked) {
+            for (final Object value : buttonList) {
+                final GuiButton button = (GuiButton) value;
+                if (button.id == TIER && button.mousePressed(mc, mouseX, mouseY)) {
+                    button.func_146113_a(mc.getSoundHandler());
+                    tier = EditorRules.cycleTier(tier, -1);
+                    return;
+                }
             }
         }
         if (inventory >= 0 || mouseButton != 0) return;
@@ -492,12 +635,14 @@ public final class HologramEditor extends GuiContainer {
     }
 
     public boolean isTitleFocused() {
-        return (titleField != null && titleField.isFocused()) || (recipeField != null && recipeField.isFocused());
+        return (titleField != null && titleField.isFocused()) || (recipeField != null && recipeField.isFocused())
+            || (countField != null && countField.isFocused());
     }
 
     /** An item dropped at a place on the screen: the title, the recipe's name or an icon cell takes it. */
     public boolean acceptBrowserDrop(final int screenX, final int screenY, final ItemStack stack) {
         if (!checkContext() || stack == null || stack.getItem() == null) return false;
+        if (linked) return false;
         final boolean toTitle = inTitleField(screenX, screenY);
         if (toTitle || inRecipeField(screenX, screenY)) {
             final String name;
@@ -561,6 +706,7 @@ public final class HologramEditor extends GuiContainer {
 
     /** The cell at a panel position: 0-15 an input's, 16-31 an output's; -1 for none. */
     private int ghostAt(final int x, final int y) {
+        if (linked) return -1;
         for (int s = 0; s < 2; s++) {
             final int cells = EditorRules.cells(side(s == 1));
             for (int c = 0; c < cells; c++) if (inside(x, y, cellX(s == 1, c), cellY(c))) return s * Hologram.SLOTS + c;
@@ -569,6 +715,7 @@ public final class HologramEditor extends GuiContainer {
     }
 
     private int inventoryAt(final int x, final int y) {
+        if (linked) return -1;
         for (int i = 0; i < 36; i++) if (inside(x, y, inventoryX(i), inventoryY(i))) return i;
         return -1;
     }
@@ -616,9 +763,12 @@ public final class HologramEditor extends GuiContainer {
             drawDefaultBackground();
             drawPanel();
             drawLabels();
-            titleField.drawTextBox();
-            recipeField.drawTextBox();
-            if (recipeField.getText()
+            if (!linked) {
+                titleField.drawTextBox();
+                recipeField.drawTextBox();
+                countField.drawTextBox();
+            }
+            if (!linked && recipeField.getText()
                 .isEmpty() && !recipeField.isFocused()) {
                 fontRendererObj.drawString(
                     String.format(Locale.ROOT, "Recipe %d", currentRecipe + 1),
@@ -651,6 +801,10 @@ public final class HologramEditor extends GuiContainer {
         drawRect(x - 1, y - 1, x + xSize + 1, y + ySize + 1, EDGE);
         drawRect(x, y, x + xSize, y + ySize, PANEL);
         drawRect(x + 176, y + 6, x + 177, y + ySize - 6, EDGE);
+        if (linked) {
+            drawCard(x, y);
+            return;
+        }
         drawRect(x + 5, y + GHOST_Y - 3, x + 170, y + GHOST_Y + 74, INSET);
         for (int s = 0; s < 2; s++) {
             final ItemStack[] icons = side(s == 1);
@@ -666,6 +820,74 @@ public final class HologramEditor extends GuiContainer {
             drawSlot(sx, sy);
             drawItem(playerStack(i), sx, sy);
         }
+    }
+
+    /** The linked card, read only: its picture and name, tier and count, and what goes in and out. */
+    private void drawCard(final int x, final int y) {
+        final Summary s = target.summary;
+        if (s == null) {
+            fontRendererObj.drawString("Linked card", x + 8, y + CARD_Y + 4, Hyb.INK & 0xFFFFFF);
+        } else {
+            final ItemStack face = s.mainOutput() != null ? s.mainOutput() : s.machine();
+            drawItem(face, x + 8, y + CARD_Y);
+            fontRendererObj
+                .drawString(fontRendererObj.trimStringToWidth(s.name(), 138), x + 28, y + CARD_Y, Hyb.INK & 0xFFFFFF);
+            int cx = x + 28;
+            final int cy = y + CARD_Y + 11;
+            if (!s.tier()
+                .isEmpty()) cx += drawTierChip(s.tier(), cx, cy) + 4;
+            if (!s.countText()
+                .isEmpty()) {
+                fontRendererObj.drawString(s.countText(), cx, cy + 2, Hyb.INK & 0xFFFFFF);
+                cx += fontRendererObj.getStringWidth(s.countText()) + 4;
+            }
+            if (s.gone()) fontRendererObj.drawString("Card gone", cx, cy + 2, 0xE06060);
+        }
+        drawRect(x + 5, y + CARD_ICONS_Y - 3, x + 170, y + CARD_ICONS_Y + 21, INSET);
+        if (s != null) {
+            drawRates(s.inputs(), x + 8, y + CARD_ICONS_Y);
+            drawLabel("->", 87 - fontRendererObj.getStringWidth("->") / 2, CARD_ICONS_Y + 4, Hyb.INK);
+            drawRates(s.outputs(), x + 96, y + CARD_ICONS_Y);
+        }
+        int ny = y + NOTE_Y;
+        for (final Object line : fontRendererObj
+            .listFormattedStringToWidth("Tier and recipe follow the card. Change them in the plan.", 160)) {
+            fontRendererObj.drawString((String) line, x + 8, ny, Hyb.MUTED & 0xFFFFFF);
+            ny += 10;
+        }
+    }
+
+    private void drawRates(final List<Summary.Rate> rates, final int x, final int y) {
+        int n = 0;
+        for (final Summary.Rate rate : rates) {
+            if (!shown(rate)) continue;
+            final int sx = x + n++ * 18;
+            drawSlot(sx, y);
+            if (rate.stack() != null) drawItem(rate.stack(), sx, y);
+            else {
+                final Fluid fluid = FluidRegistry.getFluid(rate.fluid());
+                drawRect(
+                    sx + 3,
+                    y + 3,
+                    sx + 13,
+                    y + 13,
+                    0xFF000000 | (fluid == null ? 0x4060C0 : fluid.getColor() & 0xFFFFFF));
+            }
+        }
+    }
+
+    private static boolean shown(final Summary.Rate rate) {
+        return rate.stack() != null || rate.fluid() != null;
+    }
+
+    /** Draws a tier's chip at a place; returns its width. */
+    private int drawTierChip(final String tierName, final int x, final int y) {
+        final Hyb.Tier t = Hyb.tier(tierName);
+        final int w = fontRendererObj.getStringWidth(t.name()) + 6;
+        drawRect(x, y, x + w, y + 11, t.border());
+        drawRect(x + 1, y + 1, x + w - 1, y + 10, t.bg());
+        fontRendererObj.drawString(t.name(), x + 3, y + 2, Hyb.contrastInk(t.bg()) & 0xFFFFFF);
+        return w;
     }
 
     private static void drawSlot(final int x, final int y) {
@@ -696,8 +918,12 @@ public final class HologramEditor extends GuiContainer {
 
     private void drawLabels() {
         drawLabel("Hologram", 8, TITLE_Y, Hyb.INK);
-        drawLabel((currentRecipe + 1) + "/" + recipes.size(), 121, SELECTOR_Y + 2, Hyb.INK);
-        drawLabel("->", 87 - fontRendererObj.getStringWidth("->") / 2, GHOST_Y + 32, Hyb.INK);
+        if (!linked) {
+            drawLabel((currentRecipe + 1) + "/" + recipes.size(), 121, SELECTOR_Y + 2, Hyb.INK);
+            drawLabel("->", 87 - fontRendererObj.getStringWidth("->") / 2, GHOST_Y + 32, Hyb.INK);
+            drawLabel("Tier", 184, TIER_Y + 5, Hyb.INK);
+            drawLabel("Machines", 184, COUNT_Y + 4, Hyb.INK);
+        }
         drawLabel("Position", 184, TITLE_Y, Hyb.INK);
         final String[] axes = { "X", "Y", "Z" };
         for (int axis = 0; axis < 3; axis++) {
@@ -707,7 +933,7 @@ public final class HologramEditor extends GuiContainer {
             drawLabel(value, 247 - fontRendererObj.getStringWidth(value) / 2, y, Hyb.INK);
         }
         drawLabel("0.25 (Shift: 1)", 184, STEP_HINT_Y, Hyb.MUTED);
-        drawLabel("Inventory", 8, INVENTORY_Y - 11, Hyb.INK);
+        if (!linked) drawLabel("Inventory", 8, INVENTORY_Y - 11, Hyb.INK);
     }
 
     private void drawLabel(final String value, final int x, final int y, final int color) {
@@ -718,6 +944,17 @@ public final class HologramEditor extends GuiContainer {
         final int x = mouseX - guiLeft, y = mouseY - guiTop;
         final int ghost = ghostAt(x, y), inventory = inventoryAt(x, y);
         final List<String> lines = new ArrayList<>();
+        for (final Object value : buttonList) {
+            final GuiButton b = (GuiButton) value;
+            final boolean over = mouseX >= b.xPosition && mouseY >= b.yPosition
+                && mouseX < b.xPosition + b.width
+                && mouseY < b.yPosition + b.height;
+            if (!over) continue;
+            if (b.id == LINES) lines.add("Draw lines to holograms that make or use the same items");
+            else if (b.id == TIER) lines.add("Left click: next tier. Right click: previous.");
+            break;
+        }
+        if (linked && target.summary != null) cardTooltip(lines, x, y);
         if (ghost >= 0) {
             addItemTooltip(lines, side(ghost >= Hologram.SLOTS)[ghost % Hologram.SLOTS]);
             lines.add("Click with a copied item, or drag one here.");
@@ -732,6 +969,20 @@ public final class HologramEditor extends GuiContainer {
         for (final String line : lines)
             wrapped.addAll(fontRendererObj.listFormattedStringToWidth(line, Math.max(1, Math.min(250, width - 24))));
         drawHoveringText(wrapped, mouseX, mouseY, fontRendererObj);
+    }
+
+    /** The name of the flow under the mouse in the linked card's icons. */
+    private void cardTooltip(final List<String> lines, final int x, final int y) {
+        if (y < CARD_ICONS_Y || y >= CARD_ICONS_Y + 18) return;
+        final Summary s = target.summary;
+        for (int side = 0; side < 2; side++) {
+            int n = 0;
+            for (final Summary.Rate rate : side == 0 ? s.inputs() : s.outputs()) {
+                if (!shown(rate)) continue;
+                final int sx = (side == 0 ? 8 : 96) + n++ * 18;
+                if (x >= sx && x < sx + 16) lines.add(rate.label());
+            }
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -766,8 +1017,36 @@ public final class HologramEditor extends GuiContainer {
         public void onContainerClosed(final EntityPlayer player) {}
     }
 
+    /** The tier key: flat, with the tier as its chip (or "No tier"). */
+    private final class TierKey extends Flat {
+
+        TierKey(final int id, final int x, final int y, final int width, final int height) {
+            super(id, x, y, width, height, "");
+        }
+
+        @Override
+        public void drawButton(final Minecraft mc, final int mouseX, final int mouseY) {
+            super.drawButton(mc, mouseX, mouseY);
+            if (!visible) return;
+            if (tier.isEmpty()) {
+                drawCenteredString(
+                    mc.fontRenderer,
+                    "No tier",
+                    xPosition + width / 2,
+                    yPosition + (height - 8) / 2,
+                    0xA0A4AD);
+            } else {
+                final int w = mc.fontRenderer.getStringWidth(
+                    Hyb.tier(tier)
+                        .name())
+                    + 6;
+                drawTierChip(tier, xPosition + (width - w) / 2, yPosition + 3);
+            }
+        }
+    }
+
     /** A flat key in the planner's colours. */
-    private static final class Flat extends GuiButton {
+    private static class Flat extends GuiButton {
 
         Flat(final int id, final int x, final int y, final int width, final int height, final String label) {
             super(id, x, y, width, height, label);
