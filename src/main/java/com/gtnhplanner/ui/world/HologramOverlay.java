@@ -72,9 +72,9 @@ public final class HologramOverlay {
 
     private static final class Entry {
 
-        long checkedAt = Long.MIN_VALUE;
+        long checkedAt = -1_000_000L; // never checked: far enough back that now - checkedAt cannot overflow
         boolean blockOk;
-        long planCheckedAt = Long.MIN_VALUE;
+        long planCheckedAt = -1_000_000L;
         boolean planGone;
         int version = -1;
         HologramLayout.Mode mode;
@@ -129,7 +129,7 @@ public final class HologramOverlay {
         final FontRenderer font = mc.fontRenderer;
 
         final List<Visible> visible = new ArrayList<>();
-        Visible best = null;
+        Visible best = null, blockBest = null;
         double bestT = Double.MAX_VALUE;
         for (final Hologram h : store.inDim(dim)) {
             final double ax = h.x + 0.5 + h.offsetX, ay = h.y + Hologram.ANCHOR_Y + h.offsetY,
@@ -171,13 +171,16 @@ public final class HologramOverlay {
                 v.hitU = hit[1];
                 v.hitV = hit[2];
             }
-            if (onBlock && over.blockX == h.x && over.blockY == h.y && over.blockZ == h.z)
-                t = Math.min(t, Math.max(0.01, dist));
+            if (onBlock && over.blockX == h.x && over.blockY == h.y && over.blockZ == h.z) {
+                // The crosshair on a hologram's own block wins over any panel hit.
+                blockBest = v;
+            }
             if (t < bestT) {
                 bestT = t;
                 best = v;
             }
         }
+        if (blockBest != null) best = blockBest;
         if (best != null) lookedAt = best.h;
         lap(started, "ar.holograms");
         if (visible.isEmpty()) {
@@ -186,6 +189,8 @@ public final class HologramOverlay {
         }
         // Far ones first, so near ones blend over them.
         visible.sort((a, b) -> Double.compare(b.dist2(), a.dist2()));
+        // The open one last, over every other panel.
+        if (best != null && visible.remove(best)) visible.add(best);
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         try {
             for (final Visible v : visible) {

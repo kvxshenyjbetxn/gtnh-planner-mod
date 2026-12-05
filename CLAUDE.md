@@ -367,6 +367,14 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   the screen (`RecipeCard.openPlaceMenu`); right-click unpins both (`clearPins`). Pins are `Graph.pinList` (card ids,
   saved with the plan); show and corner are in the gear's Pin list section, and a key (unbound) shows or hides it. The earlier lens of every machine's live
   state is shelved on `shelf/ar-machine-lens`. Settings are the top bar's gear (`PlannerSettings`).
+- Holograms (`docs/design/holograms.md`, `hologram/`): a panel on a real, built block, the standalone Factory Holograms mod
+  brought in. Sneak+J on a block (`PlannerKeys.HOLOGRAM`) opens the board in pick mode (`HologramCardPick`, banner in
+  `BoardScreen`): a card click links it (`Tasks.Link`), Custom hologram opens the editor (`HologramEditor`, Factory
+  Holograms' port: title, recipes of icon slots, offsets). Kept per world in `holograms.dat` beside `plans.dat`
+  (`HologramStore`); a linked one carries a `Summary` of its card refreshed on each published `PlanSnapshot`.
+  `ui/world/HologramOverlay` draws them in the world (billboarded, depth-tested, fading out at the gear's distance): a
+  one-line tag, opened up when looked at (`HologramLayout`, pure). The gear's Holograms section imports Factory
+  Holograms' labels for this world (`FhImport`, read only). `call holograms` lists, adds and removes them.
 - Sound (`ui/sound/Sfx`, `docs/design/sound.md`): every sound is synthesized (`tools/sound/engine.mjs` the
   material, `sounds.mjs` the recipes, `synth.mjs` renders them with ffmpeg; `sounds.json` names them) and balanced
   there against the click; the lab (`tools/sound/lab`) plays the same recipes live in a browser to pick from; the game plays them at one volume matched

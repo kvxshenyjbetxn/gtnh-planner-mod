@@ -161,6 +161,55 @@ class HologramLayoutTest {
     }
 
     @Test
+    void noIconMeansNoGap() {
+        final Hologram h = new Hologram(0, 0, 0, 0);
+        h.title = "Line";
+        final Panel p = HologramLayout.layout(h, Mode.TAG, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(0, count(p, Kind.ICON));
+        final var t = p.elems()
+            .stream()
+            .filter(e -> e.kind() == Kind.TEXT)
+            .findFirst()
+            .get();
+        assertEquals(HologramLayout.PAD, t.x());
+        // Linked, no stack: same.
+        final Panel q = HologramLayout
+            .layout(linked(summary("Mixer", false, 0, 0)), Mode.TAG, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(0, count(q, Kind.ICON));
+        final var qt = q.elems()
+            .stream()
+            .filter(e -> e.kind() == Kind.TEXT)
+            .findFirst()
+            .get();
+        assertEquals(HologramLayout.PAD, qt.x());
+    }
+
+    @Test
+    void emptyRecipesDrawNothing() {
+        final Hologram h = new Hologram(0, 0, 0, 0);
+        h.title = "Line";
+        h.recipes.add(new Hologram.Recipe());
+        final Panel open = HologramLayout.layout(h, Mode.OPEN, Fmt.RateUnit.SECOND, false, W);
+        assertEquals(HologramLayout.TAG_HEIGHT, open.height());
+        assertEquals(1, count(open, Kind.TEXT));
+        assertTrue(
+            open.elems()
+                .stream()
+                .noneMatch(e -> "->".equals(e.text())));
+        // A name alone still shows, with no arrow.
+        h.recipes.get(0).name = "Mine";
+        final Panel named = HologramLayout.layout(h, Mode.OPEN, Fmt.RateUnit.SECOND, false, W);
+        assertTrue(
+            named.elems()
+                .stream()
+                .anyMatch(e -> "Mine".equals(e.text())));
+        assertTrue(
+            named.elems()
+                .stream()
+                .noneMatch(e -> "->".equals(e.text())));
+    }
+
+    @Test
     void pickHitsTheFrontOfAPanel() {
         // Facing south-ish: yaw 0, pitch 0 puts the panel's normal on +z; a ray from -z... from +z toward -z hits it.
         final double[] hit = HologramPick.panelHit(0, 0, 5, 0, 0, -1, 0, 0, 0, 0, 0, 0.0125, 80, 18);

@@ -106,8 +106,12 @@ public final class HologramLayout {
             return new Panel(TAG_MIN, TAG_HEIGHT, out, gone);
         }
         float x = 2;
-        out.add(icon(x, 1, s.mainOutput(), null, s.name()));
-        x += ICON + 3;
+        if (s.mainOutput() != null) {
+            out.add(icon(x, 1, s.mainOutput(), null, s.name()));
+            x += ICON + 3;
+        } else {
+            x = PAD;
+        }
         if (!s.countText()
             .isEmpty()) {
             out.add(text(s.countText(), x, 5, Hyb.INK));
@@ -143,8 +147,8 @@ public final class HologramLayout {
     private static Panel customTag(final Hologram h, final ToIntFunction<String> width) {
         final List<Elem> out = new ArrayList<>();
         final ItemStack first = firstIcon(h);
-        out.add(icon(2, 1, first, null, h.title));
-        final int x = 2 + ICON + 3;
+        if (first != null) out.add(icon(2, 1, first, null, h.title));
+        final int x = first != null ? 2 + ICON + 3 : PAD;
         final String full = h.title == null ? "" : h.title.trim();
         final int natural = x + width.applyAsInt(full) + 4;
         final int w = Math.max(TAG_MIN, Math.min(TAG_MAX, natural));
@@ -277,6 +281,9 @@ public final class HologramLayout {
         final List<Elem> out = new ArrayList<>();
         final int cols = 4, arrowW = width.applyAsInt("->") + 6;
         final String title = shorten(h.title, 200, width);
+        boolean named = false;
+        for (final Hologram.Recipe r : h.recipes) named |= !shorten(r.name, 200, width).isEmpty();
+        if (firstIcon(h) == null && !named && !title.isEmpty()) return customTag(h, width);
         int maxIn = 0, maxOut = 0;
         for (final Hologram.Recipe r : h.recipes) {
             maxIn = Math.max(maxIn, Math.min(cols, count(r.inputs)));
@@ -295,6 +302,8 @@ public final class HologramLayout {
         }
         boolean first = true;
         for (final Hologram.Recipe r : h.recipes) {
+            final boolean icons = count(r.inputs) + count(r.outputs) > 0;
+            if (!icons && shorten(r.name, w - 2 * PAD, width).isEmpty()) continue;
             if (!first) {
                 out.add(new Elem(Kind.HAIRLINE, PAD, y + 1, w - 2 * PAD, 1, Hyb.FRAME, "", 1f, null, null, ""));
                 y += 4;
@@ -305,6 +314,7 @@ public final class HologramLayout {
                 out.add(text(name, (w - width.applyAsInt(name)) / 2f, y, Hyb.MUTED));
                 y += 10;
             }
+            if (!icons) continue;
             final float left = (w - (gridIn + arrowW + gridOut)) / 2f;
             final int rowsIn = rows(count(r.inputs), cols), rowsOut = rows(count(r.outputs), cols);
             grid(out, r.inputs, left, y, cols);
@@ -312,7 +322,7 @@ public final class HologramLayout {
             grid(out, r.outputs, left + gridIn + arrowW, y, cols);
             y += Math.max(1, Math.max(rowsIn, rowsOut)) * CELL + 2;
         }
-        if (h.recipes.isEmpty() && title.isEmpty()) {
+        if (out.isEmpty()) {
             out.add(text("empty", PAD, y, Hyb.MUTED));
             y += 10;
         }
