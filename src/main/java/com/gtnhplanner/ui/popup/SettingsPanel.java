@@ -190,6 +190,17 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
         }
     }
 
+    private static final int[] OPACITIES = { 100, 90, 75, 60, 50, 35, 25 };
+    private static final String[] OPACITY_NAMES = { "100%", "90%", "75%", "60%", "50%", "35%", "25%" };
+
+    /** Standard, then the sixteen presets. */
+    private static String[] colourNames() {
+        final String[] names = new String[com.gtnhplanner.hologram.HologramColors.NAMES.length + 1];
+        names[0] = "Standard";
+        System.arraycopy(com.gtnhplanner.hologram.HologramColors.NAMES, 0, names, 1, names.length - 1);
+        return names;
+    }
+
     private static List<Section> sections() {
         final List<Section> out = new ArrayList<>();
 
@@ -426,6 +437,22 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                             .ordinal(),
                         i -> PlannerSettings.setHologramLines(PlannerSettings.HologramLines.values()[i]))
                             .about("Draws a line from what a hologram makes to the holograms that take it."),
+                    choice("New hologram colour", null, colourNames(), () -> {
+                        final int i = com.gtnhplanner.hologram.HologramColors
+                            .presetIndex(PlannerSettings.hologramDefaultColor());
+                        return i + 1;
+                    },
+                        i -> PlannerSettings.setHologramDefaultColor(
+                            i == 0 ? -1 : com.gtnhplanner.hologram.HologramColors.PRESETS[i - 1]))
+                                .about("The colour new holograms start with. Each one can change it."),
+                    choice("New hologram opacity", null, OPACITY_NAMES, () -> {
+                        final int now = PlannerSettings.hologramDefaultOpacity();
+                        int best = 0;
+                        for (int i = 0; i < OPACITIES.length; i++)
+                            if (Math.abs(OPACITIES[i] - now) < Math.abs(OPACITIES[best] - now)) best = i;
+                        return best;
+                    }, i -> PlannerSettings.setHologramDefaultOpacity(OPACITIES[i]))
+                        .about("How solid the background of new holograms is."),
                     toggle(
                         "Lines through walls",
                         null,

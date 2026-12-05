@@ -45,6 +45,10 @@ public final class Hologram {
     public int count;
     /** Whether lines to matching holograms are drawn from and to this one. */
     public boolean showLinks = true;
+    /** The panel's own colour as 0xRRGGBB, -1 for the standard look. */
+    public int color = -1;
+    /** How solid the panel's background and frame are, in percent (10 to 100). */
+    public int opacity = 100;
     /** The linked card as last seen; null until known. */
     @Nullable
     public Summary summary;
@@ -64,6 +68,9 @@ public final class Hologram {
 
     /** Offsets and texts brought within their limits. */
     public void clamp() {
+        if (color < -1) color = -1;
+        color = color < 0 ? -1 : color & 0xFFFFFF;
+        opacity = HologramColors.clampOpacity(opacity);
         offsetX = clampOffset(offsetX);
         offsetY = clampOffset(offsetY);
         offsetZ = clampOffset(offsetZ);
@@ -79,6 +86,13 @@ public final class Hologram {
     public static float clampOffset(final float v) {
         if (Float.isNaN(v) || Float.isInfinite(v)) return 0f;
         return Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, v));
+    }
+
+    /** Takes the colour and opacity new holograms start with (the gear's), passed in so this stays headless. */
+    public Hologram withDefaults(final int defaultColor, final int defaultOpacity) {
+        color = defaultColor < 0 ? -1 : defaultColor & 0xFFFFFF;
+        opacity = HologramColors.clampOpacity(defaultOpacity);
+        return this;
     }
 
     /** A key for the block, for map lookups. */

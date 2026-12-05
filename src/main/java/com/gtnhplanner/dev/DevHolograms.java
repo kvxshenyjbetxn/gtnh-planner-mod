@@ -37,7 +37,9 @@ final class DevHolograms {
                 out.put("error", "look at a block");
                 return out;
             }
-            final Hologram h = new Hologram(dim, over.blockX, over.blockY, over.blockZ);
+            final Hologram h = new Hologram(dim, over.blockX, over.blockY, over.blockZ).withDefaults(
+                com.gtnhplanner.ui.PlannerSettings.hologramDefaultColor(),
+                com.gtnhplanner.ui.PlannerSettings.hologramDefaultOpacity());
             final Block b = mc.theWorld.getBlock(h.x, h.y, h.z);
             final Object name = Block.blockRegistry.getNameForObject(b);
             h.blockName = name == null ? "" : name.toString();

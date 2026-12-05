@@ -105,7 +105,18 @@ the player's chunk changes. A linked hologram matches on every resource of its c
 The gear's Lines: Off, Focus (only the hologram looked at, kept 10 s after) or All, default Focus; Lines through walls
 (a faint pass, on by default); a Controls key (unbound) cycles them. A hologram's own Lines toggle takes it out.
 
+## Colour
+
+`Hologram.color` (0xRRGGBB, -1 = the standard look) and `Hologram.opacity` (10 to 100 percent), saved as `Color` (int,
+only when set) and `Opacity` (byte, only when not 100), so old saves read as standard. `HologramColors` (pure) holds
+the sixteen dye colours, hex reading and the shades: the background is a dark shade of the colour, the frame the colour
+(lightened when it is too dark to show), a link out of a coloured hologram takes its frame colour. Opacity scales only
+the background's and frame's alpha; text, icons, chips and lines stay solid. The editor has a Colour key (a palette over
+the editor: 16 swatches, Standard, a hex box; Esc closes only the palette) and an Opacity row (steps of 10, Shift 1).
+The gear's Holograms section sets the colour and opacity new holograms start with (`Hologram.withDefaults`, used by
+the card pick, the dev add and the Factory Holograms import, whose labels carry no colour).
+
 ## Not doing
 
-Per-panel colours, yaw/pitch. Posting holograms with plans (they
+Yaw/pitch. Posting holograms with plans (they
 belong to the world, as task locations do).

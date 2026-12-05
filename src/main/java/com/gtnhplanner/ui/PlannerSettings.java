@@ -321,6 +321,25 @@ public final class PlannerSettings {
         save();
     }
 
+    /** The colour new holograms start with (0xRRGGBB), -1 for the standard look. */
+    public static int hologramDefaultColor() {
+        final int c = integer("holograms.defaultColor", -1);
+        return c < 0 ? -1 : c & 0xFFFFFF;
+    }
+
+    public static void setHologramDefaultColor(final int color) {
+        set("holograms.defaultColor", color < 0 ? -1 : color & 0xFFFFFF);
+    }
+
+    /** The background opacity new holograms start with, in percent (10 to 100). */
+    public static int hologramDefaultOpacity() {
+        return Math.max(10, Math.min(100, integer("holograms.defaultOpacity", 100)));
+    }
+
+    public static void setHologramDefaultOpacity(final int percent) {
+        set("holograms.defaultOpacity", Math.max(10, Math.min(100, percent)));
+    }
+
     /** The lines are also drawn faintly through walls. */
     public static boolean hologramLinesThroughWalls() {
         return bool("holograms.linesThroughWalls", true);

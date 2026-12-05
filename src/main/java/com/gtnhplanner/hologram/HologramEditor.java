@@ -42,13 +42,17 @@ import cpw.mods.fml.common.registry.GameData;
 public final class HologramEditor extends GuiContainer {
 
     private static final int APPLY = 0, DELETE = 1, RESET = 2, LINK = 3, LINES = 4, TIER = 5, EDIT_CARD = 6,
-        PICK_CARD = 7, MAKE_CUSTOM = 8;
+        PICK_CARD = 7, MAKE_CUSTOM = 8, COLOUR = 9, OPACITY_DOWN = 30, OPACITY_UP = 31;
     private static final int OFFSET_FIRST = 10;
     private static final int RECIPE_PREV = 20, RECIPE_NEXT = 21, RECIPE_ADD = 22, RECIPE_REMOVE = 23;
     private static final int SELECTOR_Y = 43, GHOST_Y = 60, ACTION_Y = GHOST_Y + 78, INVENTORY_Y = 172, HOTBAR_Y = 230,
         TITLE_Y = 6, TITLE_FIELD_Y = 18, ROW_Y = 22, ROW_STEP = 24, RESET_Y = 96, STEP_HINT_Y = 118, ICONS_PER_ROW = 4,
         TIER_Y = 134, COUNT_Y = 158, LINES_Y = 180, LINK_Y = 202, LINKED_LINES_Y = 134, CARD_Y = 18, CARD_ICONS_Y = 50,
-        NOTE_Y = 78, EDIT_Y = 100, PICK_Y = 120, MAKE_Y = 140, LINKED_ACTION_Y = 164;
+        NOTE_Y = 78, EDIT_Y = 100, PICK_Y = 120, MAKE_Y = 140, LINKED_ACTION_Y = 164, COLOUR_Y = 202, OPACITY_Y = 224,
+        LINKED_COLOUR_Y = 158, LINKED_OPACITY_Y = 180;
+    /** The colour palette: 4 by 4 swatches, a Standard key and a hex box, drawn over the right column. */
+    private static final int POP_X = 180, POP_W = 120, POP_H = 108, SWATCH_W = 22, SWATCH_H = 12, SWATCH_STEP_X = 26,
+        SWATCH_STEP_Y = 15;
 
     private static final int PANEL = 0xFF141416, EDGE = Hyb.KEY_HI, INSET = 0xFF0D0E10, SLOT = 0xFF1D1F23;
 
@@ -59,6 +63,9 @@ public final class HologramEditor extends GuiContainer {
     private boolean linked;
     private String tier;
     private boolean showLinks;
+    private int color, opacity;
+    private boolean paletteOpen;
+    private String hexText = "";
     private String countText = "";
     private String startTitle;
     private final List<Hologram.Recipe> recipes = new ArrayList<>();
@@ -66,7 +73,7 @@ public final class HologramEditor extends GuiContainer {
     private final RenderItem itemRenderer = new RenderItem();
     private final GhostDrag drag = new GhostDrag();
     private EntityPlayer contextPlayer;
-    private GuiTextField titleField, recipeField, countField;
+    private GuiTextField titleField, recipeField, countField, hexField;
     private GuiButton pressedButton;
     private boolean gestureStartedOnPress, gestureMoved, repeatStateSaved, previousRepeatState;
     private int pressedMouseButton = -1, currentRecipe;
@@ -125,6 +132,8 @@ public final class HologramEditor extends GuiContainer {
         this.linked = h.isLinked();
         this.tier = EditorRules.tierName(h.tier);
         this.showLinks = h.showLinks;
+        this.color = h.color;
+        this.opacity = h.opacity;
         this.countText = h.count > 0 ? Integer.toString(h.count) : "";
         this.startTitle = title != null ? title : h.title;
         offsets[0] = h.offsetX;
@@ -203,6 +212,12 @@ public final class HologramEditor extends GuiContainer {
         countField.setMaxStringLength(6);
         countField.setText(countText);
         countField.setFocused(countFocused && !linked);
+        final boolean hexFocused = hexField != null && hexField.isFocused();
+        if (hexField != null) hexText = hexField.getText();
+        hexField = new GuiTextField(fontRendererObj, guiLeft + POP_X + 8, guiTop + paletteTop() + 84, 104, 14);
+        hexField.setMaxStringLength(7);
+        hexField.setText(hexText);
+        hexField.setFocused(paletteOpen && hexFocused);
         final boolean recipeFocused = recipeField != null && recipeField.isFocused();
         recipeField = new GuiTextField(fontRendererObj, guiLeft + 22, guiTop + SELECTOR_Y, 82, 12);
         recipeField.setMaxStringLength(Hologram.MAX_RECIPE_NAME);
@@ -231,10 +246,20 @@ public final class HologramEditor extends GuiContainer {
             buttonList.add(new Flat(OFFSET_FIRST + axis * 2 + 1, guiLeft + 278, y, 18, 18, "+"));
         }
         buttonList.add(new Flat(RESET, guiLeft + 184, guiTop + RESET_Y, 112, 18, "Reset position"));
-        buttonList
-            .add(new Flat(LINES, guiLeft + 184, guiTop + (linked ? LINKED_LINES_Y : LINES_Y), 112, 18, linesLabel()));
-        if (canLink && !linked)
-            buttonList.add(new Flat(LINK, guiLeft + 184, guiTop + LINK_Y, 112, 18, "Link to a card"));
+        final boolean shareRow = canLink && !linked;
+        buttonList.add(
+            new Flat(
+                LINES,
+                guiLeft + 184,
+                guiTop + (linked ? LINKED_LINES_Y : LINES_Y),
+                shareRow ? 54 : 112,
+                18,
+                linesLabel()));
+        if (shareRow) buttonList.add(new Flat(LINK, guiLeft + 242, guiTop + LINES_Y, 54, 18, "Link card"));
+        final int colourY = linked ? LINKED_COLOUR_Y : COLOUR_Y, opacityY = linked ? LINKED_OPACITY_Y : OPACITY_Y;
+        buttonList.add(new ColourKey(COLOUR, guiLeft + 184, guiTop + colourY, 112, 18));
+        buttonList.add(new Flat(OPACITY_DOWN, guiLeft + 184, guiTop + opacityY, 18, 18, "-"));
+        buttonList.add(new Flat(OPACITY_UP, guiLeft + 278, guiTop + opacityY, 18, 18, "+"));
         updateButtons();
     }
 
@@ -264,6 +289,8 @@ public final class HologramEditor extends GuiContainer {
             else if (button.id == RECIPE_ADD) button.enabled = recipes.size() < Hologram.MAX_RECIPES;
             else if (button.id == RECIPE_REMOVE) button.enabled = !(recipes.size() == 1 && recipeEmpty(recipes.get(0)));
             else if (button.id == DELETE) button.enabled = stored();
+            else if (button.id == OPACITY_DOWN) button.enabled = opacity > HologramColors.MIN_OPACITY;
+            else if (button.id == OPACITY_UP) button.enabled = opacity < HologramColors.MAX_OPACITY;
         }
     }
 
@@ -322,6 +349,10 @@ public final class HologramEditor extends GuiContainer {
                 return;
             }
             case LINES -> showLinks = !showLinks;
+            case COLOUR -> openPalette();
+            case OPACITY_DOWN, OPACITY_UP -> opacity = HologramColors.clampOpacity(
+                opacity + (button.id == OPACITY_UP ? 1 : -1)
+                    * (Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT) ? 1 : 10));
             case TIER -> tier = EditorRules.cycleTier(tier, 1);
             case RECIPE_PREV -> {
                 currentRecipe = Math.max(0, currentRecipe - 1);
@@ -375,6 +406,7 @@ public final class HologramEditor extends GuiContainer {
             .trim();
         final Hologram h = target;
         final boolean wasLines = h.showLinks;
+        final int wasColor = h.color, wasOpacity = h.opacity;
         final String wasTier = h.tier;
         final int wasCount = h.count;
         final String title = h.title;
@@ -386,6 +418,8 @@ public final class HologramEditor extends GuiContainer {
         h.offsetY = offsets[1];
         h.offsetZ = offsets[2];
         h.showLinks = showLinks;
+        h.color = color;
+        h.opacity = opacity;
         if (!linked) {
             h.title = name;
             h.tier = tier;
@@ -398,6 +432,8 @@ public final class HologramEditor extends GuiContainer {
         if (!HologramStore.get()
             .put(h)) {
             h.showLinks = wasLines;
+            h.color = wasColor;
+            h.opacity = wasOpacity;
             h.tier = wasTier;
             h.count = wasCount;
             h.title = title;
@@ -414,6 +450,118 @@ public final class HologramEditor extends GuiContainer {
         mc.displayGuiScreen(null);
     }
 
+    // region colour palette
+
+    /** The palette's top in the panel: just above the Colour row, kept inside the panel. */
+    private int paletteTop() {
+        final int row = linked ? LINKED_COLOUR_Y : COLOUR_Y;
+        return Math.max(4, Math.min(row - 4 - POP_H, ySize - POP_H - 4));
+    }
+
+    private void openPalette() {
+        paletteOpen = true;
+        hexField.setText(color >= 0 ? HologramColors.hex(color) : "");
+        hexField.setFocused(false);
+        titleField.setFocused(false);
+        recipeField.setFocused(false);
+        countField.setFocused(false);
+    }
+
+    /** Takes the hex box's text when it is a colour; leaves it otherwise. */
+    private boolean applyHex() {
+        final int c = HologramColors.parseHex(hexField.getText());
+        if (c < 0) return false;
+        color = c;
+        return true;
+    }
+
+    private void closePalette() {
+        if (hexField.isFocused()) applyHex();
+        paletteOpen = false;
+        hexField.setFocused(false);
+    }
+
+    private void paletteKey(final char character, final int keyCode) {
+        if (keyCode == Keyboard.KEY_ESCAPE) {
+            paletteOpen = false;
+            hexField.setFocused(false);
+            return;
+        }
+        if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+            if (applyHex()) closePalette();
+            return;
+        }
+        if (hexField.isFocused()) hexField.textboxKeyTyped(character, keyCode);
+    }
+
+    private int swatchX(final int i) {
+        return guiLeft + POP_X + 8 + i % 4 * SWATCH_STEP_X;
+    }
+
+    private int swatchY(final int i) {
+        return guiTop + paletteTop() + 6 + i / 4 * SWATCH_STEP_Y;
+    }
+
+    private boolean standardKeyAt(final int mx, final int my) {
+        final int x = guiLeft + POP_X + 8, y = guiTop + paletteTop() + 66;
+        return mx >= x && mx < x + 104 && my >= y && my < y + 14;
+    }
+
+    private void paletteClick(final int mx, final int my, final int button) {
+        final int left = guiLeft + POP_X, top = guiTop + paletteTop();
+        final boolean inside = mx >= left && mx < left + POP_W && my >= top && my < top + POP_H;
+        if (!inside) {
+            closePalette();
+            return;
+        }
+        if (button != 0) return;
+        hexField.mouseClicked(mx, my, button);
+        if (hexField.isFocused()) return;
+        for (int i = 0; i < HologramColors.PRESETS.length; i++) {
+            final int sx = swatchX(i), sy = swatchY(i);
+            if (mx >= sx && mx < sx + SWATCH_W && my >= sy && my < sy + SWATCH_H) {
+                color = HologramColors.PRESETS[i];
+                paletteOpen = false;
+                return;
+            }
+        }
+        if (standardKeyAt(mx, my)) {
+            color = HologramColors.STANDARD;
+            paletteOpen = false;
+        }
+    }
+
+    private void drawPalette(final int mouseX, final int mouseY) {
+        final int left = guiLeft + POP_X, top = guiTop + paletteTop();
+        GL11.glPushMatrix();
+        GL11.glTranslatef(0, 0, 300);
+        drawRect(left - 1, top - 1, left + POP_W + 1, top + POP_H + 1, EDGE);
+        drawRect(left, top, left + POP_W, top + POP_H, PANEL);
+        String hovered = null;
+        for (int i = 0; i < HologramColors.PRESETS.length; i++) {
+            final int sx = swatchX(i), sy = swatchY(i);
+            final boolean on = color == HologramColors.PRESETS[i];
+            drawRect(sx - 1, sy - 1, sx + SWATCH_W + 1, sy + SWATCH_H + 1, on ? Hyb.INK : Hyb.KEY_LO);
+            drawRect(sx, sy, sx + SWATCH_W, sy + SWATCH_H, 0xFF000000 | HologramColors.PRESETS[i]);
+            if (mouseX >= sx && mouseX < sx + SWATCH_W && mouseY >= sy && mouseY < sy + SWATCH_H)
+                hovered = HologramColors.NAMES[i];
+        }
+        final int kx = left + 8, ky = top + 66;
+        final boolean overKey = standardKeyAt(mouseX, mouseY);
+        drawRect(kx, ky, kx + 104, ky + 14, Hyb.KEY_LO);
+        drawRect(kx + 1, ky + 1, kx + 103, ky + 13, overKey ? Hyb.KEY_HOVER : color < 0 ? Hyb.KEY_HI : Hyb.KEY);
+        drawCenteredString(fontRendererObj, "Standard", kx + 52, ky + 3, Hyb.INK & 0xFFFFFF);
+        hexField.drawTextBox();
+        if (hexField.getText()
+            .isEmpty() && !hexField.isFocused())
+            fontRendererObj.drawString("#RRGGBB", hexField.xPosition + 4, hexField.yPosition + 3, 0x707070);
+        if (hovered != null)
+            drawHoveringText(java.util.Collections.singletonList(hovered), mouseX, mouseY, fontRendererObj);
+        GL11.glPopMatrix();
+    }
+
+    // endregion
+
     private void loadRecipeField() {
         recipeField.setText(recipes.get(currentRecipe).name);
         recipeField.setCursorPositionEnd();
@@ -422,6 +570,10 @@ public final class HologramEditor extends GuiContainer {
     @Override
     protected void keyTyped(final char character, final int keyCode) {
         if (!checkContext()) return;
+        if (paletteOpen) {
+            paletteKey(character, keyCode);
+            return;
+        }
         if (keyCode == Keyboard.KEY_ESCAPE) {
             if (drag.active()) clearDrag();
             else mc.displayGuiScreen(null);
@@ -485,6 +637,10 @@ public final class HologramEditor extends GuiContainer {
     @Override
     protected void mouseClicked(final int mouseX, final int mouseY, final int mouseButton) {
         if (!checkContext()) return;
+        if (paletteOpen) {
+            paletteClick(mouseX, mouseY, mouseButton);
+            return;
+        }
         if (mouseButton == 0) {
             gestureStartedOnPress = false;
             gestureMoved = false;
@@ -778,7 +934,8 @@ public final class HologramEditor extends GuiContainer {
             }
             for (final Object value : buttonList) ((GuiButton) value).drawButton(mc, mouseX, mouseY);
             HologramNeiBrowser.draw(this, mouseX, mouseY);
-            if (drag.active()) {
+            if (paletteOpen) drawPalette(mouseX, mouseY);
+            else if (drag.active()) {
                 GL11.glPushMatrix();
                 try {
                     GL11.glTranslatef(0, 0, 200);
@@ -933,6 +1090,12 @@ public final class HologramEditor extends GuiContainer {
             drawLabel(value, 247 - fontRendererObj.getStringWidth(value) / 2, y, Hyb.INK);
         }
         drawLabel("0.25 (Shift: 1)", 184, STEP_HINT_Y, Hyb.MUTED);
+        final String opaque = "Opacity " + opacity + "%";
+        drawLabel(
+            opaque,
+            240 - fontRendererObj.getStringWidth(opaque) / 2,
+            (linked ? LINKED_OPACITY_Y : OPACITY_Y) + 5,
+            Hyb.INK);
         if (!linked) drawLabel("Inventory", 8, INVENTORY_Y - 11, Hyb.INK);
     }
 
@@ -951,6 +1114,9 @@ public final class HologramEditor extends GuiContainer {
                 && mouseY < b.yPosition + b.height;
             if (!over) continue;
             if (b.id == LINES) lines.add("Draw lines to holograms that make or use the same items");
+            else if (b.id == COLOUR) lines.add("The panel's colour. Standard is the planner's own look.");
+            else if (b.id == OPACITY_DOWN || b.id == OPACITY_UP)
+                lines.add("How solid the background is. Shift: 1, otherwise 10.");
             else if (b.id == TIER) lines.add("Left click: next tier. Right click: previous.");
             break;
         }
@@ -1015,6 +1181,28 @@ public final class HologramEditor extends GuiContainer {
 
         @Override
         public void onContainerClosed(final EntityPlayer player) {}
+    }
+
+    /** The colour key: the colour's swatch and its name. */
+    private final class ColourKey extends Flat {
+
+        ColourKey(final int id, final int x, final int y, final int width, final int height) {
+            super(id, x, y, width, height, "");
+        }
+
+        @Override
+        public void drawButton(final Minecraft mc, final int mouseX, final int mouseY) {
+            super.drawButton(mc, mouseX, mouseY);
+            if (!visible) return;
+            final int sx = xPosition + 5, sy = yPosition + 4;
+            drawRect(sx - 1, sy - 1, sx + 15, sy + 11, Hyb.KEY_LO);
+            if (color < 0) {
+                drawRect(sx, sy, sx + 14, sy + 10, Hyb.PICTURE);
+                drawRect(sx, sy + 4, sx + 14, sy + 6, Hyb.RING);
+            } else drawRect(sx, sy, sx + 14, sy + 10, 0xFF000000 | color);
+            mc.fontRenderer
+                .drawString(HologramColors.name(color), sx + 19, yPosition + (height - 8) / 2, Hyb.INK & 0xFFFFFF);
+        }
     }
 
     /** The tier key: flat, with the tier as its chip (or "No tier"). */

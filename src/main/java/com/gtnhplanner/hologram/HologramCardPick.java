@@ -39,7 +39,9 @@ public final class HologramCardPick {
         /** A hologram of this block, the one it has or a new one (nothing kept until it is put). */
         public Hologram hologram() {
             if (existing != null) return existing;
-            final Hologram h = new Hologram(dim, x, y, z);
+            final Hologram h = new Hologram(dim, x, y, z).withDefaults(
+                com.gtnhplanner.ui.PlannerSettings.hologramDefaultColor(),
+                com.gtnhplanner.ui.PlannerSettings.hologramDefaultOpacity());
             h.blockName = blockName;
             h.blockMeta = meta;
             return h;

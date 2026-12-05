@@ -246,6 +246,12 @@ public final class FhImport {
 
     public static Result importInto(final HologramStore store, final File mcDataDir, final boolean singleplayer,
         @Nullable final String identity, final HologramNbt.Items items) {
+        return importInto(store, mcDataDir, singleplayer, identity, items, -1, 100);
+    }
+
+    /** Factory Holograms' labels carry no colour, so each import takes the colour and opacity given (the gear's). */
+    public static Result importInto(final HologramStore store, final File mcDataDir, final boolean singleplayer,
+        @Nullable final String identity, final HologramNbt.Items items, final int color, final int opacity) {
         final File dir = folder(mcDataDir, singleplayer, identity);
         final File[] files = dir == null ? null : dir.listFiles();
         if (files == null) return new Result(0, 0, false);
@@ -261,6 +267,7 @@ public final class FhImport {
             if (read == null) read = readFile(new File(dir, "DIM" + dim + ".dat.bak"), items);
             if (read != null) all.addAll(read);
         }
+        for (final Hologram h : all) h.withDefaults(color, opacity);
         final int imported = store.addAbsent(all);
         return new Result(imported, all.size() - imported, true);
     }
@@ -279,7 +286,14 @@ public final class FhImport {
             if (server == null) return new Result(0, 0, false);
             identity = server.serverIP;
         }
-        return importInto(HologramStore.get(), mc.mcDataDir, single, identity);
+        return importInto(
+            HologramStore.get(),
+            mc.mcDataDir,
+            single,
+            identity,
+            HologramNbt.GAME,
+            com.gtnhplanner.ui.PlannerSettings.hologramDefaultColor(),
+            com.gtnhplanner.ui.PlannerSettings.hologramDefaultOpacity());
     }
 
     // endregion

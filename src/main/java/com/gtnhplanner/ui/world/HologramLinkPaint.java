@@ -18,11 +18,9 @@ final class HologramLinkPaint {
     private static final double MAX_SEGMENT = 0.25;
 
     /** One line from {@code from} to {@code to}, drawn at {@code fade} (0 to 1). */
-    record Segment(double[] from, double[] to, float fade) {}
+    record Segment(double[] from, double[] to, float fade, int argb) {}
 
-    void draw(final List<Segment> segments, final double seconds, final float alpha, final int argb,
-        final boolean throughWalls) {
-        final float r = (argb >> 16 & 255) / 255f, g = (argb >> 8 & 255) / 255f, b = (argb & 255) / 255f;
+    void draw(final List<Segment> segments, final double seconds, final float alpha, final boolean throughWalls) {
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         try {
             GL11.glDisable(GL11.GL_TEXTURE_2D);
@@ -34,6 +32,8 @@ final class HologramLinkPaint {
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glDepthMask(false);
             for (final Segment s : segments) {
+                final int argb = s.argb;
+                final float r = (argb >> 16 & 255) / 255f, g = (argb >> 8 & 255) / 255f, b = (argb & 255) / 255f;
                 final Path path = new Path(s.from, s.to);
                 final double[] arrows = HologramLinks.arrowPositions(path.total, seconds);
                 final float a = alpha * s.fade;

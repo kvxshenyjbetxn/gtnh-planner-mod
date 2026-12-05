@@ -76,6 +76,8 @@ public final class HologramNbt {
         if (!h.showLinks) t.setBoolean("NoLinks", true);
         if (h.tier != null && !h.tier.isEmpty()) t.setString("Tier", h.tier);
         if (h.count > 0) t.setInteger("Count", h.count);
+        if (h.color != -1) t.setInteger("Color", h.color);
+        if (h.opacity != 100) t.setByte("Opacity", (byte) h.opacity);
         if (h.link != null) {
             t.setString("Plan", h.link.plan());
             t.setString("Node", h.link.node());
@@ -156,6 +158,8 @@ public final class HologramNbt {
         h.showLinks = !t.getBoolean("NoLinks");
         h.tier = bound(t.getString("Tier"), 8);
         h.count = Math.max(0, Math.min(1_000_000, t.getInteger("Count")));
+        if (t.hasKey("Color", 3)) h.color = t.getInteger("Color") < 0 ? -1 : t.getInteger("Color") & 0xFFFFFF;
+        if (t.hasKey("Opacity")) h.opacity = HologramColors.clampOpacity(t.getByte("Opacity"));
         if (t.hasKey("Plan", 8) && t.hasKey("Node", 8)) {
             h.link = new Tasks.Link(bound(t.getString("Plan"), MAX_LINK), bound(t.getString("Node"), MAX_LINK));
         } else {

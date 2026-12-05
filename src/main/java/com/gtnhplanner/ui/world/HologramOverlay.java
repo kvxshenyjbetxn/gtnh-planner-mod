@@ -40,6 +40,7 @@ import org.lwjgl.opengl.GL13;
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.hologram.Hologram;
+import com.gtnhplanner.hologram.HologramColors;
 import com.gtnhplanner.hologram.HologramLayout;
 import com.gtnhplanner.hologram.HologramLinks;
 import com.gtnhplanner.hologram.HologramPick;
@@ -395,10 +396,15 @@ public final class HologramOverlay {
             if (a == null || b == null || a.p == null || b.p == null) continue;
             final double[] from = endpoint(a, true, l.fromSlot(), yaw, pitch),
                 to = endpoint(b, false, l.toSlot(), yaw, pitch);
-            segments.add(new HologramLinkPaint.Segment(from, to, Math.min(a.fade, b.fade)));
+            segments.add(
+                new HologramLinkPaint.Segment(
+                    from,
+                    to,
+                    Math.min(a.fade, b.fade),
+                    a.h.color < 0 ? Hyb.SOURCE_INK : 0xFF000000 | HologramColors.line(a.h.color)));
         }
         if (!segments.isEmpty())
-            linkPaint.draw(segments, time / 20.0, alpha, Hyb.SOURCE_INK, PlannerSettings.hologramLinesThroughWalls());
+            linkPaint.draw(segments, time / 20.0, alpha, PlannerSettings.hologramLinesThroughWalls());
         lap(started, "ar.hologramLinks");
     }
 
@@ -447,8 +453,22 @@ public final class HologramOverlay {
             GL11.glTranslatef(-p.width() / 2f, -p.height() / 2f, 0f);
 
             GL11.glDisable(GL11.GL_TEXTURE_2D);
-            rect(0, 0, p.width(), p.height(), Hyb.RING, 0.9f * fade);
-            rect(1, 1, p.width() - 1, p.height() - 1, Hyb.PICTURE, 0.88f * fade);
+            final int color = v.h.color;
+            final float solid = HologramColors.clampOpacity(v.h.opacity) / 100f;
+            rect(
+                0,
+                0,
+                p.width(),
+                p.height(),
+                color < 0 ? Hyb.RING : 0xFF000000 | HologramColors.frame(color),
+                0.9f * fade * solid);
+            rect(
+                1,
+                1,
+                p.width() - 1,
+                p.height() - 1,
+                color < 0 ? Hyb.PICTURE : 0xFF000000 | HologramColors.background(color),
+                0.88f * fade * solid);
             for (final HologramLayout.Elem el : p.elems()) {
                 switch (el.kind()) {
                     case HAIRLINE -> rect(el.x(), el.y(), el.x() + el.w(), el.y() + el.h(), el.color(), fade);

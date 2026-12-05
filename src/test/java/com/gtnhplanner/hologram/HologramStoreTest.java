@@ -41,6 +41,26 @@ class HologramStoreTest {
     }
 
     @Test
+    void colourAndOpacityRoundTripAndOldSavesKeepTheStandardLook() {
+        final FakeItems items = new FakeItems();
+        final Hologram plain = new Hologram(0, 1, 2, 3);
+        final NBTTagCompound tag = HologramNbt.write(plain, items);
+        assertFalse(tag.hasKey("Color"));
+        assertFalse(tag.hasKey("Opacity"));
+        final Hologram old = HologramNbt.read(tag, items);
+        assertEquals(-1, old.color);
+        assertEquals(100, old.opacity);
+        final Hologram h = new Hologram(0, 1, 2, 3).withDefaults(0xB02E26, 35);
+        final Hologram back = HologramNbt.read(HologramNbt.write(h, items), items);
+        assertEquals(0xB02E26, back.color);
+        assertEquals(35, back.opacity);
+        h.opacity = 3;
+        h.clamp();
+        assertEquals(10, h.opacity);
+        assertEquals(-1, new Hologram().withDefaults(-1, 100).color);
+    }
+
+    @Test
     void linkAndSummaryRoundTrip() {
         final FakeItems items = new FakeItems();
         final Hologram h = new Hologram(0, 1, 2, 3);
