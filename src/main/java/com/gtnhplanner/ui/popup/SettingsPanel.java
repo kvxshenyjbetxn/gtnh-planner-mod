@@ -398,6 +398,34 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                     toggle("Label", null, PlannerSettings::taskLabel, PlannerSettings::setTaskLabel)
                         .about("Names each location with its distance."))));
 
+        final String[] holoDistances = new String[PlannerSettings.HOLOGRAM_DISTANCES.length];
+        for (int i = 0; i < holoDistances.length; i++)
+            holoDistances[i] = Integer.toString(PlannerSettings.HOLOGRAM_DISTANCES[i]);
+        out.add(
+            new Section(
+                "Holograms",
+                List.of(
+                    toggle(
+                        "Holograms",
+                        key(PlannerKeys.SHOW_HOLOGRAMS),
+                        PlannerSettings::hologramsShown,
+                        PlannerSettings::setHologramsShown).about(
+                            "Shows the panels on blocks. Make one with " + PlannerKeys.held(PlannerKeys.HOLOGRAM)
+                                + "."),
+                    choice("Hologram distance", "blocks", holoDistances, () -> {
+                        for (int i = 0; i < PlannerSettings.HOLOGRAM_DISTANCES.length; i++)
+                            if (PlannerSettings.HOLOGRAM_DISTANCES[i] == PlannerSettings.hologramDistance()) return i;
+                        return 0;
+                    }, i -> PlannerSettings.setHologramDistance(PlannerSettings.HOLOGRAM_DISTANCES[i]))
+                        .about("Hides holograms farther away than this."),
+                    new Row(
+                        "Import from Factory Holograms",
+                        null,
+                        Kind.BUTTON,
+                        new String[] { "Import" },
+                        () -> 0,
+                        i -> importHolograms()).about("Brings in the labels you made with that mod in this world."))));
+
         out.add(
             new Section(
                 "Controls",
@@ -421,6 +449,34 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         () -> 0,
                         i -> com.gtnhplanner.ui.tutorial.Tutorial.start()).about("Walks you through the planner."))));
         return out;
+    }
+
+    /** The Import key: reads Factory Holograms' labels for this world and says what came of it on the board. */
+    private static void importHolograms() {
+        final Minecraft mc = Minecraft.getMinecraft();
+        final String text;
+        com.gtnhplanner.data.flowchart.balancer.Severity severity = com.gtnhplanner.data.flowchart.balancer.Severity.INFO;
+        if (mc.theWorld == null) {
+            text = "Join a world first";
+            severity = com.gtnhplanner.data.flowchart.balancer.Severity.WARN;
+        } else {
+            String said;
+            try {
+                final com.gtnhplanner.hologram.FhImport.Result r = com.gtnhplanner.hologram.FhImport
+                    .importCurrentWorld();
+                said = !r.found() ? "No Factory Holograms labels for this world"
+                    : "Imported " + r.imported() + " holograms (" + r.skipped() + " skipped)";
+            } catch (final RuntimeException | LinkageError e) {
+                com.gtnhplanner.GtnhPlanner.LOG.warn("Could not import the Factory Holograms labels", e);
+                said = "Could not read the Factory Holograms labels";
+                severity = com.gtnhplanner.data.flowchart.balancer.Severity.WARN;
+            }
+            text = said;
+        }
+        if (com.gtnhplanner.ui.Planner.screenOf(mc.currentScreen) instanceof final com.gtnhplanner.ui.BoardScreen board)
+            board.session()
+                .flash(severity, text);
+        else com.gtnhplanner.ui.world.WorldView.say(text);
     }
 
     // endregion

@@ -51,7 +51,15 @@ public final class PlannerKeys {
     public static final KeyBinding FOCUS = new KeyBinding("key.gtnhplanner.focus", Keyboard.KEY_U, CATEGORY);
     public static final KeyBinding LABELS = new KeyBinding("key.gtnhplanner.labels", Keyboard.KEY_I, CATEGORY);
 
-    private static final KeyBinding[] BY_CODE = { ROTATE, PICK_UP, REMOVE, FOCUS, LABELS };
+    /** Held with sneak on a block: make, edit or relink the hologram on it. Read by its code, like the others. */
+    public static final KeyBinding HOLOGRAM = new KeyBinding("key.gtnhplanner.hologram", Keyboard.KEY_J, CATEGORY);
+    /** Shows or hides every hologram. */
+    public static final KeyBinding SHOW_HOLOGRAMS = new KeyBinding(
+        "key.gtnhplanner.holograms",
+        Keyboard.KEY_NONE,
+        CATEGORY);
+
+    private static final KeyBinding[] BY_CODE = { ROTATE, PICK_UP, REMOVE, FOCUS, LABELS, HOLOGRAM };
 
     /** Whether a key is the one a binding is set to; one set to none matches nothing. */
     static boolean is(final KeyBinding binding, final int key) {
@@ -158,7 +166,7 @@ public final class PlannerKeys {
 
     public static void register() {
         for (final KeyBinding k : new KeyBinding[] { MINIMAP, ZOOM_IN, ZOOM_OUT, PAN_UP, PAN_DOWN, PAN_LEFT, PAN_RIGHT,
-            RECENTRE, AR, LINK, PIN_LIST, TASK_SHOW, ROTATE, PICK_UP, REMOVE, FOCUS, LABELS })
+            RECENTRE, AR, LINK, PIN_LIST, TASK_SHOW, ROTATE, PICK_UP, REMOVE, FOCUS, LABELS, HOLOGRAM, SHOW_HOLOGRAMS })
             ClientRegistry.registerKeyBinding(k);
     }
 
@@ -179,6 +187,16 @@ public final class PlannerKeys {
             WorldView.say(PlannerSettings.arLens() ? "Plan over the world: on" : "Plan over the world: off");
         }
         while (LINK.isPressed()) LinkTarget.beginForCrosshair();
+        while (SHOW_HOLOGRAMS.isPressed()) {
+            PlannerSettings.setHologramsShown(!PlannerSettings.hologramsShown());
+            (PlannerSettings.hologramsShown() ? com.gtnhplanner.ui.sound.Sfx.TOGGLE_ON
+                : com.gtnhplanner.ui.sound.Sfx.TOGGLE_OFF).play();
+            WorldView.say(PlannerSettings.hologramsShown() ? "Holograms: on" : "Holograms: off");
+        }
+        // Sneak and the hologram key (read by code, so setting it never takes a key from another binding).
+        if (org.lwjgl.input.Keyboard.getEventKeyState() && PlacementKeys.sneaking()
+            && is(HOLOGRAM, org.lwjgl.input.Keyboard.getEventKey()))
+            com.gtnhplanner.hologram.HologramCardPick.beginForCrosshair();
         while (PIN_LIST.isPressed()) {
             PlannerSettings.setPinList(!PlannerSettings.pinList());
             (PlannerSettings.pinList() ? com.gtnhplanner.ui.sound.Sfx.TOGGLE_ON

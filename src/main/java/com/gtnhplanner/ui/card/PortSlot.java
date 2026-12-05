@@ -93,7 +93,7 @@ public final class PortSlot extends Widget<PortSlot>
 
     @Override
     public Result onMousePressed(final int mouseButton) {
-        if (com.gtnhplanner.ui.world.LinkTarget.active()) {
+        if (com.gtnhplanner.ui.world.LinkTarget.active() || com.gtnhplanner.hologram.HologramCardPick.active()) {
             if (mouseButton == 0) card.chooseForLink();
             return Result.ACCEPT;
         }
