@@ -175,7 +175,7 @@ public final class HologramLayout {
         }
         float x = first != null ? 2 + ICON + 3 : PAD;
         if (h.count > 0) {
-            final String c = h.count + "×";
+            final String c = "×" + h.count;
             out.add(text(c, x, 5, Hyb.INK));
             x += width.applyAsInt(c) + 3;
         }
@@ -350,7 +350,7 @@ public final class HologramLayout {
         final int gridIn = Math.max(1, maxIn) * CELL, gridOut = Math.max(1, maxOut) * CELL;
         int inner = gridIn + arrowW + gridOut;
         // The title's row: the count, the tier chip, then the title, centred together.
-        final String countText = h.count > 0 ? h.count + "×" : "";
+        final String countText = h.count > 0 ? "×" + h.count : "";
         final String tierName = h.tier == null || h.tier.isEmpty() ? ""
             : Hyb.tier(h.tier)
                 .name();

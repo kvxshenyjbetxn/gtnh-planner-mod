@@ -60,9 +60,11 @@ with depth writes off, so walls hide them; 0.0125 blocks a panel pixel; billboar
   "Pick a card for this block", with a **Custom hologram** key and Esc to cancel; plan tabs still switch). A card
   click makes a linked hologram on that block and closes the planner. Custom hologram opens the editor. With no
   plan at all, the editor opens at once.
-- **A linked hologram there**: the same pick mode, its card centred on its plan, the banner adding **Remove
-  hologram**. Picking a card relinks it.
-- **A custom hologram there**: the editor.
+- **Any hologram there**: the editor. A linked one shows its card read only (tier and recipe follow the card) with
+  **Edit card in plan** (the board on that card), **Pick another card** (pick mode, the banner adding **Remove
+  hologram**) and **Make custom** (the card's name, tier, count and items copied into custom content on Apply).
+  A custom one also has a **Tier** key (left click next, right click back; none, ULV to MAX), **Machines** (a count,
+  0 for none) and **Lines** on/off (`Hologram.showLinks`).
 
 **The editor** (`hologram/HologramEditor`) is Factory Holograms' `HologramGui` ported: title, recipe name, recipe
 prev/next/add/remove, 16 input and 16 output ghost slots filled from the inventory or NEI (right click clears), the
@@ -90,7 +92,20 @@ The gear's new **Holograms** section: Holograms (on/off), Hologram distance (8, 
   (skipped). Items this pack lacks are dropped from the icons. Says "Imported 12 holograms (3 skipped)" or "No
   Factory Holograms labels for this world", as a notice on the board.
 
+## NEI and lines
+
+R and U (NEI's own recipe and usage keys) on an icon under the crosshair open its recipes or uses
+(`ui/world/HologramNei`); its tooltip says so.
+
+Lines (`hologram/HologramLinks`, pure; `ui/world/HologramLinkPaint`), Factory Holograms' links: an output of one
+hologram and an input of another (same item and damage, 32767 either side a wildcard, NBT ignored; fluids by name)
+are joined by a lifted curved ribbon with moving arrowheads, icon centre to icon centre (a panel edge where the icon
+is not drawn). Within 48 blocks of each other, 1024 at most, worked out again only when the store, the dimension or
+the player's chunk changes. A linked hologram matches on every resource of its card (`Summary.allInputs/allOutputs`).
+The gear's Lines: Off, Focus (only the hologram looked at, kept 10 s after) or All, default Focus; Lines through walls
+(a faint pass, on by default); a Controls key (unbound) cycles them. A hologram's own Lines toggle takes it out.
+
 ## Not doing
 
-Factory Holograms' link lines between labels, per-panel colours, yaw/pitch. Posting holograms with plans (they
+Per-panel colours, yaw/pitch. Posting holograms with plans (they
 belong to the world, as task locations do).

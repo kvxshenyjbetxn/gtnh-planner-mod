@@ -233,7 +233,7 @@ class HologramLayoutTest {
             .filter(e -> e.kind() == Kind.TEXT)
             .toList();
         assertEquals(
-            "4×",
+            "×4",
             texts.get(0)
                 .text());
         assertEquals(
@@ -273,7 +273,7 @@ class HologramLayoutTest {
         assertTrue(
             p.elems()
                 .stream()
-                .anyMatch(e -> "12×".equals(e.text())));
+                .anyMatch(e -> "×12".equals(e.text())));
         for (final var e : p.elems()) assertTrue(e.x() >= 0 && e.x() + e.w() <= p.width());
     }
 

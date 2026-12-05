@@ -49,11 +49,14 @@ final class DevHolograms {
                 if (s != null) {
                     final ItemStack c = s.copy();
                     c.stackSize = 1;
-                    r.outputs[0] = c;
+                    if ("1".equals(q.get("in"))) r.inputs[0] = c;
+                    else r.outputs[0] = c;
                     break;
                 }
             }
             h.recipes.add(r);
+            h.tier = q.getOrDefault("tier", "");
+            h.count = Integer.parseInt(q.getOrDefault("count", "0"));
             out.put("added", store.put(h));
         }
         if ("1".equals(q.get("remove")) && onBlock) {
