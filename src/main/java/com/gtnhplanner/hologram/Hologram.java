@@ -39,6 +39,12 @@ public final class Hologram {
     public Tasks.Link link;
     public String title = "";
     public final List<Recipe> recipes = new ArrayList<>();
+    /** A custom hologram's tier name ("LV", "EV"...), "" for none. */
+    public String tier = "";
+    /** A custom hologram's machine count, 0 for none. */
+    public int count;
+    /** Whether lines to matching holograms are drawn from and to this one. */
+    public boolean showLinks = true;
     /** The linked card as last seen; null until known. */
     @Nullable
     public Summary summary;

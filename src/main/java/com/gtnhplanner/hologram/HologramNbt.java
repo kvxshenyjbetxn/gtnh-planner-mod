@@ -73,6 +73,9 @@ public final class HologramNbt {
         t.setFloat("OffsetX", h.offsetX);
         t.setFloat("OffsetY", h.offsetY);
         t.setFloat("OffsetZ", h.offsetZ);
+        if (!h.showLinks) t.setBoolean("NoLinks", true);
+        if (h.tier != null && !h.tier.isEmpty()) t.setString("Tier", h.tier);
+        if (h.count > 0) t.setInteger("Count", h.count);
         if (h.link != null) {
             t.setString("Plan", h.link.plan());
             t.setString("Node", h.link.node());
@@ -148,6 +151,9 @@ public final class HologramNbt {
         h.offsetX = Hologram.clampOffset(t.getFloat("OffsetX"));
         h.offsetY = Hologram.clampOffset(t.getFloat("OffsetY"));
         h.offsetZ = Hologram.clampOffset(t.getFloat("OffsetZ"));
+        h.showLinks = !t.getBoolean("NoLinks");
+        h.tier = bound(t.getString("Tier"), 8);
+        h.count = Math.max(0, Math.min(1_000_000, t.getInteger("Count")));
         if (t.hasKey("Plan", 8) && t.hasKey("Node", 8)) {
             h.link = new Tasks.Link(bound(t.getString("Plan"), MAX_LINK), bound(t.getString("Node"), MAX_LINK));
         } else {
