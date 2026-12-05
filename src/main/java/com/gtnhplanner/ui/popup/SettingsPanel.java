@@ -465,16 +465,8 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         Kind.BUTTON,
                         new String[] { "Import" },
                         () -> 0,
-                        i -> importHolograms(false))
-                            .about("Brings in the labels you made with that mod in this world."),
-                    new Row(
-                        "Re-import (replace imported)",
-                        null,
-                        Kind.BUTTON,
-                        new String[] { "Re-import" },
-                        () -> 0,
                         i -> importHolograms(true)).about(
-                            "Brings the labels in again, replacing the holograms already on those blocks. Ones linked to a card stay."))));
+                            "Brings in the labels you made with that mod in this world. Doing it again refreshes the ones it brought in; holograms linked to a card stay."))));
 
         out.add(
             new Section(
@@ -515,9 +507,7 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                 final com.gtnhplanner.hologram.FhImport.Result r = com.gtnhplanner.hologram.FhImport
                     .importCurrentWorld(replace);
                 said = !r.found() ? "No Factory Holograms labels for this world"
-                    : replace ? "Imported " + r.imported() + " holograms, replaced " + r.replaced() + " ("
-                        + r.skipped() + " skipped)"
-                        : "Imported " + r.imported() + " holograms (" + r.skipped() + " skipped)";
+                    : "Imported " + (r.imported() + r.replaced()) + " holograms (" + r.skipped() + " skipped)";
             } catch (final RuntimeException | LinkageError e) {
                 com.gtnhplanner.GtnhPlanner.LOG.warn("Could not import the Factory Holograms labels", e);
                 said = "Could not read the Factory Holograms labels";

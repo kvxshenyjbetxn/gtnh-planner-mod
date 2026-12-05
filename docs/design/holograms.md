@@ -105,11 +105,12 @@ The gear's new **Holograms** section: Holograms (on/off), Hologram distance (8, 
   Y 0, the offsets match, else 3). Placed at block anchor + (X, Y, Z + 1) world; our offsets are those minus the face's
   front point. Legacy labels: OffsetZ had 1.0 subtracted (add it back); slots 0–2
   inputs, 3–5 outputs (16 + slot − 3), the rest dropped. Labels with no title and no icons are skipped.
-- Each label becomes a custom hologram on its block with its offsets. A block that already has a hologram keeps it
-  (skipped). Items this pack lacks are dropped from the icons. Re-import (replace imported) also replaces a custom hologram already on such a block (keeping its colour, opacity,
-  tier, count and lines setting); a linked one stays. Says "Imported 12 holograms (3 skipped)", "Imported 2 holograms,
-  replaced 10 (3 skipped)" or "No
-  Factory Holograms labels for this world", as a notice on the board.
+- Each label becomes a custom hologram on its block with its offsets. One key, Import: a custom hologram already on
+  such a block is replaced (keeping its colour, opacity, tier, count and lines setting), so importing again refreshes
+  them; a linked one stays (skipped). Items this pack lacks are dropped from the icons. Says "Imported 12 holograms
+  (3 skipped)" or "No Factory Holograms labels for this world", as a notice on the board.
+- The store reads the file of the world folder NEI names; NEI names it a moment after joining, so a store read before
+  that reads again once the folder changes, and saves go to the file it read.
 
 ## NEI and lines
 

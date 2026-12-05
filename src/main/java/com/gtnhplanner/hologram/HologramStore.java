@@ -46,6 +46,9 @@ public final class HologramStore {
     /** Per dimension, by {@link Hologram#key(int, int, int, int)} with the dimension left out. */
     private final Map<Integer, Map<Long, Hologram>> byDim = new HashMap<>();
     private boolean loaded;
+    /** The file the holograms were read from; a world folder that changes after (NEI names it late) reads again. */
+    @Nullable
+    private File loadedFrom;
     private int version;
     private int count, linkedCount;
 
@@ -224,7 +227,7 @@ public final class HologramStore {
     // region file
 
     private void ensure() {
-        if (!loaded) load();
+        if (!loaded || !java.util.Objects.equals(loadedFrom, file.get())) load();
     }
 
     /** Lets go of what is held, for the next world; the next ask loads that world's. */
@@ -245,6 +248,7 @@ public final class HologramStore {
         version++;
         try {
             final File main = file.get();
+            loadedFrom = main;
             List<Hologram> read = read(main);
             if (read == null) read = read(new File(main.getParentFile(), main.getName() + ".bak"));
             if (read != null) {
@@ -288,7 +292,8 @@ public final class HologramStore {
                 list.appendTag(HologramNbt.write(h, items));
             }
             root.setTag("Holograms", list);
-            final File target = file.get();
+            final File target = loadedFrom;
+            if (target == null) return;
             final Path t = target.toPath();
             Files.createDirectories(t.getParent());
             final Path temp = Files.createTempFile(t.getParent(), target.getName() + ".", ".tmp");
