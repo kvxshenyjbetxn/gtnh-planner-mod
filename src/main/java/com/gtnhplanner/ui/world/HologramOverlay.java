@@ -112,6 +112,7 @@ public final class HologramOverlay {
     public void onRenderWorld(final RenderWorldLastEvent event) {
         lookedAt = null;
         hoveredIcon = null;
+        HologramCards.INSTANCE.begin();
         final Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld == null || mc.thePlayer == null || mc.gameSettings.hideGUI || !PlannerSettings.hologramsShown())
             return;
@@ -135,6 +136,11 @@ public final class HologramOverlay {
         final boolean onBlock = over != null && over.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
         final Fmt.RateUnit unit = PlannerSettings.rateUnit();
         final FontRenderer font = mc.fontRenderer;
+        if (PlannerSettings.hologramLook() == PlannerSettings.HOLOGRAM_LOOK_CARD) {
+            cardsWorld(mc, store, dim, now, range, look, over, onBlock, event.partialTicks);
+            lap(started, "ar.holograms");
+            return;
+        }
 
         final List<Visible> visible = new ArrayList<>();
         Visible best = null, blockBest = null;
@@ -245,6 +251,68 @@ public final class HologramOverlay {
         for (final Entry e : entries.values()) if (!isVisible(visible, e)) e.wasOpen = false;
         lap(started, "ar.holograms");
     }
+
+    // region card look
+
+    /**
+     * The world pass of the Card look (the gear's Holograms Look): no panels and no 3D lines; which holograms are in
+     * range, which one the crosshair is on (its block, else the nearest block the view ray enters, through walls) and
+     * the
+     * lines to draw go to {@link HologramCards}, which projects and draws them as cards with the overlay.
+     */
+    private void cardsWorld(final Minecraft mc, final HologramStore store, final int dim, final long now,
+        final double range, final Vec3 look, @Nullable final MovingObjectPosition over, final boolean onBlock,
+        final float partial) {
+        final Vec3 eye = Vec3.createVectorHelper(WorldMarks.cameraX(), WorldMarks.cameraY(), WorldMarks.cameraZ());
+        final List<HologramCards.Cand> cands = new ArrayList<>();
+        HologramCards.Cand best = null, blockBest = null;
+        double bestT = Double.MAX_VALUE;
+        for (final Hologram h : store.inDim(dim)) {
+            final double[] at = com.gtnhplanner.hologram.HologramPlacement.anchor(h);
+            final double dx = at[0] - eye.xCoord, dy = at[1] - eye.yCoord, dz = at[2] - eye.zCoord;
+            final double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist >= range) continue;
+            final Entry e = entries.computeIfAbsent(h, k -> new Entry());
+            if (!blockOk(mc, h, e, now)) continue;
+            final float fade = (float) Math.min(1, (range - dist) / (range * 0.25));
+            final HologramCards.Cand c = new HologramCards.Cand(h, at, dist, fade, planGoneOf(h, e, now));
+            cands.add(c);
+            if (onBlock && over.blockX == h.x && over.blockY == h.y && over.blockZ == h.z) blockBest = c;
+            else {
+                final double t = WorldLinks.enter(eye, look, new double[] { h.x, h.y, h.z, h.x + 1, h.y + 1, h.z + 1 });
+                if (t >= 0 && t < range && t < bestT) {
+                    bestT = t;
+                    best = c;
+                }
+            }
+        }
+        if (blockBest != null) best = blockBest;
+        final PlannerSettings.HologramLines mode = PlannerSettings.hologramLines();
+        refreshLinks(mc, store, dim, mode != PlannerSettings.HologramLines.OFF);
+        HologramCards.INSTANCE.frame(
+            cands,
+            best == null ? null : best.h,
+            mode == PlannerSettings.HologramLines.OFF ? List.of() : links,
+            seenVersion);
+        if (best != null) lookedAt = best.h;
+    }
+
+    /** Whether the linked card's plan is gone, looked at every couple of seconds. */
+    private boolean planGoneOf(final Hologram h, final Entry e, final long now) {
+        if (h.isLinked() && (now - e.planCheckedAt >= PLAN_RECHECK || now < e.planCheckedAt)) {
+            e.planCheckedAt = now;
+            e.planGone = planGone(h);
+        }
+        return e.planGone;
+    }
+
+    /** What the cards found under the crosshair this frame: the icon (or null) and the hologram looked at (or null). */
+    void hover(@Nullable final HologramLayout.Elem icon, @Nullable final Hologram looked) {
+        hoveredIcon = icon;
+        lookedAt = looked;
+    }
+
+    // endregion
 
     private static boolean isVisible(final List<Visible> visible, final Entry e) {
         for (final Visible v : visible) if (v.e == e) return true;
@@ -690,12 +758,46 @@ public final class HologramOverlay {
 
     // region the tooltip
 
+    /**
+     * The vanilla crosshair again, over the cards (they are drawn after it): as GuiIngame draws it, only when it would
+     * show.
+     */
+    private static void crosshair(final ScaledResolution sr, final Minecraft mc) {
+        mc.getTextureManager()
+            .bindTexture(Gui.icons);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_ONE_MINUS_DST_COLOR, GL11.GL_ONE_MINUS_SRC_COLOR);
+        GL11.glColor4f(1, 1, 1, 1);
+        mc.ingameGUI.drawTexturedModalRect(sr.getScaledWidth() / 2 - 7, sr.getScaledHeight() / 2 - 7, 0, 0, 16, 16);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glColor4f(1, 1, 1, 1);
+    }
+
+    /**
+     * Whether this frame's vanilla crosshair was held back, to be drawn over the cards: drawn twice it would invert
+     * itself away where no card covers it.
+     */
+    private static boolean crosshairHeld;
+
+    @SubscribeEvent(priority = cpw.mods.fml.common.eventhandler.EventPriority.LOWEST)
+    public void onCrosshair(final RenderGameOverlayEvent.Pre event) {
+        if (event.type != RenderGameOverlayEvent.ElementType.CROSSHAIRS) return;
+        event.setCanceled(true);
+        crosshairHeld = true;
+    }
+
     /** The tooltip of the icon under the crosshair, by the screen's middle. */
     @SubscribeEvent
     public void onOverlay(final RenderGameOverlayEvent.Post event) {
         if (event.type != RenderGameOverlayEvent.ElementType.ALL) return;
-        final HologramLayout.Elem icon = hoveredIcon;
         final Minecraft mc = Minecraft.getMinecraft();
+        // The cards (the Card look), under the tooltip; the crosshair over them.
+        HologramCards.INSTANCE.draw(event.resolution, mc);
+        if (crosshairHeld) {
+            crosshairHeld = false;
+            crosshair(event.resolution, mc);
+        }
+        final HologramLayout.Elem icon = hoveredIcon;
         if (icon == null || lookedAt == null || mc.currentScreen != null || mc.gameSettings.hideGUI) return;
         final List<String> lines = new ArrayList<>();
         if (icon.stack() != null) {

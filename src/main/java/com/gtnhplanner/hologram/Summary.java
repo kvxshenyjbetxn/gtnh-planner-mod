@@ -135,14 +135,14 @@ public record Summary(String name, @Nullable ItemStack machine, String tier, @Nu
             resources(c.outputs()));
     }
 
-    /** Every item or fluid among the flows, as bare keys for matching (no label, no rate). */
+    /** Every item or fluid among the flows, as keys for matching and the rate of each (no label). */
     private static List<Rate> resources(final List<PlanSnapshot.Flow> flows) {
         final List<Rate> out = new ArrayList<>();
         for (final PlanSnapshot.Flow f : flows) {
             if (out.size() >= MAX_RESOURCES) break;
             final Rate r = rate(f);
             if (r.stack() == null && r.fluid() == null) continue;
-            out.add(new Rate(r.stack(), r.fluid(), "", 0));
+            out.add(new Rate(r.stack(), r.fluid(), "", r.perSecond()));
         }
         return List.copyOf(out);
     }

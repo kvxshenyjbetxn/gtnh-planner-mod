@@ -1,6 +1,7 @@
 package com.gtnhplanner.ui.world;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import net.minecraft.util.Vec3;
@@ -43,5 +44,29 @@ class WorldLinksTest {
         assertNull(enter(2, 0.5, 0.5, 0, 0, 1));
         assertNull(enter(0.5, 0.5, 0.5, 1, 0, 0));
         assertNull(enter(0.5, 3, 0.5, 0, 1, 0));
+    }
+
+    @Test
+    void aPlacementHasNoBuiltStateUntilOneIsSaid() {
+        assertEquals(WorldLinks.BUILT_AUTO, WorldLinks.built(new int[] { 0, 1, 2, 3 }));
+        assertEquals(WorldLinks.BUILT_AUTO, WorldLinks.built(new int[] { 0, 1, 2, 3, 1, 5 }));
+        assertEquals(WorldLinks.BUILT_AUTO, WorldLinks.built(WorldLinks.link(0, 1, 2, 3, 1, 5)));
+    }
+
+    @Test
+    void sayingBuiltPadsWhatIsNotSetAndKeepsFacingAndSize() {
+        final int[] plain = WorldLinks.withBuilt(new int[] { 0, 1, 2, 3 }, WorldLinks.BUILT_YES);
+        assertArrayEquals(new int[] { 0, 1, 2, 3, 0, 0, 1 }, plain);
+        final int[] facing = WorldLinks.withBuilt(new int[] { 0, 1, 2, 3, 3 }, WorldLinks.BUILT_NO);
+        assertArrayEquals(new int[] { 0, 1, 2, 3, 3, 0, 2 }, facing);
+        final int[] sized = WorldLinks.link(0, 1, 2, 3, 1, 6, WorldLinks.BUILT_YES);
+        assertArrayEquals(new int[] { 0, 1, 2, 3, 1, 6, 1 }, sized);
+        assertEquals(6, WorldLinks.size(sized));
+        assertEquals(1, WorldLinks.facing(sized));
+        // Auto on a short placement leaves it as it is; back to Auto on a long one keeps its length.
+        assertArrayEquals(
+            new int[] { 0, 1, 2, 3 },
+            WorldLinks.withBuilt(new int[] { 0, 1, 2, 3 }, WorldLinks.BUILT_AUTO));
+        assertEquals(WorldLinks.BUILT_AUTO, WorldLinks.built(WorldLinks.withBuilt(sized, WorldLinks.BUILT_AUTO)));
     }
 }

@@ -89,6 +89,31 @@ public final class HologramLinks {
         return out;
     }
 
+    /**
+     * What a linked hologram's {@code slot}th resource of a side moves a second, as its card's last summary has it;
+     * -1 when that is not known (a custom hologram, a card that is gone, no such slot). Slots number as
+     * {@link #resources(Hologram, boolean)} does.
+     */
+    public static double rateOf(final Hologram h, final boolean outputs, final int slot) {
+        if (!h.isLinked() || h.summary == null || h.summary.gone()) return -1;
+        final Summary s = h.summary;
+        final List<Summary.Rate> full = outputs ? s.allOutputs() : s.allInputs();
+        final List<Summary.Rate> shown = outputs ? s.outputs() : s.inputs();
+        int i = 0;
+        for (final Summary.Rate r : full.isEmpty() ? shown : full) {
+            final Res res = Res.of(r);
+            if (res == null || i++ != slot) continue;
+            if (r.perSecond() > 0) return r.perSecond();
+            // A save from before the full lists kept no rates: the shown flows have them.
+            for (final Summary.Rate o : shown) {
+                final Res other = Res.of(o);
+                if (other != null && other.matches(res) && o.perSecond() > 0) return o.perSecond();
+            }
+            return 0;
+        }
+        return -1;
+    }
+
     /** The node of a hologram, or null when it has nothing to link or takes no part. */
     @Nullable
     public static Node nodeOf(final Hologram h) {

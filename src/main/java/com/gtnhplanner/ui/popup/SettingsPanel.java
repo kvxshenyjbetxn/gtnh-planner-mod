@@ -381,6 +381,11 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         PlannerSettings.AR_GHOST_NAMES,
                         PlannerSettings::arGhosts,
                         PlannerSettings::setArGhosts).about("Sets how placed machines are drawn."),
+                    toggle(
+                        "Hologram on built machines",
+                        null,
+                        PlannerSettings::autoHologram,
+                        PlannerSettings::setAutoHologram).about("Gives a placed machine a hologram once it is built."),
                     toggle("Keys list", null, PlannerSettings::arKeys, PlannerSettings::setArKeys)
                         .about("Shows the key hints by the minimap."),
                     choice("Range", "blocks", ranges, PlannerSettings::arRangeIndex, PlannerSettings::setArRangeIndex)
@@ -423,6 +428,13 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         PlannerSettings::setHologramsShown).about(
                             "Shows the panels on blocks. Make one with " + PlannerKeys.held(PlannerKeys.HOLOGRAM)
                                 + "."),
+                    choice(
+                        "Look",
+                        null,
+                        PlannerSettings.HOLOGRAM_LOOK_NAMES,
+                        PlannerSettings::hologramLook,
+                        PlannerSettings::setHologramLook)
+                            .about("Draws holograms as floating panels or as cards like the plan's."),
                     choice("Hologram distance", "blocks", holoDistances, () -> {
                         for (int i = 0; i < PlannerSettings.HOLOGRAM_DISTANCES.length; i++)
                             if (PlannerSettings.HOLOGRAM_DISTANCES[i] == PlannerSettings.hologramDistance()) return i;

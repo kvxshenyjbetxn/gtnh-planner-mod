@@ -2771,6 +2771,11 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         if (placed()) rows.add(
             PickList.Entry
                 .of("Remove from the world", () -> com.gtnhplanner.ui.world.WorldLinks.clear(session.graph(), node)));
+        // When the plan over the world guesses wrong about the machine being built.
+        if (placed()) rows.add(
+            PickList.Entry.of(
+                com.gtnhplanner.ui.popup.BuiltMenu.row(node),
+                () -> com.gtnhplanner.ui.popup.BuiltMenu.open(session, node, screenX, screenY)));
         rows.add(
             new PickList.Entry(
                 null,

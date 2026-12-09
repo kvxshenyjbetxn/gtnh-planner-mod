@@ -273,6 +273,19 @@ public final class PlannerSettings {
         set("holograms.shown", on);
     }
 
+    /** How holograms are drawn: floating panels, or cards like the plan's. */
+    public static final String[] HOLOGRAM_LOOK_NAMES = { "Panel", "Card" };
+
+    public static final int HOLOGRAM_LOOK_PANEL = 0, HOLOGRAM_LOOK_CARD = 1;
+
+    public static int hologramLook() {
+        return clamp(integer("holograms.look", HOLOGRAM_LOOK_PANEL), HOLOGRAM_LOOK_NAMES.length);
+    }
+
+    public static void setHologramLook(final int i) {
+        set("holograms.look", clamp(i, HOLOGRAM_LOOK_NAMES.length));
+    }
+
     /** How far away a hologram is drawn, in blocks. */
     public static final int[] HOLOGRAM_DISTANCES = { 8, 12, 16, 24, 32, 64 };
 
@@ -384,6 +397,15 @@ public final class PlannerSettings {
 
     public static void setArGhosts(final int i) {
         set("world.arGhosts", clamp(i, AR_GHOST_NAMES.length));
+    }
+
+    /** A built placed machine gets a hologram of its card on its own. */
+    public static boolean autoHologram() {
+        return bool("world.autoHologram", false);
+    }
+
+    public static void setAutoHologram(final boolean on) {
+        set("world.autoHologram", on);
     }
 
     /** The list of the world's keys in the corner, under the minimap. */

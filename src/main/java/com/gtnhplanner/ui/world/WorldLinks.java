@@ -137,11 +137,17 @@ public final class WorldLinks {
 
     /** As {@link #moveWithin(Graph, Node, int[])}; with {@code another}, {@code keep} keeps its other spots too. */
     static void moveWithin(final Graph graph, @Nullable final Node keep, final int[] at, final boolean another) {
+        // Placing it again on a spot it holds (turned or sized) keeps what was said of it being built.
+        int built = built(at);
+        if (keep != null && built == 0) {
+            final int was = indexOf(keep, at[0], at[1], at[2], at[3]);
+            if (was >= 0) built = built(keep.worldLinks.get(was));
+        }
         for (final Node n : graph.nodes.values())
             n.worldLinks.removeIf(l -> l[0] == at[0] && l[1] == at[1] && l[2] == at[2] && l[3] == at[3]);
         if (keep != null) {
             if (!another) keep.worldLinks.clear();
-            keep.worldLinks.add(at.clone());
+            keep.worldLinks.add(built == built(at) ? at.clone() : withBuilt(at, built));
         }
         WorldIndex.changed();
     }
@@ -155,7 +161,8 @@ public final class WorldLinks {
         final boolean take) {
         final int i = indexOf(node, from[0], from[1], from[2], from[3]);
         if (i < 0) return false;
-        final int[] now = to.clone();
+        // Turned, sized or moved, it is still the same placement: what was said of it being built goes with it.
+        final int[] now = built(to) == 0 && built(from) != 0 ? withBuilt(to, built(from)) : to.clone();
         final boolean same = from[0] == to[0] && from[1] == to[1] && from[2] == to[2] && from[3] == to[3];
         if (!same) {
             for (final Graph g : Plan.getInstance()
@@ -180,6 +187,47 @@ public final class WorldLinks {
     /** A placement: {dim, x, y, z, facing}, and a structure's size when one is set (above 0). */
     static int[] link(final int dim, final int x, final int y, final int z, final int facing, final int size) {
         return size > 0 ? new int[] { dim, x, y, z, facing & 3, size } : new int[] { dim, x, y, z, facing & 3 };
+    }
+
+    /** A placement: as {@link #link(int, int, int, int, int, int)}, with the built state when one is said (not 0). */
+    static int[] link(final int dim, final int x, final int y, final int z, final int facing, final int size,
+        final int built) {
+        return withBuilt(link(dim, x, y, z, facing, size), built);
+    }
+
+    /** What is said of the machine being built there: Auto (the overlay looks), Built, or Not built. */
+    public static final int BUILT_AUTO = 0, BUILT_YES = 1, BUILT_NO = 2;
+
+    /** A placement's built state ({@link #BUILT_AUTO} when none is said). */
+    public static int built(final int[] link) {
+        return link.length > 6 ? link[6] : BUILT_AUTO;
+    }
+
+    /** The placement with its built state set; a size not set is padded with 0 (as the recipe needs). */
+    static int[] withBuilt(final int[] link, final int built) {
+        if (built == BUILT_AUTO && link.length <= 6) return link.clone();
+        final int[] out = java.util.Arrays.copyOf(link, 7);
+        // Padding stands for what is not set: facing south, no size.
+        out[6] = built;
+        return out;
+    }
+
+    /**
+     * Says whether the machine at one of a card's placements is built (or leaves it to the overlay: Auto), as one
+     * undo step. False when the card has no placement there.
+     */
+    public static boolean setBuilt(final Graph graph, final Node node, final int dim, final int x, final int y,
+        final int z, final int built) {
+        final int at = indexOf(node, dim, x, y, z);
+        if (at < 0) return false;
+        if (built(node.worldLinks.get(at)) == built) return true;
+        PlanAPI.recordEdit(graph, () -> {
+            final int i = indexOf(node, dim, x, y, z);
+            if (i >= 0) node.worldLinks.set(i, withBuilt(node.worldLinks.get(i), built));
+        });
+        WorldIndex.changed();
+        PlanAPI.save();
+        return true;
     }
 
     /** A placement's structure size: the step set for it, 0 for as its recipe needs. */

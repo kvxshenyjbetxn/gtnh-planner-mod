@@ -254,10 +254,17 @@ class SerializerTest {
         placed.worldLinks.add(new int[] { 0, 10, 4, -2, 3 });
         placed.worldLinks.add(new int[] { 0, 14, 4, -2 });
         placed.worldLinks.add(new int[] { 0, 18, 4, -2, 1, 6 });
+        placed.worldLinks.add(new int[] { 0, 22, 4, -2, 2, 0, 1 });
 
         final List<int[]> back = Serializer.decode(Serializer.encode(chart.graph())).nodes.get(placed.id).worldLinks;
 
-        assertEquals(3, back.size());
+        assertEquals(4, back.size());
+        assertEquals(
+            List.of(0, 22, 4, -2, 2, 0, 1),
+            Arrays.stream(back.get(3))
+                .boxed()
+                .toList(),
+            "a placement said to be built");
         assertEquals(
             List.of(0, 18, 4, -2, 1, 6),
             Arrays.stream(back.get(2))

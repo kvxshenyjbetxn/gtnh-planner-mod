@@ -143,6 +143,89 @@ the editor: 16 swatches, Standard, a hex box; Esc closes only the palette) and a
 The gear's Holograms section sets the colour and opacity new holograms start with (`Hologram.withDefaults`, used by
 the card pick, the dev add and the Factory Holograms import, whose labels carry no colour).
 
+## With placed machines
+
+One gear setting in In the world joins the placement overlay (`PlanOverlay`) to holograms; it is off by default
+(`world.autoHologram`), and then nothing changes.
+
+- Hologram on built machines (`autoHologram`): once a second `PlanOverlay.onTick` looks at each placed machine whose
+  controller block is built (`built`) and has no hologram, and puts a linked one there (gear's default colour and
+  opacity, `Summary.of(card)`, face from the placement's facing: 0 south, 1 west, 2 north, 3 east is face 3, 4, 2, 5, so
+  the panel sits before the controller's front). It never touches a block that has a hologram, custom or linked. A refusal
+  by the limits is remembered per block. The placement stays. Where the block holds a hologram of the same card (while
+  holograms are shown) the placement's 2D card and in-ghost label are not drawn; wires and tags are. With the Card look
+  (below) that holds whether or not the setting is on, so a machine never shows two cards.
+- Built override (a safeguard for when `PlanOverlay.built` guesses wrong): a placement's optional 7th int
+  (`WorldLinks.built`, `setBuilt`, `withBuilt`): 0 Auto (the block there is the card's machine), 1 Built, 2 Not built.
+  Index 5 (size) is padded with 0, which means as the recipe needs, so padding changes nothing; old saves read as Auto.
+  It is set in the card's place menu (`RecipeCard.openPlaceMenu`, also from the overview's machine lines), only when the
+  card is placed: a row "Built: Auto / Yes / No (Mixed)" that opens `ui/popup/BuiltMenu`: one placement, the three choices
+  (Auto (detect), Built, Not built, the current marked); several, a list ("#1  x y z" with the state, "Auto (built)" or
+  "Auto (not built)" when the chunk is loaded) and then the three for the one picked. It is an undo step, saved like the
+  other world-link edits. It travels with the placement when it is turned, sized or moved (`relink`) and when the same
+  spot is placed again. `built` answers it first, so it drives the ghost (hidden when built) and the auto hologram.
+  With Built forced and no block at the spot (air), the auto hologram does nothing and says in chat once per placement per
+  session: "Nothing built at that spot. Look at the controller and press Sneak+J to link it." The controller is then
+  linked by hand: Sneak+J on the real block, pick the card. A hologram linked to the card (by the card's id or one of
+  its recipes') whose block lies inside the placement's box (`Placed.box`, the structure's extent), not only on its own
+  block, stops the auto hologram and replaces the plan card and its label there (`hologramOf`).
+
+## Card look
+
+The gear's Holograms section has Look: Panel (the default, the floating panels above, unchanged) or Card
+(`PlannerSettings.hologramLook`, `holograms.look`). With Card, `HologramOverlay.onRenderWorld` draws no panels and no 3D
+lines: it finds the holograms in range (`hologramDistance`, the block check), the one the crosshair is on (its block, else
+the nearest block box the view ray enters, through walls) and the lines to draw, and hands them to `ui/world/HologramCards`
+together with the camera's matrices; the cards are drawn with the overlay (after `PlanOverlay`'s, before the tooltip).
+
+- Hint and crosshair: an open card with at least one icon ends in one muted line, "Aim at an icon: R recipes · U uses"
+  with the player's NEI keys (`HologramNei.cardHint`, none when NEI's keys are unusable; `HoloCardView.layout`'s `hint`
+  adds `HINT_H` to the height). The looked-at test holds a card by its recorded rectangles grown 12 px on every side
+  (layout is untouched) and lets go 500 ms after. The cards are drawn after the vanilla crosshair, so
+  `HologramOverlay.crosshair` draws it again over them (only when the vanilla one shows, and only when a card or a plan
+  overlay tag was drawn), under the icon tooltip.
+- What a card shows (`ui/card/HoloCardView`, pure `layout` tested by `HologramCardViewTest`, the plan card's family:
+  `CardPaint` surface, hairlines, port tiles, well, `Hyb` tier chips). Compact (not looked at): the header, the name large,
+  the count and a flat tier chip, a linked hologram's main output as an icon; narrower than a plan card (120 up to 320),
+  names shortened with dots; under the header its inputs, an arrow and its outputs as icon-only 18 px tiles (distinct
+  items and fluids, no power; a linked hologram's full resource lists, a custom one's recipes; at most four a row and
+  three rows a side, the last tile "+N" past that, a side with nothing left out with its arrow, the card never wider
+  than 320). Open (looked at): 320 wide. A linked hologram has its inputs on the left rail and outputs
+  on the right as the clean card's tiles, rates in the player's rate unit, "+N more", the power drawn or made as a row,
+  and its machine and count in the well between; a frame in the problem's colour when its card has one, dimmed with a
+  "Card gone" note when gone, "Linked card" alone with no summary. A custom hologram has each recipe's name as a caption
+  and its inputs, an arrow and outputs as rows of icon tiles (five a row, 16 a side). The hologram's colour tints its
+  frame, hairlines and surface; its opacity scales the surface.
+- How it behaves (the plan cards' numbers, `PlanOverlay`): each stands just above its anchor on the screen, 0.55 of its
+  size within ten blocks and shrinking beyond, fading over the last quarter of the distance; the one looked at (crosshair
+  on its block or on its card, else the nearest block the view ray enters) eases up at 12 a second, opens past half and
+  pops from 0.8 to full size. When a card becomes looked at, two rectangles are recorded as offsets from its anchor's
+  point on the screen (so they belong to the world and move as the camera turns): its compact card, and the open card
+  up and to the right of the crosshair (centre at the crosshair plus 16 and half its size, as `PlanOverlay` puts a card
+  by the crosshair; kept on the screen). The card eases from the one to the other as it opens and back as it closes,
+  with a line and pin to its anchor, and the layout leaves it alone (others move round it). It stays looked at while the
+  crosshair is on its block or the ray through it, in the compact rectangle or in the open one (so it can be read, its
+  icons given the tooltip and R / U), and is let go 300 ms after none holds, at once if its anchor leaves the screen.
+  Decisions use only last frame's or the recorded rectangles, so it cannot open and close under the crosshair. Cards keep clear of each other, of the plan overlay's cards, labels and wire tags
+  (`PlanOverlay.taken`, published each frame), of the minimap, pin list, keys strip and placing title, and of their own
+  block (and the looked-at one's), moving aside with a line and a pin back to the spot; the one looked at is drawn last
+  and ringed. At most 48 are laid out, the nearest.
+- Lines (the gear's Lines, a hologram's own switch): exactly the plan's world wires (`ui/world/WireArt`, shared with
+  `PlanOverlay`), from the output side of the maker's card (the row of the resource when open) to the input side of the
+  taker's; only between cards on the screen. Focus follows the looked-at hologram, or one icon or recipe of it. Each is
+  in the resource's own wire colour (`ui/canvas/WireColors`, the board's wires' colour; the maker's hologram colour only
+  when the resource has none), on a dark edge, thicker with the cards' scale, faint when nothing flows, edged in the
+  highlight when the crosshair is on it, with arrowheads sliding to the taker at the plan wires' pace, spacing and fade
+  (`WireArt.arrowSpots`, set out by the blocks between the two holograms). Several between one pair run side by side in
+  lanes. Each has a tag as the plan's wires do (`WireArt.tag`, placed by `TagPlacer`, the same one `PlanOverlay` uses, clear
+  of the cards, the plan overlay's taken rects, the minimap, pin list and keys strip, a leader to its spot when pushed
+  off): the icon, the rate big in the player's unit, the name small, ringed in the highlight for the line under the
+  crosshair. The rate is what the maker's summary says of that output (`HologramLinks.rateOf`; the summaries' full resource
+  lists now keep their rates), the smaller of maker and taker when both are linked, the known one when only one is; a
+  custom hologram has none, and its tag shows icon and name only. Which tags show follows the gear's wire tags (always,
+  where you look: a line whose card is looked at or that is under the crosshair, off).
+- An icon on an open card under the crosshair gets the same tooltip and R / U as the panels' (`HologramOverlay.hover`).
+
 ## Not doing
 
 Yaw/pitch. Posting holograms with plans (they

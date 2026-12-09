@@ -664,8 +664,8 @@ public final class Serializer {
         if (saved == null || !saved.isJsonArray()) return out;
         for (final JsonElement l : saved.getAsJsonArray()) {
             final JsonArray at = l.getAsJsonArray();
-            // {dimension, x, y, z}, then the facing and a structure's size when there are.
-            if (at.size() < 4 || at.size() > 6) continue;
+            // {dimension, x, y, z}, then the facing, a structure's size and the built state when there are.
+            if (at.size() < 4 || at.size() > 7) continue;
             final int[] link = new int[at.size()];
             for (int k = 0; k < link.length; k++) link[k] = at.get(k)
                 .getAsInt();

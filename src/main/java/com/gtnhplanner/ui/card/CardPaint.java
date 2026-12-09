@@ -436,7 +436,7 @@ public final class CardPaint {
     // region Tiles and the well (the website's pass 3)
 
     /** A port's tile: its face (lighter under the mouse), its edge, and the bevel's light and dark lines. */
-    private static final int TILE = 0xFF2B2D33, TILE_HOVER = 0xFF31343A, TILE_EDGE = 0xFF121418, TILE_HI = 0xFF3B3E45,
+    static final int TILE = 0xFF2B2D33, TILE_HOVER = 0xFF31343A, TILE_EDGE = 0xFF121418, TILE_HI = 0xFF3B3E45,
         TILE_LO = 0xFF222428;
     /** A free end's tile (an open port, a forced row): a source's blue coming in, a product's orange going out. */
     private static final int IN_BODY = 0xFF292F38, IN_STRIPE = 0xFF2E3844, IN_EDGE = 0xFF4F6986, IN_HI = 0xFF3A4757,
@@ -506,7 +506,7 @@ public final class CardPaint {
     /**
      * A raised tile: its edge round a pixel short of each corner, the light line top and left, the dark bottom right.
      */
-    private static void tile(final float x, final float y, final float w, final float h, final int face, final int edge,
+    static void tile(final float x, final float y, final float w, final float h, final int face, final int edge,
         final int hi, final int lo) {
         final boolean own = !Hyb.batching();
         if (own) Hyb.beginBatch();

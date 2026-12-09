@@ -63,6 +63,25 @@ public final class HologramNei {
         }
     }
 
+    /** "Aim at an icon: R recipes · U uses" with the player's NEI keys, or null when NEI's keys are not usable. */
+    @Nullable
+    public static String cardHint() {
+        try {
+            final int r = recipeKey(), u = usageKey();
+            if (r == 0 && u == 0) return null;
+            final StringBuilder b = new StringBuilder("Aim at an icon: ");
+            if (r != 0) b.append(Keyboard.getKeyName(r))
+                .append(" recipes");
+            if (u != 0) b.append(r != 0 ? " · " : "")
+                .append(Keyboard.getKeyName(u))
+                .append(" uses");
+            return b.toString();
+        } catch (final LinkageError | RuntimeException e) {
+            warn(e);
+            return null;
+        }
+    }
+
     // NEI's own names for its keys (its options screen's "Recipe" and "Usage").
     private static int recipeKey() {
         return NEIClientConfig.isLoaded() ? NEIClientConfig.getKeyBinding("recipe.recipe") : 0;

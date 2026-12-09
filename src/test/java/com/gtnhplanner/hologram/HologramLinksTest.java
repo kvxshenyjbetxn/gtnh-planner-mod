@@ -182,6 +182,39 @@ class HologramLinksTest {
     }
 
     @Test
+    void aLinkedHologramsRatesAreReadBySlotAndOldSavesFallBackToTheShownFlows() {
+        final Summary.Rate lava = new Summary.Rate(null, "lava", "Lava", 3);
+        final Summary.Rate water = new Summary.Rate(null, "water", "Water", 5);
+        final Summary full = new Summary(
+            "m",
+            null,
+            "",
+            null,
+            "",
+            List.of(),
+            List.of(lava),
+            0,
+            0,
+            0,
+            0,
+            0,
+            false,
+            List.of(),
+            List.of(water, new Summary.Rate(null, "lava", "", 0)));
+        final Hologram h = new Hologram(0, 1, 2, 3);
+        h.link = new com.gtnhplanner.data.flowchart.Tasks.Link("p", "n");
+        h.summary = full;
+        assertEquals(5, HologramLinks.rateOf(h, true, 0), 1e-9);
+        // The second resource has no rate in the full list (an older save): the shown flow's is used.
+        assertEquals(3, HologramLinks.rateOf(h, true, 1), 1e-9);
+        assertEquals(-1, HologramLinks.rateOf(h, true, 2), 1e-9);
+        assertEquals(-1, HologramLinks.rateOf(h, false, 0), 1e-9);
+        assertEquals(-1, HologramLinks.rateOf(new Hologram(0, 1, 2, 4), true, 0), 1e-9, "a custom hologram has none");
+        h.summary = full.withGone(true);
+        assertEquals(-1, HologramLinks.rateOf(h, true, 0), 1e-9);
+    }
+
+    @Test
     void fullResourceListsSurviveNbtAndOldSavesStillRead() {
         final FakeItems items = new FakeItems();
         final Summary s = new Summary(

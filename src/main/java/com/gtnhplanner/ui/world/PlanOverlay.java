@@ -22,13 +22,18 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.util.glu.GLU;
 
+import com.gtnhplanner.cloud.map.PlanIds;
 import com.gtnhplanner.data.flowchart.Node;
+import com.gtnhplanner.data.flowchart.Tasks;
+import com.gtnhplanner.hologram.Hologram;
+import com.gtnhplanner.hologram.HologramStore;
+import com.gtnhplanner.hologram.Summary;
 import com.gtnhplanner.ui.PlannerSettings;
-import com.gtnhplanner.ui.card.RecipeCard;
 import com.gtnhplanner.ui.theme.Hyb;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.registry.GameData;
 
 /**
  * The plan overlaid on the world: every card of the plan last open in the planner that has been placed on a spot is
@@ -60,7 +65,7 @@ public final class PlanOverlay {
     private static final class Placed {
 
         final PlanSnapshot.Card card;
-        final int x, y, z, facing, size;
+        final int x, y, z, facing, size, builtState;
         /** The card's first spot: the one its card stands over and its wires run from. */
         final boolean main;
         /** Where the machine being placed or moved would go now: the picker draws its ghost. */
@@ -99,6 +104,7 @@ public final class PlanOverlay {
             this.z = at[3];
             this.facing = WorldLinks.facing(at);
             this.size = WorldLinks.size(at);
+            this.builtState = WorldLinks.built(at);
             this.main = main;
             box = WorldMarks.extent(card.machine(), card.needs(), size, x, y, z, facing);
             home = new double[] { (box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2 };
@@ -270,7 +276,8 @@ public final class PlanOverlay {
         // The spot the crosshair meets first, through blocks: spots are often empty, and the plan shows over the world.
         final net.minecraft.util.Vec3 from = mc.renderViewEntity.getPosition(1f), dir = mc.renderViewEntity.getLook(1f);
         double first = PlannerSettings.arRange();
-        for (final Placed p : placed(mc)) {
+        final List<Placed> list = placed(mc);
+        for (final Placed p : list) {
             if (p.preview) continue;
             final double t = WorldLinks.enter(from, dir, p.box);
             if (t >= 0 && t < first) {
@@ -279,7 +286,139 @@ public final class PlanOverlay {
                 lookedAt = p;
             }
         }
+        if (PlannerSettings.autoHologram()) {
+            if (autoTicks++ % AUTO_EVERY == 0) autoHolograms(mc, list);
+        } else {
+            autoRefused.clear();
+            autoTold.clear();
+        }
     }
+
+    // region Holograms on built machines
+
+    /** How often (ticks) built machines are looked at for a hologram to give them. */
+    private static final int AUTO_EVERY = 20;
+
+    private int autoTicks;
+    /** The blocks a hologram was refused on (the world's limits), so they are not tried again every pass. */
+    private final java.util.Set<Long> autoRefused = new java.util.HashSet<>();
+
+    /** The face a hologram goes on for a placement's facing (0 south, 1 west, 2 north, 3 east): the machine's front. */
+    private static int faceOf(final int facing) {
+        return switch (facing & 3) {
+            case 0 -> 3;
+            case 1 -> 4;
+            case 2 -> 2;
+            default -> 5;
+        };
+    }
+
+    /** Placements the forced Built state found no block at, told in chat already this session. */
+    private final java.util.Set<Long> autoTold = new java.util.HashSet<>();
+
+    /** The linked holograms of a dimension by the card they name, kept until the store changes. */
+    private java.util.Map<UUID, List<Hologram>> linkedHolograms = java.util.Map.of();
+    private int linkedVersion = -1, linkedDim = Integer.MIN_VALUE;
+
+    private java.util.Map<UUID, List<Hologram>> linkedHolograms(final HologramStore store, final int dim) {
+        if (store.version() != linkedVersion || dim != linkedDim) {
+            linkedVersion = store.version();
+            linkedDim = dim;
+            final java.util.Map<UUID, List<Hologram>> by = new HashMap<>();
+            for (final Hologram h : store.inDim(dim))
+                if (h.link != null) by.computeIfAbsent(PlanIds.uuid(h.link.node()), k -> new ArrayList<>())
+                    .add(h);
+            linkedHolograms = by;
+        }
+        return linkedHolograms;
+    }
+
+    /**
+     * The hologram linked to this placement's card that stands inside the placement's box (its structure's extent), or
+     * on
+     * its block: a controller linked by hand (Sneak+J) a little off where the card was placed counts as the card's.
+     */
+    @Nullable
+    private Hologram hologramOf(final int dim, final Placed p) {
+        final HologramStore store = HologramStore.get();
+        if (store.size() == 0) return null;
+        final java.util.Map<UUID, List<Hologram>> by = linkedHolograms(store, dim);
+        if (by.isEmpty()) return null;
+        Hologram hit = inside(by.get(p.card.id()), p);
+        if (hit == null) for (final UUID id : p.card.nodeIds()) {
+            hit = inside(by.get(id), p);
+            if (hit != null) break;
+        }
+        return hit;
+    }
+
+    @Nullable
+    private static Hologram inside(@Nullable final List<Hologram> list, final Placed p) {
+        if (list == null) return null;
+        for (final Hologram h : list) {
+            if (h.x == p.x && h.y == p.y && h.z == p.z) return h;
+            if (h.x >= p.box[0] && h.x < p.box[3]
+                && h.y >= p.box[1]
+                && h.y < p.box[4]
+                && h.z >= p.box[2]
+                && h.z < p.box[5]) return h;
+        }
+        return null;
+    }
+
+    /**
+     * Gives every built placed machine that has no hologram on its block or linked inside it one, linked to its card.
+     */
+    private void autoHolograms(final Minecraft mc, final List<Placed> list) {
+        final PlanSnapshot snap = PlanSnapshot.latest();
+        if (snap == null || mc.theWorld == null) return;
+        final int dim = mc.theWorld.provider.dimensionId;
+        final HologramStore store = HologramStore.get();
+        for (final Placed p : list) {
+            if (p.preview || store.at(dim, p.x, p.y, p.z) != null || hologramOf(dim, p) != null) continue;
+            final long key = Hologram.key(dim, p.x, p.y, p.z);
+            if (autoRefused.contains(key) || !built(mc, p)) continue;
+            final net.minecraft.block.Block block = mc.theWorld.getBlock(p.x, p.y, p.z);
+            final String name = block == null ? null
+                : GameData.getBlockRegistry()
+                    .getNameForObject(block);
+            if (name == null || name.isEmpty() || block.isAir(mc.theWorld, p.x, p.y, p.z)) {
+                // Said to be built, but the spot holds nothing: the controller is elsewhere, so it has to be linked.
+                if (p.builtState == WorldLinks.BUILT_YES && autoTold.add(key) && mc.thePlayer != null)
+                    mc.thePlayer.addChatMessage(
+                        new net.minecraft.util.ChatComponentText(
+                            "Nothing built at that spot. Look at the controller and press Sneak+"
+                                + PlannerKeys.label(PlannerKeys.HOLOGRAM)
+                                + " to link it."));
+                continue;
+            }
+            final Hologram h = new Hologram(dim, p.x, p.y, p.z)
+                .withDefaults(PlannerSettings.hologramDefaultColor(), PlannerSettings.hologramDefaultOpacity());
+            h.blockName = name;
+            h.blockMeta = mc.theWorld.getBlockMetadata(p.x, p.y, p.z);
+            h.face = faceOf(p.facing);
+            h.link = new Tasks.Link(
+                snap.graph()
+                    .planId(),
+                p.card.id()
+                    .toString());
+            h.summary = Summary.of(p.card);
+            if (store.put(h)) {
+                final net.minecraft.item.ItemStack machine = p.card.machine();
+                WorldView.say("Hologram on " + (machine == null ? "the machine" : machine.getDisplayName()));
+            } else autoRefused.add(key);
+        }
+    }
+
+    /**
+     * Whether a hologram of this very card stands on the placement's block or inside its box, which then stands in for
+     * its card.
+     */
+    private boolean hologramHere(final int dim, final Placed p) {
+        return hologramOf(dim, p) != null;
+    }
+
+    // endregion
 
     // region The world: the camera, the connectors, the block looked at
 
@@ -331,8 +470,28 @@ public final class PlanOverlay {
         lap("ar.ghosts");
     }
 
+    /**
+     * What Auto makes of a placement of the card now, for its Built menu: whether its machine is on its block; null
+     * when
+     * that cannot be told (no world or snapshot, another dimension, the chunk not loaded).
+     */
+    @Nullable
+    public static Boolean detect(final Node node, final int[] link) {
+        final Minecraft mc = Minecraft.getMinecraft();
+        final PlanSnapshot snap = PlanSnapshot.latest();
+        if (snap == null || mc.theWorld == null
+            || link[0] != mc.theWorld.provider.dimensionId
+            || !mc.theWorld.blockExists(link[1], link[2], link[3])) return null;
+        final PlanSnapshot.Card card = snap.cardOf(node.id);
+        if (card == null) return null;
+        return built(mc, new Placed(card, WorldLinks.withBuilt(link, WorldLinks.BUILT_AUTO), true));
+    }
+
     /** Whether the card's machine is built on its block already: the block there is the machine. */
     private static boolean built(final Minecraft mc, final Placed p) {
+        // Said to be built, or not, in the card's place menu: that is the answer; else the block there is looked at.
+        if (p.builtState == WorldLinks.BUILT_YES) return true;
+        if (p.builtState == WorldLinks.BUILT_NO) return false;
         final net.minecraft.block.Block block = mc.theWorld.getBlock(p.x, p.y, p.z);
         if (block == null || block.isAir(mc.theWorld, p.x, p.y, p.z)) return false;
         final net.minecraft.item.ItemStack here = LinkPicker.pickBlock(
@@ -378,6 +537,7 @@ public final class PlanOverlay {
         if (event.type != RenderGameOverlayEvent.ElementType.ALL) return;
         Minimap.INSTANCE.point(null, null);
         highlight = null;
+        takenRects = List.of();
         if (!on() || !cameraKnown) return;
         final Minecraft mc = Minecraft.getMinecraft();
         if (mc.currentScreen != null || mc.gameSettings.hideGUI) return;
@@ -404,9 +564,16 @@ public final class PlanOverlay {
         if (lookedAt != null && !LinkPicker.active()) for (final Placed p : all) if (!p.preview && p.card.id()
             .equals(lookedAt.card.id()) && p.x == lookedAt.x && p.y == lookedAt.y && p.z == lookedAt.z)
             stand.put(p.card.id(), p);
+        // With holograms on built machines, or holograms drawn as cards, a placement whose block holds its card.s
+        // hologram has that in place of its card and its label.
+        final int dim = mc.theWorld.provider.dimensionId;
+        final boolean auto = (PlannerSettings.autoHologram()
+            || PlannerSettings.hologramLook() == PlannerSettings.HOLOGRAM_LOOK_CARD)
+            && PlannerSettings.hologramsShown();
         final List<Placed> shown = new ArrayList<>();
-        for (final Placed p : all)
-            if (stand.get(p.card.id()) == p && solid(p.a) > 0.01f && project(p, sr, mc)) shown.add(p);
+        for (final Placed p : all) if (stand.get(p.card.id()) == p && !(auto && hologramHere(dim, p))
+            && solid(p.a) > 0.01f
+            && project(p, sr, mc)) shown.add(p);
         // The card looked at takes its place first, then the rest nearest first.
         shown.sort(
             Comparator.comparingInt((Placed p) -> p.a > 0.5f ? 0 : 1)
@@ -416,7 +583,7 @@ public final class PlanOverlay {
         // keep off them.
         final List<float[]> labelBoxes = new ArrayList<>();
         final List<MachineLabel.Placement> labels = new ArrayList<>();
-        if (PlannerSettings.arLabels()) for (final Placed p : all) if (!p.preview) {
+        if (PlannerSettings.arLabels()) for (final Placed p : all) if (!p.preview && !(auto && hologramHere(dim, p))) {
             final MachineLabel.Placement l = label(p, sr, mc, labelBoxes);
             if (l != null) labels.add(l);
         }
@@ -429,7 +596,8 @@ public final class PlanOverlay {
         for (final Placed p : all) if (p.rect != null && !p.big && (p.preview || p.a > 0.5f)) taken.add(p.rect);
         for (final int[] b : new int[][] { Minimap.bounds(sr), PinList.bounds(), PlacementKeys.stripBounds(),
             LinkPicker.titleBounds() }) if (b != null) taken.add(new float[] { b[0], b[1], b[0] + b[2], b[1] + b[3] });
-        placeTags(runs, taken, sr, mc);
+        tagPlacer.place(runs, taken);
+        publishTaken(labelBoxes, shown, runs);
         lap("ar.prep+layout");
         // What the crosshair is on: a wire's tag, else the nearest card it is over, else a spot (its ghost), else the
         // wire whose line is within reach.
@@ -512,6 +680,28 @@ public final class PlanOverlay {
         lap("ar.tags");
         GL11.glColor4f(1, 1, 1, 1);
         GL11.glEnable(GL11.GL_TEXTURE_2D);
+    }
+
+    /** What this frame's overlay drew on the screen ({x, y, w, h}), for the hologram cards to keep clear of. */
+    private static List<float[]> takenRects = List.of();
+    private static long takenAt;
+
+    /**
+     * The screen rectangles ({x, y, w, h}) this frame's cards, machine labels and wire tags took; empty when the
+     * overlay
+     * drew nothing this frame.
+     */
+    static List<float[]> taken() {
+        return Minecraft.getSystemTime() - takenAt > 250 ? List.of() : takenRects;
+    }
+
+    private static void publishTaken(final List<float[]> labelBoxes, final List<Placed> shown, final List<Run> runs) {
+        final List<float[]> out = new ArrayList<>();
+        for (final float[] b : labelBoxes) out.add(new float[] { b[0], b[1], b[2] - b[0], b[3] - b[1] });
+        for (final Placed p : shown) out.add(new float[] { p.left, p.top, p.w, p.h });
+        for (final Run r : runs) if (r.tag) out.add(new float[] { r.tx, r.ty, r.tw, r.th });
+        takenRects = out;
+        takenAt = Minecraft.getSystemTime();
     }
 
     // region Labels in the ghosts
@@ -609,59 +799,29 @@ public final class PlanOverlay {
 
     // region The wires
 
-    /** A wire's tag, unscaled: its height, icon and the rate's size against the name's. */
-    private static final int TAG_H = 26, TAG_ICON = 20;
-
-    private static final float TAG_RATE = 1.5f;
-
-    /** Arrowheads along a wire: how far apart and how fast they move, in blocks and blocks a second. */
-    private static final double ARROW_GAP = 0.8, ARROW_SPEED = 0.67;
-
-    /** How far from either end of a wire its arrowheads fade, in blocks. */
-    private static final double ARROW_FADE = 0.35;
-
     /**
      * A wire on the screen this frame: its ends (where it leaves one block and meets the other, cut short at the
      * camera, moved aside into its lane), its arrowheads {x, y, direction x, direction y}, how big its tag is drawn,
      * and the tag's text and box.
      */
-    private static final class Run {
+    private static final class Run extends WireTag {
 
         final Conn conn;
-        final float ax, ay, bx, by, scale;
+        final float ax, ay, bx, by;
         final List<float[]> arrows;
         final String name, rate;
-        float tx, ty, tw, th;
-        /**
-         * Where along the wire its tag can go: the wire's ends in the world, the share of it shown, and its lane's
-         * step.
-         */
-        /** The part of its line on the screen where its tag can sit {x0, y0, x1, y1}, or null when none is. */
-        @Nullable
-        float[] vis;
-        /**
-         * Its tag's spot on its wire on the screen, the wire's way across the screen, and whether the tag is off it.
-         */
-        float anchorX, anchorY, ux = 1, uy;
-        boolean leader;
-        /** Whether its tag shows: a card it joins is looked at, or the crosshair is on it. */
-        boolean tag;
 
         Run(final Conn conn, final float[] a, final float[] b, final List<float[]> arrows, final float scale,
             final String name, final String rate) {
+            super(conn.line.from() + "/" + conn.line.to() + "/" + conn.line.resource(), scale);
             this.conn = conn;
             this.ax = a[0];
             this.ay = a[1];
             this.bx = b[0];
             this.by = b[1];
             this.arrows = arrows;
-            this.scale = scale;
             this.name = name;
             this.rate = rate;
-        }
-
-        boolean covers(final float x, final float y) {
-            return x >= tx && x < tx + tw && y >= ty && y < ty + th;
         }
     }
 
@@ -693,122 +853,7 @@ public final class PlanOverlay {
         return out;
     }
 
-    /**
-     * Each wire tag's place, kept from frame to frame by its wire: where it is going {dx, dy} from its spot on its
-     * wire,
-     * and where it is drawn now {dx, dy}, so it glides when it moves.
-     */
-    private final Map<String, float[]> tagSpots = new HashMap<>();
-    private long tagsAt;
-
-    /**
-     * Places the wire tags, nearest wires first, clear of everything already on the screen ({@code taken}, {x0, y0, x1,
-     * y1}: the machines' labels, the card, the machine looked at, the minimap) and of each other. A tag stays on its
-     * wire wherever along it there is room, the nearest such place to its spot first; only with no room anywhere on its
-     * wire does it step just off it, a line back to it; with no clear place at all, the least covered. It keeps a clear
-     * place it has rather than hopping, goes home as soon as home is clear, and glides between places.
-     */
-    private void placeTags(final List<Run> runs, final List<float[]> taken, final ScaledResolution sr,
-        final Minecraft mc) {
-        final long now = System.currentTimeMillis();
-        final float ease = tagsAt == 0 ? 1 : (float) (1 - Math.exp(-(now - tagsAt) / 70.0));
-        tagsAt = now;
-        if (tagSpots.size() > 512) tagSpots.clear();
-        final List<Run> order = new ArrayList<>();
-        for (final Run r : runs) if (r.tag) order.add(r);
-        order.sort(Comparator.comparingDouble((Run r) -> -r.scale));
-        final List<float[]> boxes = new ArrayList<>(taken);
-        for (final Run r : order) {
-            // {target dx, dy, drawn dx, dy, target off its wire (1)}
-            final float[] spot = tagSpots.computeIfAbsent(tagKey(r), k -> new float[5]);
-            final float[] go = choose(r, spot, boxes, sr, mc);
-            spot[0] = go[0];
-            spot[1] = go[1];
-            spot[4] = go[2];
-            spot[2] += (spot[0] - spot[2]) * ease;
-            spot[3] += (spot[1] - spot[3]) * ease;
-            r.tx = r.anchorX + spot[2] - r.tw / 2;
-            r.ty = r.anchorY + spot[3] - r.th / 2;
-            // Off its wire by more than its own size across it: a line back to its spot.
-            final float across = Math.abs(spot[2] * -r.uy + spot[3] * r.ux);
-            r.leader = across > Math.abs(r.ux) * r.th / 2 + Math.abs(r.uy) * r.tw / 2 + 2;
-            final float gx = r.anchorX + go[0] - r.tw / 2, gy = r.anchorY + go[1] - r.th / 2;
-            boxes.add(new float[] { gx, gy, gx + r.tw, gy + r.th });
-        }
-    }
-
-    /** Where a tag goes now, {dx, dy, off its wire (1) or not (0)}: see {@link #placeTags}. */
-    private float[] choose(final Run r, final float[] spot, final List<float[]> boxes, final ScaledResolution sr,
-        final Minecraft mc) {
-        if (clearAt(r, 0, 0, boxes)) return new float[] { 0, 0, 0 };
-        final boolean kept = (spot[0] != 0 || spot[1] != 0) && clearAt(r, spot[0], spot[1], boxes);
-        // Along its wire, nearest its spot first.
-        final List<float[]> on = alongWire(r, sr, mc);
-        for (final float[] c : on) if (clearAt(r, c[0], c[1], boxes)) {
-            // A clear place it has on its wire, unless this one is much nearer home.
-            if (kept && spot[4] == 0 && Math.hypot(spot[0], spot[1]) < Math.hypot(c[0], c[1]) * 1.6f)
-                return new float[] { spot[0], spot[1], 0 };
-            return c;
-        }
-        if (kept) return new float[] { spot[0], spot[1], spot[4] };
-        // Just off its wire, by its spot, either side.
-        final float nx = -r.uy, ny = r.ux, reach = Math.abs(nx) * r.tw / 2 + Math.abs(ny) * r.th / 2 + 5;
-        final List<float[]> off = new ArrayList<>();
-        for (int m = 1; m <= 2; m++) for (final int side : new int[] { -1, 1 })
-            off.add(new float[] { nx * side * reach * m, ny * side * reach * m, 1 });
-        for (final float[] c : off) if (clearAt(r, c[0], c[1], boxes)) return c;
-        // Nowhere clear: the least covered, on its wire before off it.
-        float[] best = new float[] { spot[0], spot[1], spot[4] };
-        float least = overlap(r, spot[0], spot[1], boxes);
-        for (final List<float[]> list : List.of(on, off)) for (final float[] c : list) {
-            final float o = overlap(r, c[0], c[1], boxes);
-            if (o < least * 0.8f) {
-                least = o;
-                best = c;
-            }
-        }
-        return best;
-    }
-
-    /** A wire tag's name across frames: the wire's ends and what it carries. */
-    private static String tagKey(final Run r) {
-        return r.conn.line.from() + "/" + r.conn.line.to() + "/" + r.conn.line.resource();
-    }
-
-    /** Places along a tag's wire, its shown part end to end, as offsets from its spot, nearest first. */
-    private List<float[]> alongWire(final Run r, final ScaledResolution sr, final Minecraft mc) {
-        final List<float[]> out = new ArrayList<>();
-        if (r.vis == null) return out;
-        final int steps = 16;
-        for (int i = 0; i <= steps; i++) {
-            final float f = 0.03f + 0.94f * i / steps;
-            out.add(
-                new float[] { r.vis[0] + (r.vis[2] - r.vis[0]) * f - r.anchorX,
-                    r.vis[1] + (r.vis[3] - r.vis[1]) * f - r.anchorY, 0 });
-        }
-        out.sort(Comparator.comparingDouble(c -> Math.hypot(c[0], c[1])));
-        return out;
-    }
-
-    /** Whether a tag moved by (dx, dy) from its spot keeps clear of every box. */
-    private static boolean clearAt(final Run r, final float dx, final float dy, final List<float[]> boxes) {
-        final float x0 = r.anchorX + dx - r.tw / 2, y0 = r.anchorY + dy - r.th / 2, x1 = x0 + r.tw, y1 = y0 + r.th;
-        for (final float[] b : boxes)
-            if (x0 < b[2] + 2 && b[0] < x1 + 2 && y0 < b[3] + 2 && b[1] < y1 + 2) return false;
-        return true;
-    }
-
-    /** How much of a tag moved by (dx, dy) from its spot other boxes cover, in square pixels. */
-    private static float overlap(final Run r, final float dx, final float dy, final List<float[]> boxes) {
-        final float x0 = r.anchorX + dx - r.tw / 2, y0 = r.anchorY + dy - r.th / 2, x1 = x0 + r.tw, y1 = y0 + r.th;
-        float sum = 0;
-        for (final float[] b : boxes) {
-            final float w = Math.min(x1 + 2, b[2]) - Math.max(x0 - 2, b[0]),
-                h = Math.min(y1 + 2, b[3]) - Math.max(y0 - 2, b[1]);
-            if (w > 0 && h > 0) sum += w * h;
-        }
-        return sum;
-    }
+    private final TagPlacer tagPlacer = new TagPlacer();
 
     /**
      * One wire on the screen, {@code lane} lanes aside (on the same side whichever way it runs, so a pair's two
@@ -843,14 +888,12 @@ public final class PlanOverlay {
         final float ux = forward ? sb[0] - sa[0] : sa[0] - sb[0], uy = forward ? sb[1] - sa[1] : sa[1] - sb[1];
         final float run = (float) Math.hypot(ux, uy);
         // Lane to lane: a line, its two edges and a clear gap.
-        final float step = run < 1 ? 0 : lane * (lineWidth(scale) + 2 + Math.max(3, 10 * scale)) / run;
+        final float step = run < 1 ? 0 : lane * (WireArt.lineWidth(scale) + 2 + Math.max(3, 10 * scale)) / run;
         final float ox = -uy * step, oy = ux * step;
         final List<float[]> arrows = new ArrayList<>();
-        for (double at = (clock * ARROW_SPEED) % ARROW_GAP; at < length; at += ARROW_GAP) {
-            final double t = at / length;
-            if (t <= span[0] || t >= span[1]) continue;
-            // All the way along the line, fading in as it leaves one end and out as it reaches the other.
-            final float fade = (float) Math.min(1, Math.min(t - span[0], span[1] - t) * length / ARROW_FADE);
+        for (final double[] spot : WireArt.arrowSpots(length, clock, span[0], span[1])) {
+            final double t = spot[0];
+            final float fade = (float) spot[1];
             final float[] p = screen(along(from, to, t), sr, mc),
                 q = screen(along(from, to, t + 0.05 / length), sr, mc);
             if (p == null || q == null) continue;
@@ -869,8 +912,8 @@ public final class PlanOverlay {
             scale,
             Hyb.fit(c.what(), 120),
             rate);
-        r.tw = (TAG_ICON + 9 + Math.max(Hyb.width(r.name), Hyb.width(rate) * TAG_RATE) + 5) * scale;
-        r.th = TAG_H * scale;
+        r.tw = WireArt.tagWidth(r.name, rate) * scale;
+        r.th = WireArt.TAG_H * scale;
         // On its own line, on the part of it on the screen (its own half size in from the edges), so it is plain which
         // wire it names and it stays where the wire can be seen; wires sharing a pair of cards have theirs staggered
         // along them, a fifth of it apart.
@@ -901,7 +944,7 @@ public final class PlanOverlay {
 
     /** A segment cut to a box (Liang-Barsky): its part inside {x0, y0, x1, y1}, or null when none is. */
     @Nullable
-    private static float[] clip(final float x0, final float y0, final float x1, final float y1, final float minX,
+    static float[] clip(final float x0, final float y0, final float x1, final float y1, final float minX,
         final float minY, final float maxX, final float maxY) {
         float t0 = 0, t1 = 1;
         final float dx = x1 - x0, dy = y1 - y0;
@@ -1120,7 +1163,7 @@ public final class PlanOverlay {
             final int line = ringed ? 0x90000000 | Hyb.LIT & 0xFFFFFF : 0x90A4A8B0;
             final float ex = Math.max(p.left, Math.min(p.left + p.w, p.bx)),
                 ey = Math.max(p.top, Math.min(p.top + p.h, p.by));
-            band(ex, ey, p.bx, p.by, 2, line);
+            WireArt.band(ex, ey, p.bx, p.by, 2, line);
             Hyb.rect(p.bx - 2, p.by - 2, 4, 4, line);
         }
         GL11.glPushMatrix();
@@ -1131,7 +1174,7 @@ public final class PlanOverlay {
     }
 
     /** A point's distance from a segment on the screen. */
-    private static float distance(final float px, final float py, final float ax, final float ay, final float bx,
+    static float distance(final float px, final float py, final float ax, final float ay, final float bx,
         final float by) {
         final float dx = bx - ax, dy = by - ay;
         final float len2 = dx * dx + dy * dy;
@@ -1144,55 +1187,16 @@ public final class PlanOverlay {
      * card it feeds; faint where nothing flows yet; edged in the highlight when the crosshair is on it.
      */
     private static void wire(final Run r, final boolean lit) {
-        if (Math.hypot(r.bx - r.ax, r.by - r.ay) < 4) return;
-        final int colour = 0xFF000000 | r.conn.line.color() & 0xFFFFFF;
-        final boolean flowing = r.conn.line.flowing();
-        final float w = lineWidth(r.scale), arrow = arrowWidth(r.scale);
-        // Its own colour always; lit, its edge is the highlight instead of dark.
-        final int edge = lit ? Hyb.LIT : flowing ? 0xB0000000 : 0x70000000;
-        band(r.ax, r.ay, r.bx, r.by, w + (lit ? 3 : 2), edge);
-        band(r.ax, r.ay, r.bx, r.by, w, flowing || lit ? colour : colour & 0x00FFFFFF | 0x99000000);
-        // The arrowheads, set out along the wire in the world.
-        final float head = 5.6f * arrow, half = 3f * arrow;
-        final int tip = Hyb.mix(colour, 0xFFFFFFFF, 0.3f);
-        for (final float[] a : r.arrows) {
-            final float px = a[0], py = a[1], ux = a[2], uy = a[3], fade = a[4];
-            final float fx = px + ux * head * 0.6f, fy = py + uy * head * 0.6f;
-            final float bx = px - ux * head * 0.4f, by = py - uy * head * 0.4f;
-            Hyb.triangle(
-                fx + ux,
-                fy + uy,
-                bx - uy * (half + 1),
-                by + ux * (half + 1),
-                bx + uy * (half + 1),
-                by - ux * (half + 1),
-                faded(lit ? Hyb.LIT : 0xB0000000, fade));
-            Hyb.triangle(fx, fy, bx - uy * half, by + ux * half, bx + uy * half, by - ux * half, faded(tip, fade));
-        }
-    }
-
-    /** The size arrowheads are measured in, on the screen, at a scale: they stop growing early. */
-    private static float arrowWidth(final float scale) {
-        return Math.max(1.1f, Math.min(1.5f, 3f * scale));
-    }
-
-    /** How thick a wire is drawn on the screen at a scale. */
-    private static float lineWidth(final float scale) {
-        return 2 * Math.max(1.2f, 3f * scale);
-    }
-
-    /** A colour at a share of its own opacity. */
-    private static int faded(final int argb, final float share) {
-        return (int) ((argb >>> 24) * share) << 24 | argb & 0xFFFFFF;
-    }
-
-    /** A straight band {@code w} wide from one point to another. */
-    private static void band(final float ax, final float ay, final float bx, final float by, final float w,
-        final int colour) {
-        final float len = (float) Math.hypot(bx - ax, by - ay), h = w / 2;
-        final float nx = -(by - ay) / len * h, ny = (bx - ax) / len * h;
-        Hyb.triangle(ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, colour);
-        Hyb.triangle(ax + nx, ay + ny, bx - nx, by - ny, ax - nx, ay - ny, colour);
+        WireArt.wire(
+            r.ax,
+            r.ay,
+            r.bx,
+            r.by,
+            r.scale,
+            0xFF000000 | r.conn.line.color() & 0xFFFFFF,
+            r.conn.line.flowing(),
+            lit,
+            r.arrows);
     }
 
     /**
@@ -1200,38 +1204,18 @@ public final class PlanOverlay {
      * plain soft dark backing. The wire the crosshair is on is ringed in the highlight.
      */
     private static void tag(final Run r, final boolean lit) {
-        // Off its wire: a line from its spot on the wire to its nearest edge, in the wire's colour, a dot on the wire.
-        if (r.leader) {
-            final int wire = 0xFF000000 | r.conn.line.color() & 0xFFFFFF;
-            final float px = Math.max(r.tx, Math.min(r.tx + r.tw, r.anchorX)),
-                py = Math.max(r.ty, Math.min(r.ty + r.th, r.anchorY));
-            if (Math.hypot(px - r.anchorX, py - r.anchorY) > 1) band(r.anchorX, r.anchorY, px, py, 1.5f, wire);
-            Hyb.rect(r.anchorX - 1.5f, r.anchorY - 1.5f, 3, 3, wire);
-        }
-        GL11.glPushMatrix();
-        GL11.glTranslatef(r.tx, r.ty, 0);
-        GL11.glScalef(r.scale, r.scale, 1);
-        final int w = Math.round(r.tw / r.scale), h = TAG_H;
-        // In its wire's colours: a backing tinted with it and an edge of it (the highlight's when lit).
-        final int wire = 0xFF000000 | r.conn.line.color() & 0xFFFFFF;
-        // Nearly black for the text, only a hint of the wire in it; the edge says which wire.
-        Hyb.rect(0, 0, w, h, 0xE8000000 | Hyb.mix(0xFF141518, wire, 0.88f) & 0xFFFFFF);
-        // The edge alone, so none of its colour shows through the backing.
-        Hyb.ring(-1, -1, w + 2, h + 2, 1, lit ? 0xE0000000 | Hyb.LIT & 0xFFFFFF : wire);
         final PlanSnapshot.Flow f = r.conn.flow;
-        if (f != null) {
-            if (f.power()) RecipeCard.euIcon(4, 3, TAG_ICON);
-            // An item from the icon atlas, one quad, not drawn as an item every frame.
-            else if (f.item() == null || !com.gtnhplanner.ui.theme.IconShadows.icon(f.item(), 4, 3, TAG_ICON))
-                Hyb.icon(f.item(), f.fluid(), 4, 3, TAG_ICON, 0);
-            GL11.glDisable(GL11.GL_LIGHTING);
-            GL11.glDisable(GL11.GL_DEPTH_TEST);
-        }
-        final int text = 4 + TAG_ICON + 5;
-        // No text shadows on the dark backing: each would draw the text twice, every frame.
-        Hyb.text(r.rate, text, 3, TAG_RATE, Hyb.INK, false);
-        Hyb.text(r.name, text, 3 + 8 * TAG_RATE + 2, 1f, 0xFFB8BBC4, false);
-        GL11.glPopMatrix();
+        WireArt.tag(
+            r,
+            r.conn.line.color(),
+            lit,
+            f != null,
+            f == null ? null : f.item(),
+            f == null ? null : f.fluid(),
+            f != null && f.power(),
+            r.rate,
+            r.name,
+            false);
     }
 
     // endregion
