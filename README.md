@@ -40,12 +40,19 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
 
 ## Credits
 
-GTNH Planner started as a fork of [PlanNH](https://github.com/sbancuz/PlanNH) by **Sbancuz**, with UI code by
-**[TheYoingLad](https://github.com/TheYoingLad)**. It has since been rebuilt and renamed, so the two never collide.
+- **PlanNH** was created by [Sbancuz](https://github.com/sbancuz), with UI code by
+  [TheYoingLad](https://github.com/TheYoingLad). [Original PlanNH project](https://github.com/sbancuz/PlanNH)
+- **GTNH Planner** grew out of Arodoid’s in-game planner work on a fork of PlanNH. It was rebuilt and renamed as
+  GTNH Planner. [Historical GTNH Planner repository](https://github.com/jackwrichards/gtnh-planner-mod)
+- **Current development** continues in
+  [`kvxshenyjbetxn/gtnh-planner-mod`](https://github.com/kvxshenyjbetxn/gtnh-planner-mod). Thanks to
+  [everyone who has contributed](https://github.com/kvxshenyjbetxn/gtnh-planner-mod/graphs/contributors).
 
 ## Feedback
 
-Bugs and development talk: the GTNH Planner thread on the GT New Horizons Discord, or an issue on this repository.
+Bugs and development talk: the GTNH Planner thread on the GT New Horizons Discord or
+[GitHub issues](https://github.com/kvxshenyjbetxn/gtnh-planner-mod/issues). Contributions go to
+[`development` in the active GTNH Planner repository](https://github.com/kvxshenyjbetxn/gtnh-planner-mod/tree/development).
 
 ## License
 
