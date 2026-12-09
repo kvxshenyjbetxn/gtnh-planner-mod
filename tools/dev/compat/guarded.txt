@@ -23,3 +23,8 @@ MEMBER gregtech/api/recipe/RecipeMaps.treeGrowthSimulatorFakeRecipes : Lgregtech
 # NEI before beta-3 has no handler name on a recipe id: HandlerIndex.handlerNameOf catches NoSuchMethodError and skips
 # the quick name check, so the lookup falls back to the handler's own recipes.
 MEMBER codechicken/nei/recipe/Recipe$RecipeId.getHandlerName()Ljava/lang/String;  <- nei/HandlerIndex  # HandlerIndex.handlerNameOf
+
+# NEI before beta-2 has no KeyManager key lookups: HologramNeiBrowser.matchesKey catches the LinkageError and answers
+# false, so a hologram's NEI keys do nothing in that pack.
+MEMBER codechicken/nei/KeyManager.getKeyCode(Ljava/lang/String;)I  <- nei/HologramNeiBrowser  # HologramNeiBrowser.matchesKey
+MEMBER codechicken/nei/KeyManager.isHashDown(Ljava/lang/String;)Z  <- nei/HologramNeiBrowser  # HologramNeiBrowser.matchesKey

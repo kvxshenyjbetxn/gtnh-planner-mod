@@ -186,7 +186,13 @@ public final class HologramNeiBrowser {
 
     private static boolean matchesKey(final String binding, final int key) {
         // Match this event, not an unrelated key that happens to be held at the same time.
-        return key != Keyboard.KEY_NONE && key == KeyManager.getKeyCode(binding) && KeyManager.isHashDown(binding);
+        if (key == Keyboard.KEY_NONE) return false;
+        try {
+            return key == KeyManager.getKeyCode(binding) && KeyManager.isHashDown(binding);
+        } catch (final LinkageError e) {
+            // NEI before beta-2 has neither method: the panel's NEI keys do nothing there.
+            return false;
+        }
     }
 
     private static ItemStack iconCopy(final ItemStack stack) {
