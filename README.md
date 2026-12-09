@@ -39,6 +39,8 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
 ./gradlew build
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR, and release workflow.
+
 ## Credits
 
 - **PlanNH** was created by [Sbancuz](https://github.com/sbancuz), with UI code by
@@ -53,7 +55,7 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
 
 Bugs and development talk: the GTNH Planner thread on the GT New Horizons Discord or
 [GitHub issues](https://github.com/kvxshenyjbetxn/gtnh-planner-mod/issues). Contributions go to
-[`main` in the active GTNH Planner repository](https://github.com/kvxshenyjbetxn/gtnh-planner-mod).
+[`development` in the active GTNH Planner repository](https://github.com/kvxshenyjbetxn/gtnh-planner-mod/tree/development).
 
 ## License
 
