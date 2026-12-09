@@ -38,6 +38,8 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
 ./gradlew build
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR, and release workflow.
+
 ## Credits
 
 - **PlanNH** was created by [Sbancuz](https://github.com/sbancuz), with UI code by
