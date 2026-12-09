@@ -25,8 +25,8 @@ import com.gtnhplanner.data.flowchart.Plan;
 
 /**
  * The one-time, offline import of plans made while signed in to the old cloud mode. Those plans lived only in the cache
- * under {@code <game dir>/gtnhplanner/cloud/<account>/}, never in a world's save, so each world takes them once:
- * every cached doc (its last confirmed plan with the edits still waiting on top) becomes a plan of the world, a plan
+ * under {@code <game dir>/gtnhplanner/cloud/<account>/}. Every cached document (its last confirmed plan with
+ * the edits still waiting on top) becomes a plan in the library, a plan
  * with the same cloud key replaced by the cache's newer copy, the rest added. A marker file beside the save says it is
  * done. The cache is never changed or deleted.
  */
@@ -43,13 +43,13 @@ public final class CloudImport {
     /**
      * Brings the cached plans into {@code plan} unless this save has been through it. Does nothing, and marks nothing,
      * when there is no cache or none of it reads. Otherwise backs the save up (through {@code backUp}), merges, and
-     * writes the marker.
+     * writes the marker once the merged library has been saved.
      *
-     * @param marker the marker file beside this world's save
-     * @return whether {@code plan} changed: the caller saves it
+     * @param marker the marker file beside the library
+     * @return whether {@code plan} changed
      */
     public static boolean run(final Plan plan, final File mcDataDir, final File marker, final CloudGame game,
-        final BooleanSupplier backUp) {
+        final BooleanSupplier backUp, final BooleanSupplier save) {
         if (marker.exists()) return false;
         final Map<String, Found> found = new LinkedHashMap<>();
         final Set<String> open = new HashSet<>();
@@ -83,6 +83,8 @@ public final class CloudImport {
             if (active == null && device.has("active")) active = device.get("active")
                 .getAsString();
         }
+        // An old cache must not replace a board after its world copies have been reconciled.
+        for (final Graph g : plan.getGraphs()) if (g.isReconciledCloudCopy()) found.remove(g.getCloudKey());
         if (found.isEmpty()) return false;
 
         backUp.getAsBoolean();
@@ -128,8 +130,10 @@ public final class CloudImport {
             .noneMatch(Graph::isOpen))
             graphs.get(plan.getActiveIndex())
                 .setOpen(true);
-        mark(marker, found.size());
-        GtnhPlanner.LOG.info("Brought {} plans from the old cloud copy into this world", found.size());
+        if (save.getAsBoolean()) {
+            mark(marker, found.size());
+            GtnhPlanner.LOG.info("Brought {} plans from the old cloud copy into the library", found.size());
+        }
         return true;
     }
 
@@ -157,9 +161,19 @@ public final class CloudImport {
     }
 
     private static boolean isBlank(final Graph g) {
-        return g.getCloudKey() == null && g.nodes.isEmpty()
+        return "Slot 1".equals(g.getName()) && g.getCloudKey() == null
+            && g.getLocalId() == null
+            && g.getUnreadable() == null
+            && g.nodes.isEmpty()
             && g.getDrawers()
-                .isEmpty();
+                .isEmpty()
+            && g.notes.isEmpty()
+            && g.tasks.isEmpty()
+            && g.groups.isEmpty()
+            && g.boardGroups.isEmpty()
+            && g.getDescription()
+                .isEmpty()
+            && g.getIcon() == null;
     }
 
     private static JsonArray array(final JsonObject o, final String name) {
@@ -172,7 +186,7 @@ public final class CloudImport {
                 .mkdirs();
             Files.writeString(
                 marker.toPath(),
-                "Plans from the old cloud copy were brought into this world (" + plans + ").\n",
+                "Plans from the old cloud copy were brought into the library (" + plans + ").\n",
                 StandardCharsets.UTF_8);
         } catch (final IOException e) {
             GtnhPlanner.LOG.warn("Could not write {}; the import will run again next time", marker, e);

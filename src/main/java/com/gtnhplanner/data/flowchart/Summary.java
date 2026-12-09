@@ -400,12 +400,12 @@ public final class Summary extends GraphData {
     }
 
     /** Fold each port's effective flow into {@code into}, scaled to one chart cycle. */
-    private static void accumulate(final List<Port<?>> ports, final Map<Integer, Float> totals, final float scale,
+    private static void accumulate(final List<Port<?>> ports, final Map<Integer, Double> totals, final float scale,
         final Map<LineKey, Float> into) {
         for (int i = 0; i < ports.size(); i++) {
-            final Float total = totals.get(i);
+            final Double total = totals.get(i);
             if (total == null || total <= 0) continue;
-            into.merge(LineKey.ResourceKey.of(ports.get(i)), total * scale, Float::sum);
+            into.merge(LineKey.ResourceKey.of(ports.get(i)), (float) (total * scale), Float::sum);
         }
     }
 

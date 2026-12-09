@@ -36,7 +36,6 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 
-import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.hologram.Hologram;
 import com.gtnhplanner.hologram.HologramColors;
@@ -379,11 +378,8 @@ public final class HologramOverlay {
     private static boolean planGone(final Hologram h) {
         if (h.link == null || h.link.plan()
             .isEmpty()) return false;
-        final Plan plan = Plan.getInstance();
-        if (plan == null) return false;
-        for (final Graph g : plan.getGraphs()) if (g.isPlan(h.link.plan()) || h.link.plan()
-            .equals(g.planId())) return false;
-        return true;
+        return Plan.getInstance()
+            .resolveWorldLink(h.link) == null;
     }
 
     // region lines

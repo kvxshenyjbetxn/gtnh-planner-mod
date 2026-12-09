@@ -37,9 +37,9 @@ name (`plannh-dev-gtnh-crops-mobs`). A GregTech start can run its Gradle daemon 
 `GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx2g"` gives it a daemon of its own with room.
 
 On first launch it creates a creative superflat world `plannh-dev` (`-Dgtnhplanner.dev.world=name`, empty to stay on
-the main menu) and loads it automatically. Plans are saved per world, so notes and nodes persist across runs;
-with the game stopped, delete `run/client/saves/plannh-dev` (the world) and
-`run/client/saves/NEI/local/plannh-dev` (the plan) for a clean slate.
+the main menu) and loads it automatically. Plans persist in `run/client/gtnhplanner/plans.dat` across runs and
+worlds. For a clean slate, stop the game and move the shared save and any old plan files under
+`run/client/saves/NEI/` out of the dev instance.
 
 ## Endpoints
 

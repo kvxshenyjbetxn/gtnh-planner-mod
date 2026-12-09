@@ -49,7 +49,7 @@ public final class Serializer {
 
     /**
      * {@link #encode(Graph)} for a plan code or a chat link: screenshots stay as things but carry no picture, which
-     * would make the code huge (saves, undo and the account's copy keep them).
+     * would make the code huge (saves, undo and the account's copy keep them). World placements are private.
      */
     @Nonnull
     public static String encodeShared(final Graph graph) {
@@ -57,9 +57,9 @@ public final class Serializer {
     }
 
     @Nonnull
-    private static String encode(final Graph graph, final boolean pictures) {
+    private static String encode(final Graph graph, final boolean includeLocalData) {
         try {
-            final String json = GSON.toJson(graphToJson(graph, pictures));
+            final String json = GSON.toJson(graphToJson(graph, includeLocalData));
             final ByteArrayOutputStream baos = new ByteArrayOutputStream();
             try (final GZIPOutputStream gzip = new GZIPOutputStream(baos);
                 final OutputStreamWriter writer = new OutputStreamWriter(gzip, StandardCharsets.UTF_8)) {
@@ -151,6 +151,9 @@ public final class Serializer {
             if (!graph.isOpen()) slotObj.addProperty("open", false);
             if (graph.getCloudKey() != null) slotObj.addProperty("cloudKey", graph.getCloudKey());
             if (graph.getLocalId() != null) slotObj.addProperty("localId", graph.getLocalId());
+            if (graph.cloudCopy != Graph.CloudCopy.ORIGINAL) slotObj.add("cloudCopy", GSON.toJsonTree(graph.cloudCopy));
+            if (!graph.legacyWorlds.isEmpty()) slotObj.add("legacyWorlds", GSON.toJsonTree(graph.legacyWorlds));
+            if (!graph.formerLocalIds.isEmpty()) slotObj.add("formerLocalIds", GSON.toJsonTree(graph.formerLocalIds));
             if (!graph.getDescription()
                 .isEmpty()) slotObj.addProperty("description", graph.getDescription());
             if (graph.getIcon() != null) slotObj.addProperty("icon", graph.getIcon());
@@ -158,8 +161,10 @@ public final class Serializer {
             final boolean keep = graph.getUnreadable() != null && graph.nodes.isEmpty()
                 && graph.getDrawers()
                     .isEmpty();
-            if (keep) slotObj.addProperty("data", graph.getUnreadable());
-            else if (debug) slotObj.add("data", graphToJson(graph));
+            if (keep) {
+                slotObj.addProperty("data", graph.getUnreadable());
+                if (graph.unreadableWorld != null) slotObj.addProperty("unreadableWorld", graph.unreadableWorld);
+            } else if (debug) slotObj.add("data", graphToJson(graph));
             else slotObj.addProperty("data", encodeKept(graph));
             arr.add(slotObj);
         }
@@ -197,10 +202,8 @@ public final class Serializer {
      */
     @Nonnull
     public static Plan decodePlan(final String json) {
-        final Plan plan = GSON.fromJson(json, Plan.class);
-
-        // graphs need to be decoded
         final JsonObject root = GSON.fromJson(json, JsonObject.class);
+        final Plan plan = GSON.fromJson(root, Plan.class);
         if (root.has("graphs")) {
             for (final JsonElement elem : root.getAsJsonArray("graphs")) {
                 final JsonObject obj = elem.getAsJsonObject();
@@ -208,18 +211,18 @@ public final class Serializer {
                     .getAsString() : "";
                 // One unreadable chart costs that chart, not the save; the empty graph keeps slot
                 // numbering in place.
+                final String data = obj.get("data")
+                    .getAsString();
                 Graph graph;
                 try {
-                    graph = decode(
-                        obj.get("data")
-                            .getAsString());
+                    graph = decode(data);
                 } catch (final RuntimeException e) {
                     GtnhPlanner.LOG
                         .error("Slot '{}' could not be read; its data is kept and read again later", name, e);
                     graph = new Graph(name);
-                    graph.setUnreadable(
-                        obj.get("data")
-                            .getAsString());
+                    graph.setUnreadable(data);
+                    if (obj.has("unreadableWorld")) graph.unreadableWorld = obj.get("unreadableWorld")
+                        .getAsString();
                 }
                 graph.setName(name);
                 if (obj.has("open")) graph.setOpen(
@@ -234,6 +237,10 @@ public final class Serializer {
                 if (obj.has("localId")) graph.setLocalId(
                     obj.get("localId")
                         .getAsString());
+                final Graph.CloudCopy cloudCopy = GSON.fromJson(obj.get("cloudCopy"), Graph.CloudCopy.class);
+                if (cloudCopy != null) graph.cloudCopy = cloudCopy;
+                readStrings(obj.get("legacyWorlds"), graph.legacyWorlds);
+                readStrings(obj.get("formerLocalIds"), graph.formerLocalIds);
                 if (obj.has("description")) graph.setDescription(
                     obj.get("description")
                         .getAsString());
@@ -259,14 +266,20 @@ public final class Serializer {
                         graph.getZoom(),
                         graph.getPanX(),
                         graph.getPanY(),
-                        obj.get("data")
-                            .getAsString()));
+                        data));
                 plan.getGraphs()
                     .add(graph);
             }
         }
 
         return plan;
+    }
+
+    private static void readStrings(@Nullable final JsonElement value, final java.util.Set<String> out) {
+        if (value instanceof JsonArray values) for (final JsonElement entry : values) {
+            if (entry.isJsonPrimitive() && entry.getAsJsonPrimitive()
+                .isString()) out.add(entry.getAsString());
+        }
     }
 
     /**
@@ -332,7 +345,7 @@ public final class Serializer {
     }
 
     @Nonnull
-    private static JsonObject graphToJson(final Graph graph, final boolean pictures) {
+    private static JsonObject graphToJson(final Graph graph, final boolean includeLocalData) {
         final JsonObject root = new JsonObject();
 
         root.addProperty(
@@ -354,7 +367,16 @@ public final class Serializer {
         if (!graph.spareShares.isEmpty()) root.add("spareShares", spareSharesToJson(graph));
 
         final JsonArray nodesArray = new JsonArray();
-        for (final Node node : graph.getNodes()) nodesArray.add(nodeToJson(node));
+        for (final Node node : graph.getNodes()) {
+            final JsonObject entry = nodeToJson(node);
+            if (includeLocalData && !node.elsewhere.isEmpty()) {
+                final JsonObject other = new JsonObject();
+                node.elsewhere.forEach((world, links) -> other.add(world, linksToJson(links)));
+                entry.add("otherWorldLinks", other);
+            }
+            if (!includeLocalData) entry.remove("worldLinks");
+            nodesArray.add(entry);
+        }
         root.add("nodes", nodesArray);
 
         final JsonArray edgesArray = new JsonArray();
@@ -381,7 +403,7 @@ public final class Serializer {
         root.add("drawers", drawersArray);
 
         // The task board, as the shared plan spells it; absent when the plan has none.
-        Tasks.write(graph, root, pictures);
+        Tasks.write(graph, root, includeLocalData);
 
         return root;
     }
@@ -519,15 +541,7 @@ public final class Serializer {
         // Only for Exactly: a set count without it is Up to, as every save from before the rule reads.
         if (node.isMachineCountExact()) obj.addProperty("machineCountExact", true);
         if (node.group != null) obj.addProperty("group", node.group.toString());
-        if (!node.worldLinks.isEmpty()) {
-            final JsonArray links = new JsonArray();
-            for (final int[] l : node.worldLinks) {
-                final JsonArray at = new JsonArray();
-                for (final int v : l) at.add(new com.google.gson.JsonPrimitive(v));
-                links.add(at);
-            }
-            obj.add("worldLinks", links);
-        }
+        if (!node.worldLinks.isEmpty()) obj.add("worldLinks", linksToJson(node.worldLinks));
         if (!node.targetOutputRates.isEmpty()) {
             final JsonObject targets = new JsonObject();
             for (final Map.Entry<Integer, Double> t : node.targetOutputRates.entrySet()) {
@@ -632,6 +646,10 @@ public final class Serializer {
             }
         }
         readWorldLinks(obj.get("worldLinks"), node);
+        if (obj.get("otherWorldLinks") instanceof JsonObject other) {
+            other.entrySet()
+                .forEach(entry -> node.elsewhere.put(entry.getKey(), readLinks(entry.getValue())));
+        }
         // Read independently of every other key.
         readRates(obj.get("inputTargets"), node.targetInputRates);
         readRates(obj.get("targets"), node.targetOutputRates);
@@ -656,6 +674,16 @@ public final class Serializer {
     /** A node's saved world links ({@link #nodeToJson}'s {@code worldLinks}) onto it; nothing when there are none. */
     public static void readWorldLinks(@Nullable final JsonElement saved, final Node node) {
         node.worldLinks.addAll(readLinks(saved));
+    }
+
+    private static JsonArray linksToJson(final List<int[]> placements) {
+        final JsonArray links = new JsonArray();
+        for (final int[] placement : placements) {
+            final JsonArray at = new JsonArray();
+            for (final int coordinate : placement) at.add(new com.google.gson.JsonPrimitive(coordinate));
+            links.add(at);
+        }
+        return links;
     }
 
     /** Saved world links ({@link #nodeToJson}'s {@code worldLinks}); none when there are none. */

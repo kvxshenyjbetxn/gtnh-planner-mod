@@ -11,11 +11,11 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
 
 ## Remotes and branches
 
-- `origin` = github.com/jackwrichards/gtnh-planner-mod (ours; it was jackwrichards/PlanNH, a fork, until the rename),
-  `upstream` = github.com/sbancuz/PlanNH.
-- `main` is our trunk and the fork's default branch; it started from upstream `dev` (a0896df). The other branches
-  on the fork are untouched copies of upstream's. The plan is to gut and rebuild the codebase in our own image, so
-  upstream's branches, bugs and CI are not our concern; don't spend effort on them.
+- [`kvxshenyjbetxn/gtnh-planner-mod`](https://github.com/kvxshenyjbetxn/gtnh-planner-mod) is the active project and
+  this checkout's `origin`. Use its `main` branch as the base for contributions. File issues and publish releases in
+  that repository.
+- [`jackwrichards/gtnh-planner-mod`](https://github.com/jackwrichards/gtnh-planner-mod) is its historical parent.
+  The project traces back to [PlanNH](https://github.com/sbancuz/PlanNH).
 - Dev tooling lives in `src/main/java/com/gtnhplanner/dev/`, `tools/dev/` and `docs/`; it is wired in through
   `DevHarness.initIfDev()` in `ClientProxy#init`.
 
@@ -441,11 +441,11 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   for players only: no technical words at all, about 400 words (the owner, 2026-10-13). Everything technical goes in
   `.changelogs/<tag>-technical.md`, linked from the end of the notes: what was broken, what we did, numbers, and
   links to code lines and commits pinned to a SHA (never `main`), with the old code at the commit before the change.
-  Pictures: the owner takes them and pastes them into the draft on GitHub; the notes mark each place with a
-  `> 📷 **IMAGE N – ...**` line saying what to show. The fork's Actions have never run, so the tag builds nothing: run `./gradlew compatCheck`,
-  smoke-test the jar in the full pack, then build at the tag with a clean tree (`./gradlew build -x test`, so the jar takes the tag's version) and
-  `gh release create <tag> --repo jackwrichards/gtnh-planner-mod --draft --title "GTNH Planner <tag>" -F <notes>
-  build/libs/gtnhplanner-<tag>.jar` (plain `gh` picks upstream), for the owner to review and publish.
+  The notes mark screenshots with a `> 📷 **IMAGE N – ...**` line. Run `./gradlew compatCheck` and smoke-test the
+  jar in the full pack before releasing. Check the tag workflow in the active repository. For a manual release,
+  build at the tag with a clean tree (`./gradlew build -x test`) and create a draft for maintainer review with
+  `gh release create <tag> --repo kvxshenyjbetxn/gtnh-planner-mod --draft --title "GTNH Planner <tag>" -F <notes>
+  build/libs/gtnhplanner-<tag>.jar`.
 - The solver (`docs/design/solver-plan.md`: what it promises, what was wrong, the phases) is checked against
   goldens: `./gradlew test --tests '*SolverGoldenTest*' -Pbench=check` compares every corpus plan's whole answer
   (`src/test/resources/solver-corpus/`, plans exported with `call 'solvedump?dir=...'`) to the recorded one, with

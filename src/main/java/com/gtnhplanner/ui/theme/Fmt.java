@@ -1,6 +1,7 @@
 package com.gtnhplanner.ui.theme;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 
 /** Number and rate formatting for the board, following Factory Flow's rules so both apps read the same. */
@@ -30,21 +31,23 @@ public final class Fmt {
 
     private Fmt() {}
 
-    /** Below this a number is the solver's round-off and is shown as 0. */
-    private static final double NOTHING = 1e-6;
+    /** Smallest magnitude shown in the selected display unit. */
+    private static final double MIN_DISPLAY = 1e-6;
+    private static final MathContext TWO_DIGITS = new MathContext(2), THREE_DIGITS = new MathContext(3);
 
     /**
-     * Compact number: exact 0 (or round-off below a millionth) prints "0"; below 1 keeps 2 significant digits;
+     * Compact number: magnitudes below a millionth print "0"; below 1 keeps 2 significant digits;
      * otherwise 2 decimals (1 from 100, none from 1000 before the suffix steps in) with trailing zeros dropped, then
      * k, M, G... e.g. 6930 -> "6.93k".
      */
     public static String compact(final double value) {
-        if (value == 0 || Double.isNaN(value)) return "0";
+        if (!Double.isFinite(value)) return "0";
         final String sign = value < 0 ? "-" : "";
         double v = Math.abs(value);
-        // Below a millionth is the solver's round-off, not a rate: it reads as nothing.
-        if (v < NOTHING) return "0";
-        if (v < 1) return sign + strip(new BigDecimal(v).round(new java.math.MathContext(2)));
+        if (v < MIN_DISPLAY) return "0";
+        if (v < 1) return sign + strip(
+            BigDecimal.valueOf(v)
+                .round(TWO_DIGITS));
         int tier = 0;
         while (v >= 1000 && tier < SUFFIXES.length - 1) {
             v /= 1000;
@@ -67,19 +70,23 @@ public final class Fmt {
      * zoomed-out drawer ("167", "33.3", "33.3k"). Below 1 it keeps two, as {@link #compact} does.
      */
     public static String brief(final double value) {
-        if (value == 0 || Double.isNaN(value)) return "0";
+        if (!Double.isFinite(value)) return "0";
         final String sign = value < 0 ? "-" : "";
         double v = Math.abs(value);
-        // Below a millionth is the solver's round-off, not a rate: it reads as nothing.
-        if (v < NOTHING) return "0";
-        if (v < 1) return sign + strip(new BigDecimal(v).round(new java.math.MathContext(2)));
+        if (v < MIN_DISPLAY) return "0";
+        if (v < 1) return sign + strip(
+            BigDecimal.valueOf(v)
+                .round(TWO_DIGITS));
         int tier = 0;
         // 999.5 and up rounds to 1000, which reads as the next suffix.
         while (v >= 999.5 && tier < SUFFIXES.length - 1) {
             v /= 1000;
             tier++;
         }
-        return sign + strip(new BigDecimal(v).round(new java.math.MathContext(3))) + SUFFIXES[tier];
+        return sign + strip(
+            BigDecimal.valueOf(v)
+                .round(THREE_DIGITS))
+            + SUFFIXES[tier];
     }
 
     /** A per-second rate in the given unit, e.g. "900/hr"; fluids get " L" before the unit ("180k L/hr"). */
@@ -93,7 +100,7 @@ public final class Fmt {
      * zeros dropped; 100 or more rounds up to a whole number (you cannot build part of a machine at that scale).
      */
     public static String machines(final double count) {
-        if (count <= 0) return "0";
+        if (!Double.isFinite(count) || count <= 0) return "0";
         if (count < 0.001) return "<0.001";
         if (count >= 100) return Long.toString((long) Math.ceil(count - 1e-9));
         final int decimals = count < 1 ? 3 : count < 10 ? 2 : 1;

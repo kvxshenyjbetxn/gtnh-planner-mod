@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -161,17 +162,38 @@ public class Graph {
     @Nullable
     private String localId;
 
-    /** The id a link names this plan by: its cloud doc key, else its id on this computer. */
+    /** The world of the raw slot data, until its recipes can be read. */
+    @Nullable
+    String unreadableWorld;
+
+    /** Old world libraries that contained this board, for resolving links to separately edited copies. */
+    final Set<String> legacyWorlds = new LinkedHashSet<>();
+    /** Local ids still used by links to copies merged into this board. */
+    final Set<String> formerLocalIds = new LinkedHashSet<>();
+
+    enum CloudCopy {
+        ORIGINAL,
+        MERGED,
+        SEPARATE
+    }
+
+    CloudCopy cloudCopy = CloudCopy.ORIGINAL;
+
+    /** The id new links use. Each separately edited cloud copy gets a local id. */
     public String planId() {
-        if (cloudKey != null) return cloudKey;
+        if (cloudKey != null && cloudCopy != CloudCopy.SEPARATE) return cloudKey;
         if (localId == null) localId = UUID.randomUUID()
             .toString();
         return localId;
     }
 
-    /** Whether a link's plan id is this plan's (its cloud key, or the id it had before it went to the account). */
+    /** Whether this board uses or formerly used a link id. A cloud id may name multiple local copies. */
     public boolean isPlan(final String id) {
-        return !id.isEmpty() && (id.equals(cloudKey) || id.equals(localId));
+        return !id.isEmpty() && (id.equals(cloudKey) || id.equals(localId) || formerLocalIds.contains(id));
+    }
+
+    public boolean isReconciledCloudCopy() {
+        return cloudCopy != CloudCopy.ORIGINAL;
     }
 
     /** A line or two about the plan: its post's description. Saved with the slot. */
@@ -226,6 +248,7 @@ public class Graph {
 
     /** The solve version the solve caches above were built from. */
     private transient long solvedAt = -1;
+    private transient BalanceResult cachedBalance;
 
     /**
      * An imported plan whose cards may lie on each other (sized differently where it was made): the board pulls them
@@ -303,6 +326,9 @@ public class Graph {
         this.open = old.open;
         this.cloudKey = old.cloudKey;
         this.localId = old.localId;
+        this.cloudCopy = old.cloudCopy;
+        this.legacyWorlds.addAll(old.legacyWorlds);
+        this.formerLocalIds.addAll(old.formerLocalIds);
         pinList.clear();
         pinList.addAll(old.pinList);
     }
@@ -318,6 +344,9 @@ public class Graph {
         this.localId = replaced.localId;
         this.description = replaced.description;
         this.icon = replaced.icon;
+        this.cloudCopy = replaced.cloudCopy;
+        this.legacyWorlds.addAll(replaced.legacyWorlds);
+        this.formerLocalIds.addAll(replaced.formerLocalIds);
     }
 
     private void bumpVersion() {
@@ -370,6 +399,31 @@ public class Graph {
      */
     public void touchLayout() {
         editedAt = System.currentTimeMillis();
+        version = VERSIONS.incrementAndGet();
+    }
+
+    /** Switches the card placements to the current world without counting it as a plan edit. */
+    void switchPlacementWorld(final String from, final String to) {
+        if (from.equals(to)) return;
+        if (getUnreadable() != null && unreadableWorld == null) unreadableWorld = from;
+        boolean changed = false;
+        for (final Node node : nodes.values()) {
+            if (!node.worldLinks.isEmpty()) {
+                node.elsewhere.put(from, new ArrayList<>(node.worldLinks));
+                node.worldLinks.clear();
+                changed = true;
+            }
+            final List<int[]> here = node.elsewhere.remove(to);
+            if (here != null) {
+                node.worldLinks.addAll(here);
+                changed = true;
+            }
+        }
+        if (changed) invalidateSavedEncoding();
+    }
+
+    /** Updates cached board data without changing the plan's edit timestamp. */
+    void invalidateSavedEncoding() {
         version = VERSIONS.incrementAndGet();
     }
 
@@ -570,15 +624,14 @@ public class Graph {
      */
     public BalanceResult balance() {
         if (solvedAt != solveVersion) {
-            Plan.getInstance()
+            cachedBalance = Plan.getInstance()
                 .getSummary()
-                .recompute(this);
+                .recompute(this)
+                .balance();
             solvedAt = solveVersion;
             boundaryView = null;
         }
-        return Plan.getInstance()
-            .getSummary()
-            .balance();
+        return cachedBalance;
     }
 
     /**
@@ -586,8 +639,8 @@ public class Graph {
      * once per frame and the answer only moves when the chart does.
      */
     public List<BalanceView.Boundary> boundary() {
-        balance(); // drops a view built before the last edit
-        if (boundaryView == null) boundaryView = BalanceView.boundary(this);
+        final BalanceResult balance = balance(); // drops a view built before the last edit
+        if (boundaryView == null) boundaryView = BalanceView.boundary(this, balance);
         return boundaryView;
     }
 

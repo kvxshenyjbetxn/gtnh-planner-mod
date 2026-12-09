@@ -13,8 +13,9 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
   the board. Pick the machine; GregTech tiers, amps, coils and overclocks are worked out for you.
 - **A board that solves itself.** Set a rate on what you want, or pin a machine count, and every card's machine
   count and every wire's flow follow. Wires route themselves and hop where they cross.
-- **Your plans, kept on your computer.** Tabs are your open plans; every plan you make is kept in the Library's My
-  plans. Share one as a plan code, a plan file, a line in the game chat or a screenshot that carries it.
+- **Your plans, kept on your computer.** The Library's My plans and your open tabs are shared across worlds and
+  servers in the same Minecraft instance. Share a plan as a plan code, a plan file, a line in game chat or a
+  screenshot that carries it.
 - **Fully offline.** The planner makes no network connection of its own: no accounts, no online library, no update
   check.
 - **Client side only.** No server mod needed.
@@ -40,12 +41,19 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
 
 ## Credits
 
-GTNH Planner started as a fork of [PlanNH](https://github.com/sbancuz/PlanNH) by **Sbancuz**, with UI code by
-**[TheYoingLad](https://github.com/TheYoingLad)**. It has since been rebuilt and renamed, so the two never collide.
+- **PlanNH** was created by [Sbancuz](https://github.com/sbancuz), with UI code by
+  [TheYoingLad](https://github.com/TheYoingLad). [Original PlanNH project](https://github.com/sbancuz/PlanNH)
+- **GTNH Planner** grew out of Arodoid’s in-game planner work on a fork of PlanNH. It was rebuilt and renamed as
+  GTNH Planner. [Historical GTNH Planner repository](https://github.com/jackwrichards/gtnh-planner-mod)
+- **Current development** continues in
+  [`kvxshenyjbetxn/gtnh-planner-mod`](https://github.com/kvxshenyjbetxn/gtnh-planner-mod). Thanks to
+  [everyone who has contributed](https://github.com/kvxshenyjbetxn/gtnh-planner-mod/graphs/contributors).
 
 ## Feedback
 
-Bugs and development talk: the GTNH Planner thread on the GT New Horizons Discord, or an issue on this repository.
+Bugs and development talk: the GTNH Planner thread on the GT New Horizons Discord or
+[GitHub issues](https://github.com/kvxshenyjbetxn/gtnh-planner-mod/issues). Contributions go to
+[`main` in the active GTNH Planner repository](https://github.com/kvxshenyjbetxn/gtnh-planner-mod).
 
 ## License
 

@@ -267,9 +267,9 @@ public final class BoardScreen extends ModularScreen {
         // Under whatever heads the board: the toolbar of a plan, the header of a task board.
         final java.util.function.IntSupplier headH = () -> topBar.barHeight()
             + (session.showsTasks() ? com.gtnhplanner.ui.task.TaskBoardView.HEADER : toolbar.barHeight());
-        final NoticeBar notices = new NoticeBar(session, canvas)
+        final NoticeBar notices = new NoticeBar(canvas, () -> session.notices(library.shown()))
             .left(
-                () -> (session.showsTasks() ? 0 : rail.currentWidth()) + 6,
+                () -> (rail.isEnabled() ? rail.currentWidth() : 0) + 6,
                 com.cleanroommc.modularui.widget.sizer.Unit.Measure.PIXEL)
             .right(6)
             .top(() -> headH.getAsInt() + 4, com.cleanroommc.modularui.widget.sizer.Unit.Measure.PIXEL);
@@ -324,7 +324,6 @@ public final class BoardScreen extends ModularScreen {
         library.session = session;
         library.board = List.of(rail, railHandle);
         library.plan = List.of(mid, selectionBar, toolbar);
-        library.notices = notices;
         library.tasks = tasks;
         parts.put("picker", picker);
         parts.put("libraryView", library.view);
@@ -447,8 +446,6 @@ public final class BoardScreen extends ModularScreen {
         BoardSession session;
         /** What shows whenever the library is shut (and the plan has cards), and what only a plan's board shows. */
         List<com.cleanroommc.modularui.widget.Widget<?>> board = List.of(), plan = List.of();
-        /** The notices show with either kind of plan, and not over the library. */
-        com.cleanroommc.modularui.widget.Widget<?> notices;
         com.gtnhplanner.ui.task.TaskBoardView tasks;
         boolean open;
         /** Whether the task board was showing when the widgets were last set. */
@@ -479,7 +476,6 @@ public final class BoardScreen extends ModularScreen {
             final boolean taskBoard = !open && tasksShown;
             for (final com.cleanroommc.modularui.widget.Widget<?> w : board) w.setEnabled(!open && !tasksShown);
             for (final com.cleanroommc.modularui.widget.Widget<?> w : plan) w.setEnabled(!open && !taskBoard);
-            notices.setEnabled(!open);
             tasks.setEnabled(taskBoard);
             body.scheduleResize();
             // The floating keys take their place from the overview's width, which only a plan has: lay them out again.

@@ -3,6 +3,8 @@ package com.gtnhplanner.api;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -80,10 +82,8 @@ public final class PlanAPI {
      */
     private static void backUp(final File saveFile, final int plans) {
         final boolean fewer = lastSavedPlans >= 0 && plans < lastSavedPlans;
-        lastSavedPlans = plans;
         if (!saveFile.isFile() || backedUpThisSession && !fewer) return;
-        backedUpThisSession = true;
-        copyToBackups(saveFile, fewer ? "-before-delete" : "");
+        if (copyToBackups(saveFile, fewer ? "-before-delete" : "")) backedUpThisSession = true;
     }
 
     /**
@@ -120,9 +120,20 @@ public final class PlanAPI {
     }
 
     /** A save waiting for the writer: the file, what goes in it, and how many plans it holds. */
-    private record Pending(File file, com.google.gson.JsonObject tree, int plans) {}
+    private record Pending(File file, com.google.gson.JsonObject tree, int plans) {
 
-    private static final java.util.concurrent.atomic.AtomicReference<Pending> PENDING = new java.util.concurrent.atomic.AtomicReference<>();
+        Pending(final File file, final Plan plan) {
+            this(
+                file,
+                Serializer.planTree(plan),
+                plan.getGraphs()
+                    .size());
+        }
+    }
+
+    private static final AtomicReference<Pending> PENDING = new AtomicReference<>();
+    private static final AtomicBoolean WRITE_QUEUED = new AtomicBoolean();
+    private static volatile boolean saveFailed;
 
     /** Writes saves off the game thread, so an edit never waits on the disk; the newest save waiting wins. */
     private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors
@@ -146,13 +157,23 @@ public final class PlanAPI {
     public static void save() {
         // The tour's own plans are never written.
         if (Plan.sandboxed()) return;
-        final Pending save = new Pending(
-            getSaveFile(),
-            Serializer.planTree(Plan.getInstance()),
-            Plan.getInstance()
-                .getGraphs()
-                .size());
-        if (PENDING.getAndSet(save) == null) WRITER.execute(PlanAPI::writePending);
+        final Plan plan = Plan.getInstance();
+        if (plan.isSaveBlocked()) return;
+        PENDING.set(new Pending(getSaveFile(), plan));
+        retrySave();
+    }
+
+    public static boolean saveFailed() {
+        return saveFailed;
+    }
+
+    /** Schedules one attempt to write a waiting save without blocking the client. */
+    public static void retrySave() {
+        if (PENDING.get() == null || !WRITE_QUEUED.compareAndSet(false, true)) return;
+        WRITER.execute(() -> {
+            WRITE_QUEUED.set(false);
+            writePending();
+        });
     }
 
     /**
@@ -165,17 +186,17 @@ public final class PlanAPI {
     }
 
     /**
-     * Writes {@code plan} as this world's save now, on the calling thread (client thread), whatever plans are in hand.
+     * Writes the shared library now, on the calling thread (client thread).
      * False when it failed.
      */
     public static boolean saveLocal(final Plan plan) {
-        final Pending save = new Pending(
-            getSaveFile(),
-            Serializer.planTree(plan),
-            plan.getGraphs()
-                .size());
+        return saveLocal(getSaveFile(), plan);
+    }
+
+    static synchronized boolean saveLocal(final File file, final Plan plan) {
+        if (plan.isSaveBlocked()) return false;
         // Whatever was queued is older than this; the writer's queued task finds nothing left and ends.
-        PENDING.set(save);
+        PENDING.set(new Pending(file, plan));
         return writePending();
     }
 
@@ -183,7 +204,7 @@ public final class PlanAPI {
      * Writes the newest save waiting, if any: a backup first when one is due, then the file, replaced whole. True when
      * there was nothing to write or it went down.
      */
-    private static synchronized boolean writePending() {
+    static synchronized boolean writePending() {
         final Pending save = PENDING.getAndSet(null);
         if (save == null) return true;
         try {
@@ -203,39 +224,43 @@ public final class PlanAPI {
                     .toPath(),
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING,
                 java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            lastSavedPlans = save.plans();
+            saveFailed = false;
             return true;
         } catch (final Exception e) {
+            PENDING.compareAndSet(null, save);
+            saveFailed = true;
             GtnhPlanner.LOG.warn("Could not save the plans", e);
             return false;
         }
     }
 
-    /** The plans' folder for this world (or the game's, outside one). */
-    private static File folder(final String name) {
+    /** The folder for world data (or the game's folder, outside a world). */
+    public static File worldFolder() {
         final Minecraft mc = Minecraft.getMinecraft();
         final String worldName = NEIClientConfig.getWorldPath();
         if (worldName != null && !worldName.isEmpty())
-            return new File(mc.mcDataDir, "saves/NEI/" + worldName + "/" + name);
-        return new File(mc.mcDataDir, name);
+            return new File(mc.mcDataDir, "saves/NEI/" + worldName + "/gtnhplanner");
+        return new File(mc.mcDataDir, "gtnhplanner");
     }
 
-    /** The marker that says this world's save has been through the one-time import of old cloud plans. */
+    /** The marker for the shared library's one-time import of old cloud plans. */
     public static File getCloudImportMarker() {
-        return new File(folder("gtnhplanner"), CloudImport.MARKER);
+        return new File(getSaveFile().getParentFile(), CloudImport.MARKER);
     }
 
-    /** The holograms of this world, beside its plans. */
+    /** The holograms of this world. */
     public static File getHologramFile() {
-        return new File(folder("gtnhplanner"), "holograms.dat");
+        return new File(worldFolder(), "holograms.dat");
     }
 
     public static File getSaveFile() {
-        return new File(folder("gtnhplanner"), "plans.dat");
+        return new File(Minecraft.getMinecraft().mcDataDir, "gtnhplanner/plans.dat");
     }
 
     /** Where plans were kept before the mod was renamed: read while there is no save of the new name. */
     public static File getLegacySaveFile() {
-        return new File(folder("plannh"), "plannh.dat");
+        return new File(Minecraft.getMinecraft().mcDataDir, "plannh/plannh.dat");
     }
 
 }

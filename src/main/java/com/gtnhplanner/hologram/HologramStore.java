@@ -25,6 +25,7 @@ import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.api.PlanAPI;
 import com.gtnhplanner.cloud.map.PlanIds;
 import com.gtnhplanner.data.flowchart.Graph;
+import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.ui.world.PlanSnapshot;
 
 /**
@@ -200,14 +201,16 @@ public final class HologramStore {
      */
     public void refreshSummaries(final Graph graph, final PlanSnapshot snapshot) {
         if (!loaded || linkedCount == 0 || graph == null || snapshot == null) return;
+        final Plan library = Plan.loaded();
         boolean any = false;
         for (final Map<Long, Hologram> m : byDim.values()) for (final Hologram h : m.values()) {
             final com.gtnhplanner.data.flowchart.Tasks.Link link = h.link;
             if (link == null || link.plan()
-                .isEmpty()
-                || !(graph.isPlan(link.plan()) || link.plan()
-                    .equals(graph.planId())))
-                continue;
+                .isEmpty()) continue;
+            if (library != null && library.getGraphs()
+                .contains(graph)) {
+                if (library.resolveWorldLink(link) != graph) continue;
+            } else if (!graph.isPlan(link.plan())) continue;
             final java.util.UUID node = PlanIds.uuid(link.node());
             final PlanSnapshot.Card card = snapshot.cardOf(node);
             Summary next;
