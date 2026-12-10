@@ -34,7 +34,7 @@ A board straight from the game joins the corpus as `game/<name>`: with the dev g
 the boxes each wire joins, so it routes exactly as the board did). That is how to look into a spot someone points at
 in a screenshot: `-PbenchOnly='game/<name>'`, and `RouterTrace` with `-PprofileBoard='game/<name>' -Pcrop=...` for a close-up.
 `-Pstages` prints how long each step of Arrange takes. From a worktree, which has no website checkout beside it,
-`-PbenchFf=C:/Users/jack/gtnh-factory-flow` points the corpus at one (copy `run/client/library-downloads` and
+`-PbenchFf=<path-to-website-checkout>` points the corpus at one (copy `run/client/library-downloads` and
 `build/bench/boards` over too, for the whole corpus).
 
 `-Prouter.turn45=… -Prouter.turn90=… -Prouter.cross=… -Prouter.nearCost=… -Prouter.run=… -Prouter.rounds=…

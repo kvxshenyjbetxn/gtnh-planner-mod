@@ -3,9 +3,9 @@ name: Build and test
 
 on:
   pull_request:
-    branches: [ master, main, dev, development ]
+    branches: [ main, development ]
   push:
-    branches: [ master, main, dev, development ]
+    branches: [ main, development ]
 
 jobs:
   build-and-test:

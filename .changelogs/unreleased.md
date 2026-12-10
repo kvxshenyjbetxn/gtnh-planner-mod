@@ -4,6 +4,7 @@
 
 ## Better
 
+- The in-game mod list now credits both GTNH Planner and the original PlanNH.
 - Matching copies of old cloud plans merge when you upgrade. Their machine placements are kept by world.
 - If a plan fails to save, the planner tells you and lets you retry.
 
