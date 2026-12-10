@@ -13,8 +13,8 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
 
 - [`kvxshenyjbetxn/gtnh-planner-mod`](https://github.com/kvxshenyjbetxn/gtnh-planner-mod) is the active project and
   this checkout's `origin`. File issues and publish releases in that repository.
-- Start each change on a short-lived branch from `development` and target `development` in the PR. Use `main` for
-  releases. Follow the contributor and release workflow in [CONTRIBUTING.md](CONTRIBUTING.md).
+- Start each change on a short-lived branch from `development` and target `development` in the PR. Publish snapshot
+  prereleases from `development` and regular releases from `main`. Follow [CONTRIBUTING.md](CONTRIBUTING.md).
 - [`jackwrichards/gtnh-planner-mod`](https://github.com/jackwrichards/gtnh-planner-mod) is its historical parent.
   The project traces back to Sbancuz’s [PlanNH](https://github.com/GTNewHorizons/PlanNH).
 - Dev tooling lives in `src/main/java/com/gtnhplanner/dev/`, `tools/dev/` and `docs/`; it is wired in through
