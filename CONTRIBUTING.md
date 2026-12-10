@@ -25,10 +25,11 @@ For player-facing notes, copy the [release notes template](.changelogs/template.
 
 ### Regular release from main
 
-1. Prepare the versioned release notes on `development` through a release-preparation PR. Move the current entries
+1. Start a release branch from the `development` commit you want to ship. On that branch, move the current entries
    from `.changelogs/unreleased.md` into `.changelogs/<tag>.md` and reset the unreleased notes for the next version.
 2. Run the build and `./gradlew compatCheck`, and smoke-test the JAR in the full pack.
-3. Open a release PR from `development` into `main`. Use a merge commit so Git records which development commits shipped.
+3. Open one PR from the release branch into `main`, including the notes. Use a merge commit so Git records which
+   development commits shipped. Bring the merged notes and changelog reset back into `development`.
 4. Wait for **Build and test** to pass on the resulting `main` commit. Give it a new annotated version tag
    without the `-snapshot` suffix (for example, `0.2.0-beta.6` or `0.2.0`). The tag determines the JAR version.
    Push the tag and check [the release workflow](.github/workflows/release-tags.yml). If the tag arrived before
