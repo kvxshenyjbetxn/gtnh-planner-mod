@@ -1,17 +1,19 @@
 package com.gtnhplanner.data.flowchart;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
 import com.gtnhplanner.api.PlanAPI;
+import com.gtnhplanner.cloud.map.PlanIds;
 import com.gtnhplanner.cloud.map.game.GameCloud;
 import com.gtnhplanner.cloud.store.CloudImport;
 
+import codechicken.nei.NEIClientConfig;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -33,7 +35,14 @@ public class Plan {
     /** The slots' undo histories; transient, so a loaded plan starts with none. */
     private final transient UndoHistories histories = new UndoHistories();
 
-    private Plan() {}
+    private String placementWorld = "";
+    private final Set<String> importedWorldSaves = new HashSet<>();
+    private boolean cloudImportComplete;
+    private transient boolean saveBlocked;
+    @Nullable
+    private transient String placementPath;
+
+    Plan() {}
 
     /**
      * Opens a slot: it becomes the active one, with a tab. The one it replaces was open until now, and is stamped so.
@@ -226,6 +235,7 @@ public class Plan {
         if (INSTANCE == null) {
             INSTANCE = loadPlan();
         }
+        INSTANCE.refreshPlacementWorld();
         return INSTANCE;
     }
 
@@ -235,13 +245,14 @@ public class Plan {
      */
     @Nullable
     public static Plan loaded() {
+        if (INSTANCE != null) INSTANCE.refreshPlacementWorld();
         return INSTANCE;
     }
 
     /** The active graph if the plans are loaded, without loading or re-reading anything; null otherwise. */
     @Nullable
     public static Graph loadedActiveGraph() {
-        final Plan plan = INSTANCE;
+        final Plan plan = loaded();
         if (plan == null || plan.activeIndex < 0 || plan.activeIndex >= plan.graphs.size()) return null;
         return plan.graphs.get(plan.activeIndex);
     }
@@ -265,11 +276,9 @@ public class Plan {
         try {
             final Graph read = Serializer.decode(g.getUnreadable());
             read.setName(g.getName());
-            read.setOpen(g.isOpen());
-            read.setLastOpen(g.getLastOpen());
+            read.takeSlotOf(g);
             read.setEditedAt(g.getEditedAt());
-            read.setStats(g.getStats());
-            read.setCreatedAt(g.getCreatedAt());
+            read.switchPlacementWorld(g.unreadableWorld == null ? placementWorld : g.unreadableWorld, placementWorld);
             graphs.set(index, read);
             com.gtnhplanner.GtnhPlanner.LOG.info("Slot '{}' read on a second try", g.getName());
         } catch (final RuntimeException e) {
@@ -279,21 +288,33 @@ public class Plan {
     }
 
     private static Plan loadPlan() {
-        Plan plan = loadLocal();
-        if (plan == null) {
-            plan = new Plan();
-            plan.getGraphs()
-                .add(new Graph("Slot 1"));
-        }
-        // Plans made in the old cloud mode live only in its cache: each world takes them once.
+        final File mcDir;
         try {
-            final File mcDir = net.minecraft.client.Minecraft.getMinecraft().mcDataDir;
-            if (CloudImport.run(
+            final net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getMinecraft();
+            mcDir = client == null ? null : client.mcDataDir;
+        } catch (final LinkageError e) {
+            // Standalone graph calculations also use the transient summary.
+            return new Plan();
+        }
+        if (mcDir == null) return new Plan();
+        final String path = NEIClientConfig.getWorldPath();
+        final PlanStorage.Load loaded = PlanStorage.load(mcDir, GameCloud.worldKey(), path, GameCloud::worldKey);
+        final Plan plan = loaded.plan();
+        plan.placementPath = path == null ? "" : path;
+        if (loaded.migrated()) PlanAPI.saveLocal(plan);
+        if (plan.graphs.isEmpty()) plan.graphs.add(new Graph("Slot 1"));
+        // Plans made in the old cloud mode may live only in its cache.
+        try {
+            if (!plan.cloudImportComplete && !plan.saveBlocked) CloudImport.run(
                 plan,
                 mcDir,
                 PlanAPI.getCloudImportMarker(),
                 new GameCloud(),
-                () -> PlanAPI.backUpNow("-before-cloud-import"))) PlanAPI.saveLocal(plan);
+                () -> PlanAPI.backUpNow("-before-cloud-import"),
+                () -> {
+                    plan.cloudImportComplete = true;
+                    return PlanAPI.saveLocal(plan);
+                });
         } catch (final RuntimeException | LinkageError e) {
             com.gtnhplanner.GtnhPlanner.LOG.error("Could not bring over the old cloud plans", e);
         }
@@ -306,40 +327,106 @@ public class Plan {
         return plan;
     }
 
-    /** This world's own save, read now whatever plans are in hand; null when it has none. Client thread (NEI). */
+    void usePlacementWorld(final String world) {
+        if (placementWorld.equals(world)) return;
+        for (final Graph graph : graphs) graph.switchPlacementWorld(placementWorld, world);
+        placementWorld = world;
+    }
+
+    /** NEI can name the world after the board first loads. */
+    private void refreshPlacementWorld() {
+        if (placementPath == null || sandboxed()) return;
+        final String path = NEIClientConfig.getWorldPath();
+        if (path == null || path.isEmpty() || path.equals(placementPath)) return;
+        final String world = GameCloud.worldKey();
+        if (!placementWorld.equals(world)) {
+            usePlacementWorld(world);
+            for (final Graph graph : graphs) histories.forget(graph);
+        }
+        placementPath = path;
+    }
+
+    void restoreActiveIndex(final int index) {
+        activeIndex = index;
+    }
+
+    void selectOpenTab() {
+        final int open = mostRecentOpenExcept(-1);
+        if (open >= 0) activeIndex = open;
+    }
+
+    /** Resolves old task links using their board's original world when a cloud key names multiple copies. */
     @Nullable
-    public static Plan loadLocal() {
-        try {
-            File saveFile = PlanAPI.getSaveFile();
-            if (!saveFile.isFile()) saveFile = PlanAPI.getLegacySaveFile();
-            if (saveFile.isFile()) {
-                final String data = Files.readString(saveFile.toPath(), StandardCharsets.UTF_8);
-                return Serializer.decodePlan(data);
-            }
-        } catch (final Exception | Error ignored) {}
-        return null;
+    public Graph resolveLink(final Tasks.Link link, @Nullable final Graph holder) {
+        return resolveLink(link, holder, null);
+    }
+
+    /** Resolves a hologram link using the world where the hologram was placed. */
+    @Nullable
+    public Graph resolveWorldLink(final Tasks.Link link) {
+        return resolveLink(link, null, placementWorld);
+    }
+
+    public boolean hasPlanId(final String id) {
+        return graphs.stream()
+            .anyMatch(graph -> graph.isPlan(id));
+    }
+
+    @Nullable
+    private Graph resolveLink(final Tasks.Link link, @Nullable final Graph holder, @Nullable final String world) {
+        if (link.plan()
+            .isEmpty()) return holder;
+        final List<Graph> matches = graphs.stream()
+            .filter(graph -> graph.isPlan(link.plan()))
+            .toList();
+        if (matches.size() <= 1) return matches.isEmpty() ? null : matches.getFirst();
+        if (holder != null && matches.contains(holder)) return holder;
+        final List<Graph> fromWorld = matches.stream()
+            .filter(
+                graph -> world != null ? graph.legacyWorlds.contains(world)
+                    : holder != null && graph.legacyWorlds.stream()
+                        .anyMatch(holder.legacyWorlds::contains))
+            .toList();
+        if (fromWorld.size() == 1) return fromWorld.getFirst();
+        final var node = PlanIds.uuid(link.node());
+        final List<Graph> candidates = fromWorld.isEmpty() ? matches : fromWorld;
+        if (world != null && fromWorld.isEmpty()) {
+            // An already migrated save may lack source metadata. A unique placement still identifies its board.
+            final List<Graph> placed = candidates.stream()
+                .filter(graph -> {
+                    final Node card = graph.nodes.get(node);
+                    return card != null && !card.worldLinks.isEmpty();
+                })
+                .toList();
+            if (placed.size() == 1) return placed.getFirst();
+        }
+        final List<Graph> withCard = candidates.stream()
+            .filter(graph -> graph.nodes.containsKey(node))
+            .toList();
+        return withCard.size() == 1 ? withCard.getFirst() : null;
     }
 
     public static void unloadPlan() {
         leaveSandbox();
-        PlanAPI.save();
-        INSTANCE = null;
+        release();
     }
 
     /** Set when the plans were to be loaded afresh while the tour stood in for them: done once it ends. */
     private static boolean reloadAfterTour;
 
     /**
-     * Lets go of the plans in hand, saved first, so the next ask loads them from where they now come from: signing in
-     * or out changes that. During the tour, once it ends.
+     * Saves and releases the plans in hand for a fresh load. During the tour, this waits until it ends.
      */
     public static void reload() {
         if (aside != null) {
             reloadAfterTour = true;
             return;
         }
-        if (INSTANCE != null) PlanAPI.save();
-        INSTANCE = null;
+        release();
+    }
+
+    private static void release() {
+        if (INSTANCE != null && (INSTANCE.saveBlocked || PlanAPI.saveNow())) INSTANCE = null;
     }
 
     /** The player's plans, the tour's sandbox aside: the ones in hand, or null when none are loaded. */

@@ -45,12 +45,14 @@ public final class GameCloud implements CloudGame {
      */
     public static String worldKey() {
         final String path = NEIClientConfig.getWorldPath();
+        return worldKey(path, PlanAPI.worldFolder());
+    }
+
+    /** The same key for an older library found under a different NEI world folder. */
+    public static String worldKey(@Nullable final String path, final File worldFolder) {
         if (path == null || path.isEmpty()) return "";
         if (path.startsWith("remote/")) return "server:" + hash(path).substring(0, 16);
-        final File f = new File(
-            PlanAPI.getSaveFile()
-                .getParentFile(),
-            "world-id.txt");
+        final File f = new File(worldFolder, "world-id.txt");
         try {
             if (f.isFile()) {
                 final String id = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim();

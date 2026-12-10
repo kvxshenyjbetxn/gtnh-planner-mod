@@ -634,7 +634,7 @@ public final class Balancer {
             final long totalEnergy = Math.round(eutPerOp * durPerOp * count);
             if (durPerOp > totalDuration) totalDuration = durPerOp;
 
-            final Map<Integer, Float> effOuts = new HashMap<>(
+            final Map<Integer, Double> effOuts = new HashMap<>(
                 machine.outputs()
                     .size());
             for (int i = 0; i < machine.outputs()
@@ -643,12 +643,12 @@ public final class Balancer {
                     .get(i);
                 final double stackSize = out.amount();
                 if (stackSize <= 0) continue;
-                final float total = (float) (count * stackSize * out.chance() * out.multiplier() * throughputFactor);
+                final double total = count * stackSize * out.chance() * out.multiplier() * throughputFactor;
                 if (total <= 0) continue;
                 effOuts.put(i, total);
             }
 
-            final Map<Integer, Float> effIns = new HashMap<>(
+            final Map<Integer, Double> effIns = new HashMap<>(
                 machine.inputs()
                     .size());
             for (int i = 0; i < machine.inputs()
@@ -657,7 +657,7 @@ public final class Balancer {
                     .get(i);
                 final double stackSize = in.amount();
                 if (stackSize <= 0) continue;
-                final float total = (float) (count * stackSize * in.chance() * in.multiplier() * throughputFactor);
+                final double total = count * stackSize * in.chance() * in.multiplier() * throughputFactor;
                 if (total <= 0) continue;
                 effIns.put(i, total);
             }
@@ -704,7 +704,7 @@ public final class Balancer {
      * @param effectiveInputs  the same for inputs.
      */
     public record NodeBalance(double operations, double totalDurationTicks, long totalEnergy, double durationPerOp,
-        Map<Integer, Float> effectiveOutputs, Map<Integer, Float> effectiveInputs) {
+        Map<Integer, Double> effectiveOutputs, Map<Integer, Double> effectiveInputs) {
 
         /** Units per second through output {@code index} (0 when it carries nothing). */
         public double outputPerSecond(final int index) {
@@ -716,7 +716,7 @@ public final class Balancer {
             return perSecond(effectiveInputs.get(index));
         }
 
-        private double perSecond(@Nullable final Float perCycle) {
+        private double perSecond(@Nullable final Double perCycle) {
             if (perCycle == null) return 0;
             return perCycle * (double) Numerics.TICKS_PER_SECOND / (durationPerOp > 0 ? durationPerOp : 1);
         }

@@ -24,6 +24,7 @@ import org.lwjgl.util.glu.GLU;
 
 import com.gtnhplanner.cloud.map.PlanIds;
 import com.gtnhplanner.data.flowchart.Node;
+import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.data.flowchart.Tasks;
 import com.gtnhplanner.hologram.Hologram;
 import com.gtnhplanner.hologram.HologramStore;
@@ -340,28 +341,33 @@ public final class PlanOverlay {
      */
     @Nullable
     private Hologram hologramOf(final int dim, final Placed p) {
+        final Plan plan = Plan.loaded();
+        final PlanSnapshot snapshot = PlanSnapshot.latest();
+        if (plan == null || snapshot == null) return null;
         final HologramStore store = HologramStore.get();
         if (store.size() == 0) return null;
         final java.util.Map<UUID, List<Hologram>> by = linkedHolograms(store, dim);
         if (by.isEmpty()) return null;
-        Hologram hit = inside(by.get(p.card.id()), p);
+        Hologram hit = inside(by.get(p.card.id()), p, plan, snapshot);
         if (hit == null) for (final UUID id : p.card.nodeIds()) {
-            hit = inside(by.get(id), p);
+            hit = inside(by.get(id), p, plan, snapshot);
             if (hit != null) break;
         }
         return hit;
     }
 
     @Nullable
-    private static Hologram inside(@Nullable final List<Hologram> list, final Placed p) {
+    private static Hologram inside(@Nullable final List<Hologram> list, final Placed p, final Plan plan,
+        final PlanSnapshot snapshot) {
         if (list == null) return null;
         for (final Hologram h : list) {
-            if (h.x == p.x && h.y == p.y && h.z == p.z) return h;
-            if (h.x >= p.box[0] && h.x < p.box[3]
+            final boolean onBlock = h.x == p.x && h.y == p.y && h.z == p.z;
+            final boolean insideBox = h.x >= p.box[0] && h.x < p.box[3]
                 && h.y >= p.box[1]
                 && h.y < p.box[4]
                 && h.z >= p.box[2]
-                && h.z < p.box[5]) return h;
+                && h.z < p.box[5];
+            if ((onBlock || insideBox) && h.link != null && plan.resolveWorldLink(h.link) == snapshot.graph()) return h;
         }
         return null;
     }

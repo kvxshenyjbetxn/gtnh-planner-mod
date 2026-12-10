@@ -98,7 +98,7 @@ class CloudImportTest {
         final File marker = new File(dir, "world/gtnhplanner/" + CloudImport.MARKER);
         final AtomicInteger backups = new AtomicInteger();
 
-        assertTrue(CloudImport.run(plan, dir, marker, new TestGame(), () -> backups.incrementAndGet() > 0));
+        assertTrue(CloudImport.run(plan, dir, marker, new TestGame(), () -> backups.incrementAndGet() > 0, () -> true));
 
         assertEquals(1, backups.get());
         assertTrue(marker.isFile());
@@ -137,7 +137,8 @@ class CloudImportTest {
         assertEquals(cacheBefore, Files.readString(cacheFile.toPath()));
 
         // The second time (this world has the marker) nothing happens.
-        assertFalse(CloudImport.run(plan, dir, marker, new TestGame(), () -> backups.incrementAndGet() > 0));
+        assertFalse(
+            CloudImport.run(plan, dir, marker, new TestGame(), () -> backups.incrementAndGet() > 0, () -> true));
         assertEquals(1, backups.get());
         assertEquals(
             3,
@@ -149,7 +150,9 @@ class CloudImportTest {
     void anEmptyStarterSlotMakesWayAndEveryWorldGetsThePlansOnce() throws IOException {
         doc("acct", "u1:alpha", "Alpha", null, null);
         final Plan first = localPlan(new Graph("Slot 1"));
-        assertTrue(CloudImport.run(first, dir, new File(dir, "w1/" + CloudImport.MARKER), new TestGame(), () -> true));
+        assertTrue(
+            CloudImport
+                .run(first, dir, new File(dir, "w1/" + CloudImport.MARKER), new TestGame(), () -> true, () -> true));
         assertEquals(
             1,
             first.getGraphs()
@@ -165,7 +168,9 @@ class CloudImportTest {
                 .isOpen());
         // Another world has its own marker, so it gets them too.
         final Plan second = localPlan(new Graph("Slot 1"));
-        assertTrue(CloudImport.run(second, dir, new File(dir, "w2/" + CloudImport.MARKER), new TestGame(), () -> true));
+        assertTrue(
+            CloudImport
+                .run(second, dir, new File(dir, "w2/" + CloudImport.MARKER), new TestGame(), () -> true, () -> true));
         assertEquals(
             "Alpha",
             second.getGraphs()
@@ -174,17 +179,27 @@ class CloudImportTest {
     }
 
     @Test
+    void aFailedSaveLeavesTheImportEligibleForRetry() throws IOException {
+        doc("acct", "u1:alpha", "Alpha", null, null);
+        final File marker = new File(dir, CloudImport.MARKER);
+        assertTrue(CloudImport.run(localPlan(), dir, marker, new TestGame(), () -> true, () -> false));
+        assertFalse(marker.exists());
+        assertTrue(CloudImport.run(localPlan(), dir, marker, new TestGame(), () -> true, () -> true));
+        assertTrue(marker.isFile());
+    }
+
+    @Test
     void doesNothingAndMarksNothingWithoutACacheOrWhenNoneOfItReads() throws IOException {
         final Plan plan = localPlan(new Graph("Slot 1"));
         final File marker = new File(dir, "w/" + CloudImport.MARKER);
-        assertFalse(CloudImport.run(plan, dir, marker, new TestGame(), () -> true));
+        assertFalse(CloudImport.run(plan, dir, marker, new TestGame(), () -> true, () -> true));
         assertFalse(marker.exists());
         // A doc that is not a plan is skipped, the others still come over.
         write(new File(dir, "gtnhplanner/cloud/acct/docs/u1_bad/plan.json"), "{\"key\":\"u1:bad\",\"seq\":1}");
-        assertFalse(CloudImport.run(plan, dir, marker, new TestGame(), () -> true));
+        assertFalse(CloudImport.run(plan, dir, marker, new TestGame(), () -> true, () -> true));
         assertFalse(marker.exists());
         doc("acct", "u1:good", "Good", null, null);
-        assertTrue(CloudImport.run(plan, dir, marker, new TestGame(), () -> true));
+        assertTrue(CloudImport.run(plan, dir, marker, new TestGame(), () -> true, () -> true));
         assertEquals(
             "Good",
             plan.getGraphs()

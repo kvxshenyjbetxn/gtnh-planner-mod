@@ -1,7 +1,7 @@
-# Build prompt: the GTNH Planner rebuild, start to finish
+# GTNH Planner rebuild brief (archived)
 
-This is a complete brief for an engineer (human, Claude, or any other LLM agent) to build the new GTNH Planner planner
-from this repository. Read all of it before writing code. It is written to be pasted as a prompt.
+This brief records the six milestones of the October 2026 planner rebuild. For current development, see the
+[repository guide](../../AGENTS.md) and [contribution workflow](../../CONTRIBUTING.md).
 
 ## Status (2026-10-06)
 
@@ -18,10 +18,10 @@ dragged out of NEI drop onto the board: NEI carries a dragged item until the nex
 board, so `BoardScreen.onMousePressed` takes the drop itself.
 Wires route after Factory Flow's: eight directions with real 45-degree runs between ends 120 or more apart, straight
 runs out of and into ports, crossings priced high and ripped up and routed again within a time budget, heaviest
-wires first, and a quick pass (no rip-up) while a card is being dragged. `tools/dev/board-check.sh` checks the main flows end to end. If you are picking this up, the brief below is still
-the reference for how things are meant to work; what is left is this list.
+wires first, and a quick pass (no rip-up) while a card is being dragged. `tools/dev/board-check.sh` checks the main flows end to end.
 
-Known gaps:
+### Gaps recorded on 2026-10-06
+
 - Dropped on purpose (the owner, 2026-10-06): our own "What makes / uses this?" picker and "Replace the recipe".
   NEI already does the looking up: a port click opens NEI's page (R for an input, U for an output) and + wires the
   pick into that port; P does the same for any item; replacing a recipe is deleting it and adding another.
@@ -34,19 +34,17 @@ Known gaps:
 
 ---
 
-## Your job
+## Original brief
 
 You are rebuilding the user interface of **GTNH Planner**, an in-game production planner for the GT New Horizons modpack
 (Minecraft 1.7.10, Forge, client-side only). The new planner is a port of the recipe board from the owner's web
-app **GTNH Factory Flow** (gtnhplanner.com, source at `C:\Users\jack\gtnh-factory-flow`), restricted to its
+app **GTNH Factory Flow** (gtnhplanner.com), restricted to its
 **Solve mode**, dressed in NEI and GregTech's own GUI parts, and driving GTNH Planner's existing solver engine.
 
-Deliver it in the six milestones below. Each milestone ends with: tests green, the feature verified in the running
-game with the dev harness (screenshots you have looked at), a commit on `main`, and a short note to the owner.
+Each milestone called for passing tests and in-game verification with the dev harness and screenshots.
 
 ## Ground rules
 
-- Repo: `C:\Users\jack\GTNH Planner`, branch `main`, remote `origin` = the owner's fork. Commit and push finished work.
 - Read `CLAUDE.md` (working rules, build, dev loop) and `docs/design/board-solve-mode.md` (the design spec; it
   is the source of truth for what the board does). The mockups are on the design canvas linked from that spec;
   row 4 "Hybrid" is the chosen look.
@@ -197,5 +195,4 @@ Rules for the UI code:
 - `./gradlew test` green, `./gradlew spotlessApply` clean.
 - `tools/dev/mc.sh smoke` passes (and no GTNH Planner exception in the log).
 - You looked at screenshots of every new or changed element in the running game, with GregTech loaded.
-- Committed on `main` with a message that says what changed and why; pushed.
 - A short note to the owner: what works now, what to try, what is not done.

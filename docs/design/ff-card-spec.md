@@ -1,6 +1,6 @@
 # Factory Flow's recipe card, measured from its source
 
-What Factory Flow (`C:\Users\jack\gtnh-factory-flow`) actually draws for a recipe card in Solve mode, read from the
+What Factory Flow actually draws for a recipe card in Solve mode, read from the
 code (2026-10-06). Paths are in that repo. Numbers are FF board pixels at zoom 1 on a 380 px card; ours is 320, so
 multiply by 0.842. The default font is Inter.
 

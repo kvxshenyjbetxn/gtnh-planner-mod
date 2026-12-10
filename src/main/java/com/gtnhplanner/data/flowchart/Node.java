@@ -123,8 +123,7 @@ public class Node {
     public final List<int[]> worldLinks = new ArrayList<>();
 
     /**
-     * A shared plan's placements in other worlds, by world ({@code cloud/map/game/GameCloud.world}): kept, never shown,
-     * so the plan carries them. {@link #worldLinks} are this world's. Never in a local save.
+     * Placements in other worlds, keyed by GameCloud's world id. {@link #worldLinks} holds the current world's links.
      */
     public final transient java.util.SortedMap<String, List<int[]>> elsewhere = new java.util.TreeMap<>();
 

@@ -1428,10 +1428,8 @@ public final class BoardSession {
     /** The plan a link is on, among the player's plans; null when it is gone. */
     @Nullable
     public Graph planOf(final Tasks.Link link, final Graph holder) {
-        if (link.plan()
-            .isEmpty()) return holder;
-        for (final Graph g : slots()) if (g.isPlan(link.plan())) return g;
-        return null;
+        return Plan.getInstance()
+            .resolveLink(link, holder);
     }
 
     /** Shows a card on the open plan: the plan's board, the card centred and selected. */
@@ -1452,7 +1450,11 @@ public final class BoardSession {
         final Graph target = planOf(link, graph);
         if (target == null) {
             Sfx.DENY.play();
-            flash(Severity.WARN, "That plan is gone");
+            flash(
+                Severity.WARN,
+                Plan.getInstance()
+                    .hasPlanId(link.plan()) ? "This link could point to several copies. Link the card again."
+                        : "That plan is gone");
             return;
         }
         final UUID node = com.gtnhplanner.cloud.map.PlanIds.uuid(link.node());
@@ -1862,7 +1864,10 @@ public final class BoardSession {
             flash(Severity.ERROR, "That plan could not be copied");
             return;
         }
-        for (final Node n : copy.getNodes()) n.worldLinks.clear();
+        for (final Node n : copy.getNodes()) {
+            n.worldLinks.clear();
+            n.elsewhere.clear();
+        }
         copy.setName(from.getName() + " copy");
         plan.getGraphs()
             .add(copy);
@@ -2271,6 +2276,7 @@ public final class BoardSession {
             crop.y = farm.y;
             crop.group = farm.group;
             crop.worldLinks.addAll(farm.worldLinks);
+            crop.elsewhere.putAll(farm.elsewhere);
             graph.removeNode(farm.id);
             graph.addNode(crop);
         });
@@ -3555,16 +3561,38 @@ public final class BoardSession {
 
     /** The lines along the top: on the task board only a flash, since the solver's notices are about the board. */
     public List<Notice> notices() {
+        return notices(false);
+    }
+
+    List<Notice> notices(final boolean library) {
+        final Notice saving = saveNotice();
+        if (library) return saving == null ? List.of() : List.of(saving);
         final List<Notice> notices = showsTasks() ? List.of() : this.notices;
-        if (flash == null) return notices;
-        if (System.currentTimeMillis() > flashUntil) {
-            flash = null;
-            return notices;
-        }
-        final List<Notice> out = new ArrayList<>(notices.size() + 1);
-        out.add(flash);
+        if (flash != null && System.currentTimeMillis() > flashUntil) flash = null;
+        if (saving == null && flash == null) return notices;
+        final List<Notice> out = new ArrayList<>(notices.size() + 2);
+        if (saving != null) out.add(saving);
+        if (flash != null) out.add(flash);
         out.addAll(notices);
         return out;
+    }
+
+    private static final Notice SAVE_FAILED = new Notice(
+        Severity.ERROR,
+        "Could not save your plans. Your changes are waiting to be saved.",
+        List.of(),
+        "Retry",
+        PlanAPI::retrySave);
+    private static final Notice SAVE_BLOCKED = new Notice(
+        Severity.ERROR,
+        "Could not read plans.dat. Saving is disabled to protect the file.",
+        List.of());
+
+    @Nullable
+    private static Notice saveNotice() {
+        final Plan plan = Plan.player();
+        if (plan != null && plan.isSaveBlocked()) return SAVE_BLOCKED;
+        return PlanAPI.saveFailed() ? SAVE_FAILED : null;
     }
 
     private Notice flash;

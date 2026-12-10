@@ -749,8 +749,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                 .equals(model.node.id.toString())
                 && (link.plan()
                     .isEmpty()
-                    || session.graph()
-                        .isPlan(link.plan())))
+                    || com.gtnhplanner.data.flowchart.Plan.getInstance()
+                        .resolveWorldLink(link) == session.graph()))
                 Hyb.ring(-3, -3, CardLayout.W + 6, layout.height + 6, 2, Hyb.LIT);
             else Hyb.ring(
                 -4,

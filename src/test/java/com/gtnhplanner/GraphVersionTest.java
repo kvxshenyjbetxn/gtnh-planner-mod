@@ -64,6 +64,17 @@ class GraphVersionTest {
     }
 
     @Test
+    void solvingAnotherGraphDoesNotReplaceTheFirstGraphsBalance() {
+        final Graph first = GtnhFlowLoader.load("light_fuel")
+            .graph();
+        final Graph second = GtnhFlowLoader.load("mk1")
+            .graph();
+        final BalanceResult original = first.balance();
+        assertNotSame(original, second.balance());
+        assertSame(original, first.balance());
+    }
+
+    @Test
     @SuppressWarnings("deprecation")
     void markDirtyIsTouch() {
         final Graph graph = new Graph("x");

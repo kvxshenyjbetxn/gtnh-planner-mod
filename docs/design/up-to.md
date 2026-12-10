@@ -1,7 +1,7 @@
 # Up to: a machine count that is what you have
 
-Written 2026-10-17. The mod's side of the website's Up to rule. The website's `docs/up-to.md` (branch `up-to-card`,
-worktree `C:\Users\jack\ff-upto`) is the design both follow: the rule, how it reaches the engine, the guard, the push,
+Written 2026-10-17. The mod's side of the website's Up to rule. The website's `docs/up-to.md` on branch `up-to-card`
+describes the rule both follow, how it reaches the engine, the guard, the push,
 the read-out and the card. This file says where each part lives here, and what is done. The two solvers must give the
 same answer, as for every feature (`cross-repo-features.md`).
 

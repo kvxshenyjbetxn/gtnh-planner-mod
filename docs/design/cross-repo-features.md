@@ -2,7 +2,7 @@
 
 Written 2026-10-14 by adding buffer drawers (`buffer-drawers.md`) to both the mod and the website, start to finish. The
 mod is GTNH Planner (Java 25 downgraded to 8, Minecraft 1.7.10, this repo). The website is Factory Flow's one-mode board
-(Next.js and TypeScript, `C:\Users\jack\gtnh-ff-backport`, branch `mod-backport`). A copy of this file lives in the
+(Next.js and TypeScript, branch `mod-backport`). A copy of this file lives in the
 website at `docs/cross-repo-features.md`; change both together.
 
 ## How the two relate

@@ -2,6 +2,7 @@ package com.gtnhplanner.ui;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
@@ -31,13 +32,13 @@ final class NoticeBar extends Widget<NoticeBar> implements Interactable {
     /** Which card "Show me" went to last, per notice, for notices it walks through. */
     private final java.util.Map<String, Integer> turns = new java.util.HashMap<>();
 
-    private final BoardSession session;
     private final BoardCanvas canvas;
+    private final Supplier<List<Notice>> currentNotices;
     private int shownHeight = -1;
 
-    NoticeBar(final BoardSession session, final BoardCanvas canvas) {
-        this.session = session;
+    NoticeBar(final BoardCanvas canvas, final Supplier<List<Notice>> currentNotices) {
         this.canvas = canvas;
+        this.currentNotices = currentNotices;
         height(0);
     }
 
@@ -55,7 +56,7 @@ final class NoticeBar extends Widget<NoticeBar> implements Interactable {
 
     /** All the rows' height, with the count of the rest when there are more. */
     private int totalHeight() {
-        final List<Notice> notices = session.notices();
+        final List<Notice> notices = currentNotices.get();
         int h = 0;
         for (int i = 0; i < Math.min(notices.size(), MAX_ROWS); i++) h += row(notices.get(i)).height();
         return notices.size() > MAX_ROWS ? h + ROW : h;
@@ -92,9 +93,9 @@ final class NoticeBar extends Widget<NoticeBar> implements Interactable {
 
     @Override
     public void draw(final ModularGuiContext context, final WidgetThemeEntry<?> widgetTheme) {
-        final List<Notice> notices = session.notices();
+        final List<Notice> notices = currentNotices.get();
         final int w = getArea().width;
-        final int hover = isHovering() ? rowAt(localY()) : -1;
+        final int hover = isHovering() ? rowAt(localY(), notices) : -1;
         // An alarm blinks with its ring's card outlines (their cards may be off screen); steady in a picture.
         final boolean bright = com.gtnhplanner.ui.canvas.PlanPicture.drawing() || CardPaint.promptOn();
         int y = 0;
@@ -139,8 +140,7 @@ final class NoticeBar extends Widget<NoticeBar> implements Interactable {
     }
 
     /** The notice row at {@code y}, or -1. */
-    private int rowAt(final int y) {
-        final List<Notice> notices = session.notices();
+    private int rowAt(final int y, final List<Notice> notices) {
         int top = 0;
         for (int i = 0; i < Math.min(notices.size(), MAX_ROWS); i++) {
             final int rh = row(notices.get(i)).height();
@@ -155,7 +155,7 @@ final class NoticeBar extends Widget<NoticeBar> implements Interactable {
      * when none shows.
      */
     public int[] keyRect(final String label) {
-        final List<Notice> notices = session.notices();
+        final List<Notice> notices = currentNotices.get();
         int y = 0;
         for (int i = 0; i < Math.min(notices.size(), MAX_ROWS); i++) {
             final Notice n = notices.get(i);
@@ -172,8 +172,8 @@ final class NoticeBar extends Widget<NoticeBar> implements Interactable {
     @Override
     public Result onMousePressed(final int mouseButton) {
         if (mouseButton != 0) return Result.IGNORE;
-        final int row = rowAt(localY());
-        final List<Notice> notices = session.notices();
+        final List<Notice> notices = currentNotices.get();
+        final int row = rowAt(localY(), notices);
         if (row < 0) return Result.IGNORE;
         final Notice n = notices.get(row);
         final int rw = row(n).width();

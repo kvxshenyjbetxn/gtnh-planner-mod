@@ -62,8 +62,22 @@ class FmtTest {
     }
 
     @Test
+    void aSlowRateCanBeReadInALargerUnit() {
+        assertEquals("0/s", Fmt.rate(0.00000004, RateUnit.SECOND, false));
+        assertEquals("0.00014 L/hr", Fmt.rate(0.00000004, RateUnit.HOUR, true));
+        assertEquals("0.000005/t", Fmt.rate(0.0001, RateUnit.TICK, false));
+    }
+
+    @Test
+    void compactRoundsDecimalTiesAndHandlesNonfiniteValues() {
+        assertEquals("0.15", Fmt.compact(0.145));
+        assertEquals("0", Fmt.compact(Double.POSITIVE_INFINITY));
+    }
+
+    @Test
     void machineCountsUseFactoryFlowPrecision() {
         assertEquals("0", Fmt.machines(0));
+        assertEquals("<0.001", Fmt.machines(0.00000004));
         assertEquals("<0.001", Fmt.machines(0.0004));
         assertEquals("0.125", Fmt.machines(0.125));
         assertEquals("1", Fmt.machines(1.0));

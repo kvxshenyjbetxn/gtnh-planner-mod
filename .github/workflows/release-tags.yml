@@ -3,12 +3,64 @@ name: Release tagged build
 
 on:
   push:
-    tags: [ '*' ]
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-*'
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
+  verify-tag:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Verify the release tag and its branch build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_MARKED_SNAPSHOT: ${{ contains(github.event.head_commit.message, '[snapshot]') }}
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Expected a version tag such as 0.2.0 or 0.2.0-beta.6."
+            exit 1
+          fi
+
+          branch=main
+          if [[ "${GITHUB_REF_NAME,,}" == *-snapshot ]]; then
+            branch=development
+          elif [[ "$COMMIT_MARKED_SNAPSHOT" == true ]]; then
+            echo "::error::The GTNH publisher treats [snapshot] in the commit message as a prerelease. Use a -snapshot tag for a preview or choose a release commit without that marker."
+            exit 1
+          fi
+
+          # Fetch commit history for the two refs without checking out tagged code.
+          git init --quiet
+          git -c credential.helper='!gh auth git-credential' fetch --quiet --no-tags --filter=tree:0 \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            "refs/heads/$branch:refs/remotes/origin/$branch" "$GITHUB_REF:$GITHUB_REF"
+          tag_commit=$(git rev-parse "$GITHUB_REF^{commit}")
+          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::The tag no longer points to the commit that triggered this run."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$tag_commit" "refs/remotes/origin/$branch"; then
+            echo "::error::The tagged commit must be on $branch."
+            exit 1
+          fi
+
+          result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build-and-test.yml/runs" \
+            -f branch="$branch" -f event=push -f head_sha="$tag_commit" -F per_page=1 \
+            --jq '.workflow_runs[0].conclusion // "missing or in progress"')
+          if [[ "$result" != success ]]; then
+            echo "::error::Build and test on $branch is $result for $tag_commit. Re-run after it succeeds."
+            exit 1
+          fi
+
   release-tags:
-    uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/release-tags.yml@master
-    secrets: inherit
+    needs: verify-tag
+    permissions:
+      contents: write
+    uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/release-tags.yml@6e85640042e246a63f97dc2dd67993740014a3d8

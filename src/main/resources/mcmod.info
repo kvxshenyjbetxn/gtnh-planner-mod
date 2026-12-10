@@ -8,7 +8,7 @@
 		"mcversion": "${minecraftVersion}",
 		"updateUrl": "",
 		"authorList": ["Arodoid", "Sbancuz"],
-		"credits": "Built on PlanNH by Sbancuz (github.com/sbancuz/PlanNH).",
+		"credits": "Fork of Arodoid's GTNH Planner, based on PlanNH by Sbancuz with UI work by TheYoingLad.",
 		"logoFile": "gtnhplannerlogo.png",
 		"screenshots": [],
 		"parent": "",

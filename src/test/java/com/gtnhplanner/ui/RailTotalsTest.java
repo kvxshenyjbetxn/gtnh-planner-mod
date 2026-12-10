@@ -1,14 +1,22 @@
 package com.gtnhplanner.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+
+import com.gtnhplanner.data.flowchart.balancer.BalanceMode;
+import com.gtnhplanner.data.flowchart.balancer.BalanceResult;
+import com.gtnhplanner.data.flowchart.balancer.Balancer;
+import com.gtnhplanner.data.flowchart.balancer.SolveInput;
+import com.gtnhplanner.power.PowerRegistry;
 
 /**
  * The overview's lists ({@link RailTotals}), as the website's {@code rail-model.test.ts} has them: every machine and
@@ -76,6 +84,77 @@ class RailTotalsTest {
         assertEquals(List.of(new Line("plate", 0)), l.inputs());
         assertEquals(List.of(new Line("plate", 0)), l.outputs());
         assertEquals(List.of(new Line("plate", 2)), l.internal());
+    }
+
+    @Test
+    void aWiredDieselGeneratorDoesNotShowAFalseImport() {
+        final String diesel = "Cetane-Boosted Diesel";
+        final var generator = PowerRegistry.get("combustion-generator")
+            .compute(Map.of("tier", "LV", "fuel", diesel));
+        final UUID reactorId = new UUID(0, 1), generatorId = new UUID(0, 2);
+        final SolveInput.PortIn fuel = new SolveInput.PortIn(
+            generator.inputs()
+                .getFirst()
+                .perSecond(),
+            1,
+            1,
+            0,
+            diesel,
+            false);
+        final SolveInput.PortIn reactorOutput = new SolveInput.PortIn(10_000, 1, 1, 0, diesel, false);
+        final SolveInput.PortIn power = new SolveInput.PortIn(generator.euPerTick() * 20, 1, 1, 1, "EU", false);
+        final SolveInput.Machine reactor = new SolveInput.Machine(
+            reactorId,
+            "Reactor",
+            75,
+            0,
+            1,
+            List.of(),
+            List.of(reactorOutput),
+            false,
+            1,
+            Map.of(),
+            Map.of());
+        final SolveInput.Machine burner = new SolveInput.Machine(
+            generatorId,
+            "Generator",
+            20,
+            0,
+            1,
+            List.of(fuel),
+            List.of(power),
+            false,
+            1,
+            Map.of(0, 485_600.0 * 20),
+            Map.of());
+        final SolveInput input = new SolveInput(
+            BalanceMode.AUTO,
+            null,
+            List.of(reactor, burner),
+            List.of(new SolveInput.EdgeIn(new UUID(0, 3), reactorId, 0, generatorId, 0)),
+            List.of(),
+            List.of(),
+            Map.of());
+        final BalanceResult balance = Balancer.solve(input);
+        final BalanceResult.Solved solved = (BalanceResult.Solved) balance;
+        assertTrue(solved.auto().gatedSources.isEmpty());
+        final double made = balance.nodeBalances()
+            .get(reactorId)
+            .outputPerSecond(0);
+        final double used = balance.nodeBalances()
+            .get(generatorId)
+            .inputPerSecond(0);
+        assertEquals(made, used, 1e-8, "the connected machines carry the same solved diesel rate");
+        final RailTotals.Lines<Line> totals = lines(flow(diesel, made, used), keys(), keys(), List.of(), List.of());
+        assertEquals(List.of(), totals.inputs());
+        assertEquals(List.of(), totals.outputs());
+        assertEquals(List.of(new Line(diesel, Math.min(made, used))), totals.internal());
+    }
+
+    @Test
+    void aRealSmallImportStaysInTheOverview() {
+        final RailTotals.Lines<Line> totals = lines(flow("catalyst", 0, 0.00001), keys(), keys(), List.of(), List.of());
+        assertEquals(List.of(new Line("catalyst", 0.00001)), totals.inputs());
     }
 
     @Test

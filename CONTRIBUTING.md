@@ -14,13 +14,26 @@
 
 ## Releases
 
-1. Prepare the versioned release notes on `development` through a release-preparation PR. Move the current entries
+For player-facing notes, copy the [release notes template](.changelogs/template.md) to `.changelogs/<tag>.md`.
+
+### Preview from development
+
+1. Pick a commit with a successful **Build and test** run on `development`. To write your own preview notes,
+   include `.changelogs/<tag>.md` in that commit. Otherwise GitHub generates the notes.
+2. Push a new annotated version tag ending in `-snapshot`, such as `0.2.0-beta.6.preview.2-snapshot`, on that
+   commit. GitHub publishes the JARs as a **Pre-release**. Use a fresh tag for each preview.
+
+### Regular release from main
+
+1. Start a release branch from the `development` commit you want to ship. On that branch, move the current entries
    from `.changelogs/unreleased.md` into `.changelogs/<tag>.md` and reset the unreleased notes for the next version.
 2. Run the build and `./gradlew compatCheck`, and smoke-test the JAR in the full pack.
-3. Open a release PR from `development` into `main`. Use a merge commit so Git records which development commits shipped.
-4. Tag the resulting commit on `main` with the annotated release tag, following the existing naming scheme
-   (for example, `0.2.0-beta.6`). The tag determines the JAR version. Push the release tag and check
-   [the release workflow](.github/workflows/release-tags.yml).
+3. Open one PR from the release branch into `main`, including the notes. Use a merge commit so Git records which
+   development commits shipped. Bring the merged notes and changelog reset back into `development`.
+4. Wait for **Build and test** to pass on the resulting `main` commit. Give it a new annotated version tag
+   without the `-snapshot` suffix (for example, `0.2.0-beta.6` or `0.2.0`). The tag determines the JAR version.
+   Push the tag and check [the release workflow](.github/workflows/release-tags.yml). If the tag arrived before
+   CI finished, re-run the failed release job after CI passes.
 5. If publishing manually, build from the clean tagged checkout and attach the runtime JAR from `build/libs/`
    to a draft release for maintainer review.
 
