@@ -1,7 +1,7 @@
 # Holograms on real blocks
 
-The owner's idea (2026-12-05): bring the standalone Factory Holograms mod (`E:\dev\game\minecraft\FactoryHolograms`,
-mod id `factoryholograms`, client only) into the planner, so a machine already built in the world can carry a small
+The owner's idea (2026-12-05): bring the standalone Factory Holograms mod (mod id `factoryholograms`, client only)
+into the planner, so a machine already built in the world can carry a small
 panel saying what it does, taken from a card of a plan, or written by hand as in Factory Holograms. The planner's
 placed cards (`Node.worldLinks`, `PlanOverlay`) mark where a machine is to be built, on an empty spot with its ghost;
 a hologram sits on a real block that is already there and draws no ghost.

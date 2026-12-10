@@ -13,10 +13,10 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
 
 - [`kvxshenyjbetxn/gtnh-planner-mod`](https://github.com/kvxshenyjbetxn/gtnh-planner-mod) is the active project and
   this checkout's `origin`. File issues and publish releases in that repository.
-- Start each change on a short-lived branch from `development` and target `development` in the PR. Use `main` for
-  releases. Follow the contributor and release workflow in [CONTRIBUTING.md](CONTRIBUTING.md).
+- Start each change on a short-lived branch from `development` and target `development` in the PR. Publish snapshot
+  prereleases from `development` and regular releases from `main`. Follow [CONTRIBUTING.md](CONTRIBUTING.md).
 - [`jackwrichards/gtnh-planner-mod`](https://github.com/jackwrichards/gtnh-planner-mod) is its historical parent.
-  The project traces back to [PlanNH](https://github.com/sbancuz/PlanNH).
+  The project traces back to Sbancuz’s [PlanNH](https://github.com/GTNewHorizons/PlanNH).
 - Dev tooling lives in `src/main/java/com/gtnhplanner/dev/`, `tools/dev/` and `docs/`; it is wired in through
   `DevHarness.initIfDev()` in `ClientProxy#init`.
 
@@ -28,8 +28,8 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
 - All six porting steps are on `main` (2026-10-06) and the old `gui/` package is gone. `ui/` map: `BoardScreen`
   (top bar, notices), `OverviewRail` (the overview on the left), `BoardSession` (the open plan: every edit, undo,
   slots, solve hookup, notices, totals), `canvas/` (board, wires, port drags, arrange), `card/` (recipe card),
-  `drawer/`, `popup/` (menus, number and text boxes; recipes are looked up in NEI itself). Known gaps and next
-  steps are at the top of `docs/design/build-prompt.md`.
+  `drawer/`, `popup/` (menus, number and text boxes; recipes are looked up in NEI itself). The
+  [archived rebuild brief](docs/design/build-prompt.md) records the original milestones and the gaps at the time.
 - Everything must fit GTNH's defaults (1080p, GUI scale 4, the pack's NEI panel): a planner 440 board px wide at the
   gear's Normal Size and 330 at Large (`call 'window?w=1920&h=1080&scale=4&size=3'`; the dev game at scale 2 hides
   it). The top bar is one row that never wraps, as the website's (`ui/TopBar`, `TopBarFit`, pure and tested): the tabs give

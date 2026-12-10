@@ -1,5 +1,13 @@
 // Applied by gtnhgradle's AddonScriptModule alongside the standard convention scripts.
 
+processResources {
+    from('LICENSE')
+}
+
+tasks.named('sourcesJar') {
+    from('LICENSE')
+}
+
 test {
     // The layout benchmark (tag bench) runs only when asked: ./gradlew test -Pbench=<label> --tests '*LayoutBenchmark*'
     useJUnitPlatform {

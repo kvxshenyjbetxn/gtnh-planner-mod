@@ -1,6 +1,6 @@
 # Factory Flow's shared machines, and ours
 
-Factory Flow (`C:\Users\jack\gtnh-factory-flow`, `src/lib/model/shared-machine.ts`) lets one recipe card run several
+Factory Flow (`src/lib/model/shared-machine.ts`) lets one recipe card run several
 recipes that time-share one machine. Read from its source on 2026-10-07; FF board pixels.
 
 ## What FF does
