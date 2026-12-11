@@ -274,12 +274,18 @@ public class GTProvider implements PropertyProvider {
                     copyOf(r.mFluidInputs[i]),
                     r.mFluidInputChances != null ? r.mFluidInputChances[i] / GT_CHANCE_SCALE : 1.f));
         }
+        final double[] sparge = spargeOutputs(gthMap, r);
         for (int i = 0; i < r.mFluidOutputs.length; i++) {
-            node.outputs.add(
-                new Port<>(
-                    RecipePropertyAPI.FLUID,
-                    copyOf(r.mFluidOutputs[i]),
-                    r.mFluidOutputChances != null ? r.mFluidOutputChances[i] / GT_CHANCE_SCALE : 1.f));
+            final boolean rolled = sparge != null && i >= 1;
+            final FluidStack fluid = copyOf(rolled && i == 1 ? r.mFluidInputs[0] : r.mFluidOutputs[i]);
+            if (fluid == null) continue;
+            final Port<FluidStack> port = new Port<>(RecipePropertyAPI.FLUID, fluid,
+                r.mFluidOutputChances != null ? r.mFluidOutputChances[i] / GT_CHANCE_SCALE : 1.f);
+            if (rolled) {
+                fluid.amount = (int) Math.round(sparge[i - 1]);
+                port.setExactAmount(sparge[i - 1]);
+            }
+            node.outputs.add(port);
         }
 
         node.inputs.removeIf(p -> p.getValue() instanceof ItemStack stack && stack.getItem() instanceof ItemFluidDisplay);
@@ -290,6 +296,18 @@ public class GTProvider implements PropertyProvider {
             com.gtnhplanner.machines.game.MachineModels.readTgs(node, r, props);
 
         return props;
+    }
+
+    @Nullable
+    private static double[] spargeOutputs(final RecipeMap<?> map, final GTRecipe recipe) {
+        if (map == null || !"gt.recipe.lftr.sparging".equals(map.unlocalizedName) || recipe.mFluidInputs.length == 0
+            || recipe.mFluidInputs[0] == null
+            || recipe.mFluidOutputs.length < 3) return null;
+        final int gas = recipe.mFluidInputs[0].amount;
+        final int cap = recipe.getMetadataOrDefault(GTRecipeConstants.SPARGE_MAX_BYPRODUCT, 0);
+        return gas > 0 && cap > 0
+            ? com.gtnhplanner.machines.SpargeYields.expected(gas, cap, recipe.mFluidOutputs.length - 2)
+            : null;
     }
 
     @Nullable
