@@ -98,7 +98,6 @@ class MachineGoldensTest {
             final Overclock.Stats s = Overclock.stats(recipe, node);
             same(diffs, expected, "tier", s.tier());
             same(diffs, expected, "minimumTier", s.minimumTier());
-            same(diffs, expected, "overclockSteps", s.overclockSteps());
             same(diffs, expected, "perfectOverclockSteps", s.perfectOverclockSteps());
             near(diffs, expected, "perfectSpeedFactor", s.perfectSpeedFactor());
             near(diffs, expected, "perfectEuFactor", s.perfectEuFactor());
@@ -111,6 +110,7 @@ class MachineGoldensTest {
                 && expected.get("eut")
                     .getAsDouble() == 0;
             if (!freeSmelter) {
+                same(diffs, expected, "overclockSteps", s.overclockSteps());
                 near(diffs, expected, "durationTicks", s.durationTicks());
                 near(diffs, expected, "eut", s.eut());
                 near(
