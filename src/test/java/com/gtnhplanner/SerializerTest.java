@@ -19,9 +19,13 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.data.MachineProfile;
 import com.gtnhplanner.data.MachineProfileRegistry;
@@ -162,6 +166,86 @@ class SerializerTest {
                 .getNodes()
                 .isEmpty(),
             "and loads empty");
+    }
+
+    @Test
+    void aBadSlotHeaderStillUsesItsReadableGraphAndIdentity() {
+        final Graph donor = GtnhFlowLoader.load("mk1")
+            .graph();
+        final JsonObject entry = slot("Steel", Serializer.encode(donor));
+        entry.addProperty("localId", "mill");
+        entry.addProperty("lastOpen", "yesterday");
+        entry.addProperty("open", false);
+        final JsonObject root = new JsonObject();
+        final JsonArray entries = new JsonArray();
+        entries.add(entry);
+        root.add("graphs", entries);
+
+        final Plan plan = Serializer.decodePlan(root.toString());
+        final Graph steel = plan.getGraphs()
+            .getFirst();
+        assertEquals(donor.nodes.keySet(), steel.nodes.keySet());
+        assertEquals("Steel", steel.getName());
+        assertTrue(steel.isPlan("mill"));
+        assertFalse(steel.isOpen());
+        assertTrue(steel.hasRecoveryData());
+        assertEquals(
+            entry,
+            new JsonParser().parse(
+                Serializer.planTree(plan)
+                    .getAsJsonArray("graphs")
+                    .get(0)
+                    .getAsJsonObject()
+                    .get("originalSlot")
+                    .getAsString()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = { "null", "false", "\"old entry\"", "[]", "{}", "{\"data\":null}", "{\"data\":123}",
+            "{\"data\":[\"bad\"]}", "{\"name\":{},\"data\":{\"future\":null}}" })
+    void aMalformedMiddleEntrySurvivesRepeatedSaves(final String malformed) {
+        final JsonParser parser = new JsonParser();
+        final JsonElement original = parser.parse(malformed);
+        final JsonArray entries = new JsonArray();
+        final String good = Serializer.encode(new Graph());
+        entries.add(slot("First", good));
+        entries.add(original);
+        entries.add(slot("Last", good));
+        final JsonObject root = new JsonObject();
+        root.add("graphs", entries);
+        root.addProperty("activeIndex", 2);
+
+        Plan plan = Serializer.decodePlan(root.toString());
+        for (int save = 0; save < 2; save++) {
+            assertEquals(
+                List.of("First", "Slot 2", "Last"),
+                plan.getGraphs()
+                    .stream()
+                    .map(Graph::getName)
+                    .toList());
+            assertEquals(2, plan.getActiveIndex());
+            assertTrue(
+                plan.getGraphs()
+                    .get(1)
+                    .hasRecoveryData());
+            assertFalse(
+                plan.getGraphs()
+                    .get(2)
+                    .hasRecoveryData());
+            final String saved = Serializer.encodePlan(plan);
+            final JsonObject middle = parser.parse(saved)
+                .getAsJsonObject()
+                .getAsJsonArray("graphs")
+                .get(1)
+                .getAsJsonObject();
+            assertEquals(
+                original,
+                parser.parse(
+                    middle.get("originalSlot")
+                        .getAsString()));
+            plan = Serializer.decodePlan(saved);
+        }
     }
 
     @Test

@@ -3563,7 +3563,7 @@ public final class BoardSession {
     }
 
     List<Notice> notices(final boolean library) {
-        final Notice saving = saveNotice();
+        final Notice saving = saveNotice(library);
         if (library) return saving == null ? List.of() : List.of(saving);
         final List<Notice> notices = showsTasks() ? List.of() : this.notices;
         if (flash != null && System.currentTimeMillis() > flashUntil) flash = null;
@@ -3585,12 +3585,17 @@ public final class BoardSession {
         Severity.ERROR,
         "Could not read plans.dat. Saving is disabled to protect the file.",
         List.of());
+    private static final Notice DAMAGED_SLOT = new Notice(
+        Severity.WARN,
+        "This plan's library entry was damaged. Its original data is kept in plans.dat.",
+        List.of());
 
     @Nullable
-    private static Notice saveNotice() {
+    private Notice saveNotice(final boolean library) {
         final Plan plan = Plan.player();
         if (plan != null && plan.isSaveBlocked()) return SAVE_BLOCKED;
-        return PlanAPI.saveFailed() ? SAVE_FAILED : null;
+        if (PlanAPI.saveFailed()) return SAVE_FAILED;
+        return !library && graph.hasRecoveryData() ? DAMAGED_SLOT : null;
     }
 
     private Notice flash;

@@ -27,6 +27,37 @@ class PlanStorageTest {
     Path gameDir;
 
     @Test
+    void aMalformedSlotLeavesTheSharedLibraryWritable() throws IOException {
+        final Plan library = new Plan();
+        final Graph first = graph("Before", 1), last = graph("After", 3);
+        library.getGraphs()
+            .addAll(List.of(first, new Graph("Broken"), last));
+        library.setActiveIndex(2);
+        final var tree = Serializer.planTree(library);
+        tree.getAsJsonArray("graphs")
+            .get(1)
+            .getAsJsonObject()
+            .remove("data");
+        write("gtnhplanner/plans.dat", tree.toString());
+
+        final Plan loaded = load(LOCAL).plan();
+        assertFalse(loaded.isSaveBlocked());
+        assertEquals(2, loaded.getActiveIndex());
+        assertEquals(
+            first.nodes.keySet(),
+            loaded.getGraphs()
+                .getFirst().nodes.keySet());
+        assertTrue(
+            loaded.getGraphs()
+                .get(1)
+                .hasRecoveryData());
+        assertEquals(
+            last.nodes.keySet(),
+            loaded.getGraphs()
+                .getLast().nodes.keySet());
+    }
+
+    @Test
     void migratesOldWorldAndServerFilesIntoOneLibrary() throws IOException {
         final String local = "local/Test World", remote = "remote/test.server";
         final Plan first = new Plan();
