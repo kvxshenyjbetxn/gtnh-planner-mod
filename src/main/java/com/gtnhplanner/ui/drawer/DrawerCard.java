@@ -112,12 +112,12 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
 
     private float localX() {
         final BoardCanvas c = canvas();
-        return c == null ? -1 : c.worldX(getContext().getAbsMouseX()) - model.drawer.getX();
+        return c == null ? -1 : c.worldX(getContext().getAbsMouseX()) - c.shownX(drawerId, model.drawer.getX());
     }
 
     private float localY() {
         final BoardCanvas c = canvas();
-        return c == null ? -1 : c.worldY(getContext().getAbsMouseY()) - model.drawer.getY();
+        return c == null ? -1 : c.worldY(getContext().getAbsMouseY()) - c.shownY(drawerId, model.drawer.getY());
     }
 
     private static boolean in(final float x, final float y, final int rx, final int ry, final int rw, final int rh) {
@@ -187,12 +187,12 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
 
     private int screenX(final int lx) {
         final BoardCanvas c = canvas();
-        return c == null ? 0 : c.screenX(model.drawer.getX() + lx);
+        return c == null ? 0 : c.screenX(c.shownX(drawerId, model.drawer.getX()) + lx);
     }
 
     private int screenY(final int ly) {
         final BoardCanvas c = canvas();
-        return c == null ? 0 : c.screenY(model.drawer.getY() + ly);
+        return c == null ? 0 : c.screenY(c.shownY(drawerId, model.drawer.getY()) + ly);
     }
 
     // endregion
@@ -348,8 +348,14 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
         Hyb.rect(px, py, tw + 2 * pad, th + 2 * pad, 0xC0101114);
         Hyb.text(rate, px + pad, py + pad, cs, color);
         final BoardCanvas board = canvas();
-        if (board != null)
-            board.labelDrawer(m.label, m.drawer.getX(), m.drawer.getY(), W, H, m.kind == Drawer.Kind.SOURCE, m.rate);
+        if (board != null) board.labelDrawer(
+            m.label,
+            board.shownX(drawerId, m.drawer.getX()),
+            board.shownY(drawerId, m.drawer.getY()),
+            W,
+            H,
+            m.kind == Drawer.Kind.SOURCE,
+            m.rate);
     }
 
     public static String ruleLabel(final Drawer.Rule rule) {

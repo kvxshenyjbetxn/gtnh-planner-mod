@@ -51,6 +51,7 @@ final class WireLayer {
 
     private final BoardSession session;
     private List<Wire> wires = List.of();
+    private List<Wire> displayed = List.of();
     private long builtSignature = Long.MIN_VALUE, builtGeometry = Long.MIN_VALUE;
 
     /**
@@ -518,7 +519,11 @@ final class WireLayer {
      * alike, else each end that moved carried along with the corner next to it, the run between stretching.
      */
     private static List<int[]> stretched(final List<int[]> path, final int[] then, final int[] now) {
-        final int sdx = now[0] - then[0], sdy = now[1] - then[1], tdx = now[4] - then[4], tdy = now[5] - then[5];
+        return stretched(path, now[0] - then[0], now[1] - then[1], now[4] - then[4], now[5] - then[5]);
+    }
+
+    private static List<int[]> stretched(final List<int[]> path, final int sdx, final int sdy, final int tdx,
+        final int tdy) {
         final List<int[]> out = new ArrayList<>(path.size());
         for (final int[] p : path) out.add(new int[] { p[0], p[1] });
         final int last = out.size() - 1;
@@ -538,6 +543,46 @@ final class WireLayer {
             out.get(k)[1] += tdy;
         }
         return out;
+    }
+
+    /** The board and its hit tests see the glide. The minimap and exports use the committed routes. */
+    List<Wire> forDisplay(final List<Wire> routed, @Nullable final ArrangeGlide glide) {
+        if (glide == null) return displayed = routed;
+        final List<Wire> frame = new ArrayList<>(routed.size());
+        for (final Wire wire : routed) {
+            final UUID from, to;
+            if (wire.edge() != null) {
+                from = session.hostOf(wire.edge().sourceNodeId);
+                to = session.hostOf(wire.edge().targetNodeId);
+            } else {
+                final UUID node = session.hostOf(
+                    wire.link()
+                        .nodeId()),
+                    drawer = wire.drawer()
+                        .getId();
+                final boolean input = wire.drawer()
+                    .sideOf(wire.link());
+                from = input ? drawer : node;
+                to = input ? node : drawer;
+            }
+            final int dx = glide.offset(from, 0), dy = glide.offset(from, 1);
+            final int tx = glide.offset(to, 0), ty = glide.offset(to, 1);
+            if (dx == 0 && dy == 0 && tx == 0 && ty == 0) frame.add(wire);
+            else frame.add(
+                new Wire(
+                    wire.key(),
+                    wire.kind(),
+                    wire.edge(),
+                    wire.drawer(),
+                    wire.link(),
+                    wire.color(),
+                    wire.width(),
+                    wire.perSecond(),
+                    stretched(wire.path(), dx, dy, tx, ty),
+                    wire.resource(),
+                    com.gtnhplanner.data.flowchart.Waypoints.shifted(wire.stops(), dx, dy)));
+        }
+        return displayed = frame;
     }
 
     /** A wire not routed yet: square out of its source's side facing the target, across, and into the target. */
@@ -801,7 +846,7 @@ final class WireLayer {
     /** The dot under a board point, the topmost first; null for none. */
     @Nullable
     Dot dotAt(final float wx, final float wy) {
-        final List<Wire> wires = this.wires;
+        final List<Wire> wires = displayed;
         for (int k = wires.size() - 1; k >= 0; k--) {
             final Wire w = wires.get(k);
             if (w.stops()
@@ -1156,7 +1201,7 @@ final class WireLayer {
     /** The wire within a few world pixels of a point, topmost first. */
     @Nullable
     Wire hit(final float wx, final float wy) {
-        final List<Wire> wires = this.wires;
+        final List<Wire> wires = displayed;
         if (wires == hitFor && wx == hitX && wy == hitY) return hitWire;
         if (wires != gridFor) {
             hitGrid = new SegmentGrid(wires, WireLayer::tolerance);

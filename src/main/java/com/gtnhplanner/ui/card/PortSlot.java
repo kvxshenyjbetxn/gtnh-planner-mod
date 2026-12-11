@@ -215,8 +215,8 @@ public final class PortSlot extends Widget<PortSlot>
         if (layout == null || canvas == null || model == null) return false;
         final CardModel.PortView view = view();
         if (view == null || !card.showsControls(section, view)) return false;
-        final float x = canvas.worldX(getContext().getAbsMouseX()) - model.node.x;
-        final float y = canvas.worldY(getContext().getAbsMouseY()) - model.node.y;
+        final float x = canvas.worldX(getContext().getAbsMouseX()) - canvas.shownX(card.nodeId, model.node.x);
+        final float y = canvas.worldY(getContext().getAbsMouseY()) - canvas.shownY(card.nodeId, model.node.y);
         final int cy = CardLayout.ctrlY(layout.rowY(section, output, index));
         return x >= cx - 1 && x < cx + cw + 1 && y >= cy - 1 && y < cy + CardLayout.CTRL_H + 1;
     }
@@ -232,7 +232,7 @@ public final class PortSlot extends Widget<PortSlot>
         // The card's own node places it (a shared machine's other recipes keep positions of their own).
         final CardModel model = card.model();
         if (layout == null || canvas == null || model == null || !layout.hasExtra(section, output, index)) return false;
-        final float y = canvas.worldY(getContext().getAbsMouseY()) - model.node.y;
+        final float y = canvas.worldY(getContext().getAbsMouseY()) - canvas.shownY(card.nodeId, model.node.y);
         return y >= layout.rowY(section, output, index) + CardLayout.ROW;
     }
 

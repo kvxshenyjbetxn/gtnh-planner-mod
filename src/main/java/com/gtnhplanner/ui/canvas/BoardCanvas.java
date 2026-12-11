@@ -178,6 +178,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final boolean picture = PlanPicture.drawing();
         for (final com.gtnhplanner.data.flowchart.BoardGroup g : open) com.gtnhplanner.ui.group.GroupPaint.body(
             g,
+            shownX(g.getId(), g.getX()),
+            shownY(g.getId(), g.getY()),
             !picture && g.getId()
                 .equals(dropGroup),
             !picture && g.getId()
@@ -318,6 +320,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         for (final com.gtnhplanner.data.flowchart.BoardGroup b : shown) {
             final com.gtnhplanner.ui.group.GroupCard card = new com.gtnhplanner.ui.group.GroupCard(session, b.getId());
             groupCards.put(b.getId(), card);
+            card.transform((w, stack) -> glideWidget(b.getId(), w, stack, 0));
             child(card);
             adding.add(card);
         }
@@ -332,6 +335,9 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         for (final UUID id : order) {
             final com.gtnhplanner.ui.note.NoteCard note = new com.gtnhplanner.ui.note.NoteCard(session, id);
             notes.put(id, note);
+            final int pad = g.notes.get(id)
+                .isDrawing() ? com.gtnhplanner.ui.note.DrawingGrips.PAD : 0;
+            note.transform((w, stack) -> glideWidget(id, w, stack, pad));
             child(note);
             adding.add(note);
         }
@@ -340,6 +346,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             if (com.gtnhplanner.ui.group.GroupEdits.hidden(g, model.drawer)) continue;
             final DrawerCard drawer = new DrawerCard(session, model.drawer.getId());
             drawers.put(model.drawer.getId(), drawer);
+            drawer.transform((w, stack) -> glideWidget(w.drawerId, w, stack, 0));
             child(drawer);
             adding.add(drawer);
         }
@@ -350,6 +357,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             if (!host.equals(model.node.id)) continue;
             if (com.gtnhplanner.ui.group.GroupEdits.hidden(g, model.node)) continue;
             final RecipeCard card = new RecipeCard(session, host);
+            card.transform((w, stack) -> glideWidget(host, w, stack, 0));
             for (final UUID section : session.sectionsOf(host)) cards.put(section, card);
             child(card);
             adding.add(card);
@@ -424,7 +432,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         stepPanGlide();
         if (panning && !boxing || middlePan) samplePan();
         collectArrange();
-        stepGlide();
+        stepArrangeGlide(System.currentTimeMillis());
         stepMoveGlide();
         stepLift();
         stepGhostWire();
@@ -526,10 +534,11 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         }
         final boolean timed = com.gtnhplanner.dev.DevPerf.on();
         final long started = timed ? System.nanoTime() : 0;
-        routed = wires.wires(cards, drawers, moveStart != null || glideStart >= 0 || lifting || dotMoved);
+        routed = wires.wires(cards, drawers, moveStart != null || lifting || dotMoved);
+        final List<WireLayer.Wire> displayed = wires.forDisplay(routed, activeGlide());
         wires.hot(dotPress != null ? dotInHand() : hoveredDot());
         final long drawing = timed ? System.nanoTime() : 0;
-        wires.draw(routed, session.lit(), graph().getZoom() * com.gtnhplanner.ui.PlannerScale.board());
+        wires.draw(displayed, session.lit(), graph().getZoom() * com.gtnhplanner.ui.PlannerScale.board());
         // A port in hand is not on the plan yet: the minimap and the world see it once it is put down.
         if (!lifting) publishSnapshot(routed);
         if (timed) {
@@ -819,19 +828,20 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final IWidget focused = located == null || located.getElement() == null || !located.getElement()
             .isValid() ? null : located.getElement();
         final List<IWidget> out = new ArrayList<>();
-        for (final IWidget w : candidates(all, x0, y0, x1, y1, focused)) {
+        // During Arrange a widget can cross the viewport before reaching its indexed destination.
+        for (final IWidget w : activeGlide() != null ? all : candidates(all, x0, y0, x1, y1, focused)) {
             final boolean seen;
             if (w instanceof final RecipeCard card) {
                 final Node n = card.model() != null ? card.model().node : graph().nodes.get(card.nodeId);
                 final float h = card.layout() != null ? card.layout().height : 300;
-                seen = n == null || n.x < x1 && n.x + CardLayout.W > x0 && n.y < y1 && n.y + h > y0
+                final int x = n == null ? 0 : shownX(card.nodeId, n.x), y = n == null ? 0 : shownY(card.nodeId, n.y);
+                seen = n == null || x < x1 && x + CardLayout.W > x0 && y < y1 && y + h > y0
                     || raised.contains(card.nodeId)
                     || isCarried(card.nodeId);
             } else if (w instanceof final DrawerCard drawer) {
                 final Drawer d = drawer.model() != null ? drawer.model().drawer : graph().getDrawer(drawer.drawerId);
-                seen = d == null || d.getX() < x1 && d.getX() + DrawerCard.W > x0
-                    && d.getY() < y1
-                    && d.getY() + DrawerCard.H > y0
+                final int x = d == null ? 0 : shownX(drawer.drawerId, d.getX()), y = d == null ? 0 : shownY(drawer.drawerId, d.getY());
+                seen = d == null || x < x1 && x + DrawerCard.W > x0 && y < y1 && y + DrawerCard.H > y0
                     || raised.contains(drawer.drawerId)
                     || isCarried(drawer.drawerId);
             } else seen = true;
@@ -999,6 +1009,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         if (!moveStarted) {
             // A press that has not gone anywhere yet is still a click.
             if (Math.max(Math.abs(rawX), Math.abs(rawY)) < DRAG_SLOP) return;
+            glide = null;
             moveStarted = true;
             Sfx.LIFT.play();
         }
@@ -2716,6 +2727,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
 
     private static final long CAMERA_MS = 160;
     private long cameraStart = -1;
+    private long cameraView;
     private float fromZoom, toZoom, fromWX, fromWY, toWX, toWY, cameraSX, cameraSY;
 
     /**
@@ -2735,6 +2747,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         cameraSX = sx;
         cameraSY = sy;
         cameraStart = System.currentTimeMillis();
+        cameraView = session.viewRevision();
     }
 
     /**
@@ -2750,6 +2763,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     }
 
     private void stepCamera() {
+        if (cameraView != session.viewRevision()) cameraStart = -1;
         if (cameraStart < 0) return;
         final float t = Math.min(1, (System.currentTimeMillis() - cameraStart) / (float) CAMERA_MS);
         final float e = 1 - (1 - t) * (1 - t) * (1 - t);
@@ -2888,7 +2902,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         arrangeCancelled = false;
         arrangeProgress = null;
         arrangeShown = 0;
-        arrangeGraph = g;
+        arrangeView = session.viewRevision();
         arrangeJob = ARRANGER.submit(
             () -> com.gtnhplanner.layout.arrange.Arrange.arrange(
                 new com.gtnhplanner.layout.arrange.Arrange.Input(
@@ -2908,8 +2922,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
      */
     @Nullable
     private java.util.concurrent.Future<com.gtnhplanner.layout.arrange.Arrange.Result> arrangeJob;
-    @Nullable
-    private Graph arrangeGraph;
+    private long arrangeView;
     private volatile com.gtnhplanner.layout.arrange.Arrange.Progress arrangeProgress;
     private volatile boolean arrangeCancelled;
     /** How far the key says it has got (it never goes back, though the two polishes report in turn). */
@@ -2985,14 +2998,17 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             return;
         }
         // Another plan came up meanwhile: this one's places are not for it.
-        if (graph() != arrangeGraph) return;
+        if (arrangeView != session.viewRevision()) return;
         com.gtnhplanner.GtnhPlanner.LOG
             .info("[arrange] chose the {} layout, {} points", result.chosen(), Math.round(result.points()));
+        applyArrange(result.positions(), System.currentTimeMillis());
+    }
+
+    void applyArrange(final Map<String, com.gtnhplanner.layout.arrange.Point> positions, final long now) {
         final Graph g = graph();
         // Where everything is now, and where it goes (cards and drawers made since keep their places).
         final java.util.Map<UUID, int[]> from = new HashMap<>(), to = new HashMap<>(), groupMoves = new HashMap<>();
-        for (final java.util.Map.Entry<String, com.gtnhplanner.layout.arrange.Point> e : result.positions()
-            .entrySet()) {
+        for (final java.util.Map.Entry<String, com.gtnhplanner.layout.arrange.Point> e : positions.entrySet()) {
             final UUID id = UUID.fromString(e.getKey());
             final int[] at = { (int) Math.round(
                 e.getValue()
@@ -3022,16 +3038,13 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             to.put(id, at);
         }
         if (to.isEmpty()) return;
-        // One undoable step with the final places, then rewind and let everything glide there.
+        // Positions and steering dots go into the same history entry and save.
         session.editLayout(() -> {
             place(to);
             Waypoints.afterArrange(g, groupMoves);
         });
         Sfx.SWEEP.play();
-        place(from);
-        glideFrom = from;
-        glideTo = to;
-        glideStart = System.currentTimeMillis();
+        glide = new ArrangeGlide(session.viewRevision(), now, from, to);
         int bx0 = Integer.MAX_VALUE, by0 = Integer.MAX_VALUE, bx1 = Integer.MIN_VALUE, by1 = Integer.MIN_VALUE;
         for (final java.util.Map.Entry<UUID, int[]> e : to.entrySet()) {
             final RecipeCard card = cards.get(e.getKey());
@@ -3059,9 +3072,31 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         return b == null ? null : new int[] { b.getX(), b.getY() };
     }
 
-    private static final long GLIDE_MS = 250;
-    private java.util.Map<UUID, int[]> glideFrom, glideTo;
-    private long glideStart = -1;
+    @Nullable
+    private ArrangeGlide glide;
+
+    void stepArrangeGlide(final long now) {
+        if (glide != null && !glide.advance(session.viewRevision(), now)) glide = null;
+    }
+
+    @Nullable
+    private ArrangeGlide activeGlide() {
+        return glide != null && glide.belongsTo(session.viewRevision()) && !PlanPicture.drawing() ? glide : null;
+    }
+
+    public int shownX(final UUID id, final int x) {
+        return activeGlide() == null ? x : glide.position(id, 0, x);
+    }
+
+    public int shownY(final UUID id, final int y) {
+        return activeGlide() == null ? y : glide.position(id, 1, y);
+    }
+
+    private void glideWidget(final UUID id, final IWidget widget, final IViewportStack stack, final int pad) {
+        if (activeGlide() == null) return;
+        final int x = widget.getArea().rx + pad, y = widget.getArea().ry + pad;
+        stack.translate(glide.position(id, 0, x) - x, glide.position(id, 1, y) - y);
+    }
 
     /** Puts cards and drawers at the given places, widgets included. */
     private void place(final java.util.Map<UUID, int[]> at) {
@@ -3108,26 +3143,6 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         }
         placedMoves++;
         wires.moved();
-    }
-
-    /** One frame of the arrange glide; at the end everything sits exactly where it was arranged. */
-    private void stepGlide() {
-        if (glideStart < 0) return;
-        final float t = Math.min(1, (System.currentTimeMillis() - glideStart) / (float) GLIDE_MS);
-        final float e = 1 - (1 - t) * (1 - t) * (1 - t);
-        final java.util.Map<UUID, int[]> at = new HashMap<>();
-        for (final java.util.Map.Entry<UUID, int[]> f : glideFrom.entrySet()) {
-            final int[] a = f.getValue(), b = glideTo.get(f.getKey());
-            at.put(
-                f.getKey(),
-                new int[] { Math.round(a[0] + (b[0] - a[0]) * e), Math.round(a[1] + (b[1] - a[1]) * e) });
-        }
-        place(at);
-        if (t >= 1) {
-            glideStart = -1;
-            graph().touchLayout();
-            com.gtnhplanner.api.PlanAPI.save();
-        }
     }
 
     /** Frames every card and drawer on the board. */

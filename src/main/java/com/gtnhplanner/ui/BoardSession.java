@@ -59,6 +59,9 @@ public final class BoardSession {
     private static BoardSession current;
 
     private Graph graph;
+    /** Changes when the board closes or adopts a graph, even for two visits to the same tab. */
+    private long viewRevision;
+
     private long seenVersion = Long.MIN_VALUE;
     private BalanceResult result;
     private Map<UUID, CardModel> models = Collections.emptyMap();
@@ -104,6 +107,7 @@ public final class BoardSession {
     }
 
     void close() {
+        viewRevision++;
         closed = true;
         solver.close();
         settleLive(true);
@@ -121,6 +125,10 @@ public final class BoardSession {
         closed = false;
         solver = new SolveService();
         current = this;
+    }
+
+    public long viewRevision() {
+        return viewRevision;
     }
 
     public Graph graph() {
@@ -1688,6 +1696,7 @@ public final class BoardSession {
         try {
             graph = Plan.getInstance()
                 .restoreHistory(graph, redo, PlanAPI::save);
+            viewRevision++;
         } catch (final RuntimeException | LinkageError e) {
             final String action = redo ? "Redo" : "Undo";
             GtnhPlanner.LOG.warn("{} failed for '{}'", action, graph.getName(), e);
@@ -1774,6 +1783,7 @@ public final class BoardSession {
         final Graph active = Plan.getActiveGraph();
         if (active != graph) {
             graph = active;
+            viewRevision++;
             seenVersion = Long.MIN_VALUE;
             takeView();
         }

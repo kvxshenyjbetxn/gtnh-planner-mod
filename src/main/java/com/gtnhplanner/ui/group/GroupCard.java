@@ -131,12 +131,12 @@ public final class GroupCard extends Widget<GroupCard> implements Interactable, 
 
     private float localX() {
         final BoardCanvas c = canvas();
-        return c == null ? -1 : c.worldX(getContext().getAbsMouseX()) - getArea().rx;
+        return c == null ? -1 : c.worldX(getContext().getAbsMouseX()) - c.shownX(groupId, getArea().rx);
     }
 
     private float localY() {
         final BoardCanvas c = canvas();
-        return c == null ? -1 : c.worldY(getContext().getAbsMouseY()) - getArea().ry;
+        return c == null ? -1 : c.worldY(getContext().getAbsMouseY()) - c.shownY(groupId, getArea().ry);
     }
 
     private float grip() {

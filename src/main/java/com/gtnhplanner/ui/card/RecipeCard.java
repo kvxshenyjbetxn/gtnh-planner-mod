@@ -638,12 +638,12 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
     /** The mouse in card coordinates (GUI pixels at zoom 1), from the absolute mouse. */
     private float localX() {
         final BoardCanvas c = canvas();
-        return c == null ? -1 : c.worldX(getContext().getAbsMouseX()) - model.node.x;
+        return c == null ? -1 : c.worldX(getContext().getAbsMouseX()) - c.shownX(nodeId, model.node.x);
     }
 
     private float localY() {
         final BoardCanvas c = canvas();
-        return c == null ? -1 : c.worldY(getContext().getAbsMouseY()) - model.node.y;
+        return c == null ? -1 : c.worldY(getContext().getAbsMouseY()) - c.shownY(nodeId, model.node.y);
     }
 
     private static boolean in(final float x, final float y, final int rx, final int ry, final int rw, final int rh) {
@@ -709,12 +709,12 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
     /** Screen point of a card-local point, for anchoring popups. */
     private int screenX(final int localX) {
         final BoardCanvas c = canvas();
-        return c == null ? 0 : c.screenX(model.node.x + localX);
+        return c == null ? 0 : c.screenX(c.shownX(nodeId, model.node.x) + localX);
     }
 
     private int screenY(final int localY) {
         final BoardCanvas c = canvas();
-        return c == null ? 0 : c.screenY(model.node.y + localY);
+        return c == null ? 0 : c.screenY(c.shownY(nodeId, model.node.y) + localY);
     }
 
     // endregion
@@ -955,7 +955,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                 .dot(rim + d / 2, rim + d / 2, d, com.gtnhplanner.ui.task.TaskLook.colour(task));
         }
         if (countless()) {
-            if (canvas() != null) canvas().labelCard(headName(m), m.node.x, m.node.y, w, h);
+            if (canvas() != null) canvas()
+                .labelCard(headName(m), canvas().shownX(nodeId, m.node.x), canvas().shownY(nodeId, m.node.y), w, h);
             return;
         }
         // How many, in white in the corner, at whole screen pixels per font pixel so it stays sharp. Machines: a crop
@@ -980,7 +981,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             snap(bottom - th, g[2], g[3], g[4]),
             cs,
             builds <= 0 ? Hyb.MUTED : Hyb.INK);
-        if (canvas() != null) canvas().labelCard(headName(m), m.node.x, m.node.y, w, h);
+        if (canvas() != null)
+            canvas().labelCard(headName(m), canvas().shownX(nodeId, m.node.x), canvas().shownY(nodeId, m.node.y), w, h);
     }
 
     /**
@@ -2055,14 +2057,14 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         }
         final int w = PowerPanel.W, h = PowerPanel.height(powerFacts);
         final int gw = PowerPanel.GUIDE_W, gh = PowerPanel.guideHeight();
-        final int top = c.screenY(model.node.y), under = c.screenY(model.node.y + layout.height);
-        int x = Math.min(c.screenX(model.node.x + CardLayout.W) - w, right - w - 4 - gw);
+        final int top = screenY(0), under = screenY(layout.height);
+        int x = Math.min(screenX(CardLayout.W) - w, right - w - 4 - gw);
         x = Math.max(2, x);
         // Above the card, or below it; failing both, beside the part under the mouse so it stays in sight.
         int y = top - 6 - h;
         if (y < 2) {
             final int[] r = partRect(part);
-            final int partTop = c.screenY(model.node.y + r[1]), partBottom = c.screenY(model.node.y + r[1] + r[3]);
+            final int partTop = screenY(r[1]), partBottom = screenY(r[1] + r[3]);
             if (under + 6 + h <= bottom) y = under + 6;
             else if (partTop - 4 - h >= 2) y = partTop - 4 - h;
             else y = Math.min(partBottom + 4, bottom - h);

@@ -46,11 +46,11 @@ public final class GroupPaint {
      * An open group's body, under the wires: C at 8%; lit while a carried thing would join it (brighter, with a 2 px
      * line inside in C), dimmed while one is carried out of it.
      */
-    public static void body(final BoardGroup g, final boolean lit, final boolean leaving) {
+    public static void body(final BoardGroup g, final int x, final int y, final boolean lit, final boolean leaving) {
         final int c = color(g);
         final int alpha = lit ? 0x38 : leaving ? 0x08 : 0x14;
-        Hyb.rect(g.getX(), g.getY(), g.getWidth(), g.getHeight(), Hyb.seeThrough(alpha << 24 | c & 0xFFFFFF));
-        if (lit) Hyb.ring(g.getX() + 1, g.getY() + 1, g.getWidth() - 2, g.getHeight() - 2, 2, c);
+        Hyb.rect(x, y, g.getWidth(), g.getHeight(), Hyb.seeThrough(alpha << 24 | c & 0xFFFFFF));
+        if (lit) Hyb.ring(x + 1, y + 1, g.getWidth() - 2, g.getHeight() - 2, 2, c);
     }
 
     /** "N machines", "1 machine"; empty at 0. */
