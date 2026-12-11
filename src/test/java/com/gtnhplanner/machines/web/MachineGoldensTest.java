@@ -102,17 +102,24 @@ class MachineGoldensTest {
             same(diffs, expected, "perfectOverclockSteps", s.perfectOverclockSteps());
             near(diffs, expected, "perfectSpeedFactor", s.perfectSpeedFactor());
             near(diffs, expected, "perfectEuFactor", s.perfectEuFactor());
-            near(diffs, expected, "durationTicks", s.durationTicks());
-            near(diffs, expected, "eut", s.eut());
-
             final Web.Recipe effective = RecipeRules.applyHandler(recipe, node);
             final Web.RuntimeVariant runtime = RuntimeCalculation.select(effective, node);
-            near(
-                diffs,
-                expected,
-                "parallels",
-                runtime != null && runtime.parallel != null ? runtime.parallel
-                    : MachineEffects.parallelMultiplier(effective, node));
+            // The old website fixtures ran the Multi Smelter on the free vanilla furnace operation.
+            // CoilHeatTest checks the game's powered operation. Keep comparing the shared values below.
+            final boolean freeSmelter = "multi-smelter".equals(node.machineHandlerId)
+                && RecipeRules.isSmeltingRecipeMap(recipe)
+                && expected.get("eut")
+                    .getAsDouble() == 0;
+            if (!freeSmelter) {
+                near(diffs, expected, "durationTicks", s.durationTicks());
+                near(diffs, expected, "eut", s.eut());
+                near(
+                    diffs,
+                    expected,
+                    "parallels",
+                    runtime != null && runtime.parallel != null ? runtime.parallel
+                        : MachineEffects.parallelMultiplier(effective, node));
+            }
             near(diffs, expected, "structuralParallels", MachineEffects.structuralParallels(effective, node));
             near(diffs, expected, "durationMultiplier", MachineEffects.durationMultiplier(effective, node));
             near(diffs, expected, "eutMultiplier", MachineEffects.eutMultiplier(effective, node));
