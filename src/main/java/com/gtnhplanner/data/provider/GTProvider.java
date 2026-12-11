@@ -228,7 +228,7 @@ public class GTProvider implements PropertyProvider {
         if (gthMap != null) {
             props.put(RECIPE_MAP, gthMap);
         }
-        if (gthMap == RecipeMaps.chemicalPlantRecipes) {
+        if (gthMap != null && "gt.recipe.fluidchemicaleactor".equals(gthMap.unlocalizedName)) {
             for (final ItemStack input : r.mInputs) {
                 if (input != null && MTEChemicalPlant.isCatalyst(input)) {
                     if (input.stackSize == 0) props.put(ChemicalPlantPorts.CATALYST, input.copy());
