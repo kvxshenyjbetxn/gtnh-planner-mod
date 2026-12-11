@@ -165,11 +165,14 @@ public final class RecipeRules {
         final String minimumTier = behaviour != null && behaviour.recipeTierFromBase ? recipe.minimumTier
             : handler.minimumTier;
         final Integer cycle = machineCycleTicks(handler.machineType);
-        final Double handlerDurationTicks = cycle != null ? Double.valueOf(cycle)
-            : seedsFromBase ? steamSingleblockDurationTicks(recipe, handler)
-                : handler.durationTicks != null ? handler.durationTicks
-                    : steamSingleblockDurationTicks(recipe, handler);
-        final Double handlerEut = seedsFromBase ? null : handler.eut;
+        final boolean multiSmelting = "multi-smelter".equals(handler.id) && isSmeltingRecipeMap(recipe);
+        final Double handlerDurationTicks = multiSmelting ? Double.valueOf(GT_FURNACE_RECIPE_TICKS)
+            : cycle != null ? Double.valueOf(cycle)
+                : seedsFromBase ? steamSingleblockDurationTicks(recipe, handler)
+                    : handler.durationTicks != null ? handler.durationTicks
+                        : steamSingleblockDurationTicks(recipe, handler);
+        final Double handlerEut = multiSmelting ? Double.valueOf(GT_FURNACE_RECIPE_EUT)
+            : seedsFromBase ? null : handler.eut;
         final boolean tgs = TGS_MACHINE_TYPE.equals(handler.machineType);
         final double eut = tgs ? tgsEuPerTick(1)
             : isSteamHandler(handler) ? 0 : handlerEut != null ? handlerEut : recipe.eut;
