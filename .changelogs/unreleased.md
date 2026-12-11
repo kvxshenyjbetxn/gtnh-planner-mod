@@ -6,6 +6,8 @@
 
 ## Fixed
 
+- Steam processing multiblocks show their recipe voltage limit and stop consuming steam when a recipe exceeds it.
+
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - Some fluids on holograms no longer show the wrong picture.
