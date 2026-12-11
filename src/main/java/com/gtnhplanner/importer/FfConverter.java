@@ -46,7 +46,7 @@ import com.gtnhplanner.importer.NodeMaker.PortInfo;
  * <li>Drawers keep the role their wires give them (FF's storage roles); their rate rules come over only from Solve
  * and Pool plans, the only plans where FF enforces them. Custom rate cards come in as custom rate cards (as drawers
  * where the game cannot build one), hatch-supplied fluids as source drawers.</li>
- * <li>Pool plans ignore saved wires in FF, so every maker of a resource is wired to every user of it.</li>
+ * <li>Pool plans match makers, users and drawers inside their production scopes.</li>
  * <li>Positions keep FF's layout, scaled to GTNH Planner's cards; an Arrange afterwards tidies it.</li>
  * <li>Text notes become the board's notes, placed and sized at the same scale, with their colour and text size.</li>
  * </ul>
@@ -81,6 +81,10 @@ public final class FfConverter {
 
     /** A custom rate card's dial: which way it runs, its rate a second, and its pinned count (null: none). */
     private record Dial(boolean supply, double perSecond, @Nullable Double pinned) {}
+
+    /** An actual recipe port, or a storage/custom-rate endpoint waiting for its links. */
+    private record PoolPort(String owner, String resource, boolean supply, @Nullable Node node, int index,
+        @Nullable PortInfo info, @Nullable PendingDrawer drawer) implements PoolScopes.Endpoint {}
 
     /** A drawer to be: what it is, and the ports it takes. */
     private static final class PendingDrawer {
@@ -580,6 +584,15 @@ public final class FfConverter {
 
         /** Pool plans: every maker of a resource wired to every user of it, drawers to every port of theirs. */
         void wirePool() {
+            if (!plan.scopes()
+                .groups()
+                .isEmpty()
+                || !plan.scopes()
+                    .rootRules()
+                    .isEmpty()) {
+                wireScopedPool();
+                return;
+            }
             final Map<String, List<int[]>> makers = new LinkedHashMap<>(), users = new LinkedHashMap<>();
             final List<Placed> all = new ArrayList<>();
             for (final Map<Integer, Placed> sections : placed.values()) all.addAll(sections.values());
@@ -634,6 +647,150 @@ public final class FfConverter {
                         List.of(resource))) d.link(p.node(), i, infos.get(i));
                 }
             }
+        }
+
+        void wireScopedPool() {
+            final List<PoolPort> endpoints = new ArrayList<>();
+            for (final Map<Integer, Placed> sections : placed.values()) for (final Placed p : sections.values()) {
+                for (final boolean supply : List.of(false, true)) {
+                    final List<PortInfo> infos = describe(p.node(), supply);
+                    for (int i = 0; i < infos.size(); i++) {
+                        final PortInfo info = infos.get(i);
+                        if (info.key()
+                            .isEmpty()
+                            || info.ids()
+                                .isEmpty()
+                            || (supply ? p.node().outputs : p.node().inputs).get(i)
+                                .amount() <= 0)
+                            continue;
+                        final String key = info.kind() + ":"
+                            + FfIds.normalize(
+                                info.ids()
+                                    .get(0));
+                        endpoints.add(
+                            new PoolPort(
+                                p.card()
+                                    .id(),
+                                key,
+                                supply,
+                                p.node(),
+                                i,
+                                info,
+                                null));
+                    }
+                }
+            }
+            final Set<String> ids = new LinkedHashSet<>(storages.keySet());
+            ids.addAll(customRates.keySet());
+            for (final String id : ids) {
+                final PendingDrawer d = pendingFor(id);
+                if (d == null) continue;
+                final String kind = storages.containsKey(id) ? storages.get(id)
+                    .kind()
+                    : customRates.get(id)
+                        .slot()
+                        .kind();
+                final String key = kind + ":" + FfIds.normalize(resourceOf(id));
+                endpoints.add(new PoolPort(id, key, d.kind.linksInputs(), null, -1, null, d));
+            }
+            plan.scopes()
+                .resolve(endpoints, this::connectPool, this::droppedPoolRule);
+            report.add(Kind.CONVERTED, "Plan", "Pool production groups resolved into local wires and drawers");
+        }
+
+        void connectPool(final PoolScopes.Group scope, final String resource, @Nullable final String rule,
+            final List<PoolPort> ports) {
+            final List<PoolPort> makers = ports.stream()
+                .filter(PoolPort::supply)
+                .toList();
+            final List<PoolPort> users = ports.stream()
+                .filter(p -> !p.supply())
+                .toList();
+            for (final PoolPort from : makers) for (final PoolPort to : users) {
+                if (from.node() != null && to.node() != null) {
+                    if (from.node() != to.node()) graph
+                        .addEdge(new Edge(UUID.randomUUID(), from.node().id, to.node().id, from.index(), to.index()));
+                } else if (from.drawer() != null && to.node() != null) from.drawer()
+                    .link(to.node(), to.index(), to.info());
+                else if (to.drawer() != null && from.node() != null) to.drawer()
+                    .link(from.node(), from.index(), from.info());
+            }
+            if (makers.stream()
+                .anyMatch(p -> p.drawer() != null)
+                && users.stream()
+                    .anyMatch(p -> p.drawer() != null)) {
+                final Set<PoolScopes.Group> shares = new LinkedHashSet<>();
+                for (final PoolPort p : ports) if (p.drawer() != null) shares.addAll(
+                    plan.scopes()
+                        .sharedFrom(p.owner(), resource, scope));
+                for (final PoolScopes.Group share : shares) droppedPoolRule(
+                    share,
+                    resource,
+                    "share",
+                    ports,
+                    "could connect the source and drain directly in the parent group. A Solve drawer can only connect to a machine port.");
+            }
+            if (rule == null) return;
+            // Import (and root Share) allows an outside shortfall and surplus. A rate-limited opposite drawer
+            // still owns its target. The Solve board can attach drawers to machines but cannot pay a drain directly.
+            final boolean sourceTarget = makers.stream()
+                .anyMatch(p -> p.drawer() != null && p.drawer().target.rule() != Drawer.Rule.ANY);
+            final boolean limitedDrain = users.stream()
+                .anyMatch(
+                    p -> p.drawer() != null && (p.drawer().target.rule() == Drawer.Rule.AT_MOST
+                        || p.drawer().target.rule() == Drawer.Rule.EXACTLY));
+            if (!sourceTarget && makers.stream()
+                .noneMatch(p -> p.drawer() != null)) outsideDrawer(scope, users, true);
+            if (!sourceTarget && !limitedDrain
+                && users.stream()
+                    .noneMatch(p -> p.drawer() != null))
+                outsideDrawer(scope, makers, false);
+            if (users.stream()
+                .anyMatch(p -> p.drawer() != null))
+                droppedPoolRule(
+                    scope,
+                    resource,
+                    rule,
+                    ports,
+                    "could feed the drain directly from an outside source. A Solve drawer can only connect to a machine port.");
+        }
+
+        void droppedPoolRule(final PoolScopes.Group scope, final String resource, final String rule,
+            final List<PoolPort> ports, final String reason) {
+            final String subject = scope.name() + " / " + resource;
+            final String action = "share".equals(rule) ? "Share" : "import".equals(rule) ? "Import" : rule;
+            final Set<String> drawers = new LinkedHashSet<>();
+            for (final PoolPort p : ports)
+                if (p.drawer() != null) drawers.add(p.drawer().subject + " (" + p.owner() + ")");
+            if (ports.isEmpty()) for (final FfStorage s : plan.storages()) if (scope.id()
+                .equals(
+                    plan.scopes()
+                        .memberships()
+                        .getOrDefault(s.id(), ""))
+                && resource.equals(s.kind() + ":" + FfIds.normalize(s.resourceId())))
+                drawers.add(storageName(s) + " (" + s.id() + ")");
+            final String where = drawers.isEmpty() ? subject : subject + " / " + String.join(", ", drawers);
+            report.add(Kind.DROPPED, where, action + " " + reason);
+        }
+
+        void outsideDrawer(final PoolScopes.Group scope, final List<PoolPort> ends, final boolean source) {
+            final List<PoolPort> cards = ends.stream()
+                .filter(p -> p.node() != null)
+                .toList();
+            if (cards.isEmpty()) return;
+            final PoolPort first = cards.get(0);
+            final Drawer drawer = new Drawer(
+                source ? Drawer.Kind.SOURCE : Drawer.Kind.PRODUCT,
+                first.info()
+                    .key());
+            drawer.setLabel(
+                scope.name() + " "
+                    + first.info()
+                        .label());
+            drawer.setX(first.node().x + (source ? -160 : 360));
+            drawer.setY(first.node().y);
+            graph.addDrawer(drawer);
+            for (final PoolPort p : cards) graph.linkDrawer(drawer.getId(), new Drawer.Link(p.node().id, p.index()));
         }
 
         // endregion

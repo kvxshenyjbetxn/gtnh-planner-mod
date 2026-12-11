@@ -18,14 +18,15 @@ import javax.annotation.Nullable;
  * @param planMode  the one-mode board's plan (the site's {@code planMode}, and every plan the game posts): a buffer
  *                  drawer's rule is live there, where no older board enforced one
  * @param textNotes FF's annotations (text notes, boxes, zones, arrows, images), which become the board's notes
- * @param notes     what the parser saw and left out (boards, other annotations, pool scopes), for the import report
+ * @param notes     what the parser saw and left out, for the import report
+ * @param scopes    production groups and resource rules used when expanding a Pool plan
  * @param boards    FF's boards (pockets), which become the board's groups
  * @param boardOf   which board each card, storage and annotation is in, by FF id
  */
 public record FfPlan(String name, boolean solveMode, boolean poolMode, boolean planMode, List<FfRecipe> recipes,
     List<FfNode> nodes, List<FfEdge> edges, List<FfStorage> storages, List<FfNote> textNotes,
     @Nullable FfTarget targetRate, List<String> notes, List<FfBoard> boards, Map<String, String> boardOf,
-    String description, @Nullable FfIcon icon) {
+    String description, @Nullable FfIcon icon, PoolScopes scopes) {
 
     /**
      * The plan's face, an item or fluid by the website's id. {@code kind} is "item" or "fluid".
@@ -53,7 +54,8 @@ public record FfPlan(String name, boolean solveMode, boolean poolMode, boolean p
             boards,
             boardOf,
             description,
-            null);
+            null,
+            PoolScopes.EMPTY);
     }
 
     /** A plan with boards and no description. */
