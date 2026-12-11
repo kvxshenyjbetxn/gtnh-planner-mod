@@ -2150,6 +2150,7 @@ public final class BoardSession {
             for (final Map.Entry<String, Object> e : host.machineConfig.settings.entrySet()) {
                 if (!RECIPE_SETTINGS.contains(e.getKey())) n.machineConfig.settings.put(e.getKey(), e.getValue());
             }
+            Node.afterRefresh.accept(n);
         }
     }
 

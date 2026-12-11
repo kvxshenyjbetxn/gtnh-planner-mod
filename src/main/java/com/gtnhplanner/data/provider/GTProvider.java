@@ -24,6 +24,7 @@ import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.Port;
 import com.gtnhplanner.data.properties.PropertyProvider;
 import com.gtnhplanner.data.properties.RecipeProperty;
+import com.gtnhplanner.machines.game.ChemicalPlantPorts;
 
 import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.FurnaceRecipeHandler;
@@ -41,6 +42,7 @@ import gregtech.common.items.ItemFluidDisplay;
 import gregtech.nei.GTNEIDefaultHandler;
 import gregtech.nei.GTNEIDefaultHandler.CachedDefaultRecipe;
 import gregtech.nei.formatter.HeatingCoilSpecialValueFormatter;
+import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.chemplant.MTEChemicalPlant;
 
 public class GTProvider implements PropertyProvider {
 
@@ -225,6 +227,14 @@ public class GTProvider implements PropertyProvider {
 
         if (gthMap != null) {
             props.put(RECIPE_MAP, gthMap);
+        }
+        if (gthMap == RecipeMaps.chemicalPlantRecipes) {
+            for (final ItemStack input : r.mInputs) {
+                if (input != null && MTEChemicalPlant.isCatalyst(input)) {
+                    if (input.stackSize == 0) props.put(ChemicalPlantPorts.CATALYST, input.copy());
+                    break;
+                }
+            }
         }
 
         extractMD(props, r, FUSION_THRESHOLD, GTRecipeConstants.FUSION_THRESHOLD, 0L);

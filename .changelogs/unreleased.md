@@ -6,6 +6,8 @@
 
 ## Fixed
 
+- The Chemical Plant accounts for replacement catalysts and the empty carriers it returns at the configured pipe and coil tiers.
+
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - Some fluids on holograms no longer show the wrong picture.
