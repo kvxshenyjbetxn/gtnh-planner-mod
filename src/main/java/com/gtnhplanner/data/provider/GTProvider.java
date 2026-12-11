@@ -300,7 +300,8 @@ public class GTProvider implements PropertyProvider {
 
     @Nullable
     private static double[] spargeOutputs(final RecipeMap<?> map, final GTRecipe recipe) {
-        if (map == null || !"gt.recipe.lftr.sparging".equals(map.unlocalizedName) || recipe.mFluidInputs.length == 0
+        if (map == null || !"gt.recipe.lftr.sparging".equals(map.unlocalizedName)
+            || recipe.mFluidInputs.length == 0
             || recipe.mFluidInputs[0] == null
             || recipe.mFluidOutputs.length < 3) return null;
         final int gas = recipe.mFluidInputs[0].amount;
