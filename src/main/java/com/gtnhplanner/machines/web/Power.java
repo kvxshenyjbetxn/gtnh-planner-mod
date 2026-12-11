@@ -50,10 +50,12 @@ public final class Power {
         final Fusion.Stats fusion = Fusion.stats(recipe);
         if (fusion != null) return fusion.poolEuT();
         if (!isMultiblock(recipe)) return null;
+        final Double budget = node.powerEuT;
+        if ("eut".equals(node.powerInputMode) && budget != null && Double.isFinite(budget) && budget >= 0)
+            return budget;
         if (node.hatchVoltageTier != null && node.hatchAmps != null
             && Double.isFinite(node.hatchAmps)
             && node.hatchAmps >= 0) return Tiers.maxEuT(node.hatchVoltageTier) * node.hatchAmps;
-        final Double budget = node.powerEuT;
         return budget != null && Double.isFinite(budget) && budget >= 0 ? budget : null;
     }
 

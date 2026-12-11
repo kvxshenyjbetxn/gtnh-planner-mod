@@ -206,7 +206,8 @@ public final class WebCards {
             n.hatchVoltageTier = voltage;
         }
         n.hatchAmps = cfg.settings.get(AMPS) instanceof final Number amps ? amps.doubleValue() : 1.0;
-        n.powerInputMode = "amps";
+        n.powerEuT = cfg.powerBudget();
+        n.powerInputMode = n.powerEuT == null ? "amps" : "eut";
         n.energyHatchType = string(cfg.settings.get(HATCH_TYPE));
         n.coilTier = string(cfg.settings.get(COIL));
         final Map<String, String> tiers = new LinkedHashMap<>();

@@ -22,6 +22,7 @@ import javax.annotation.Nullable;
 
 import org.junit.jupiter.api.Test;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.gtnhplanner.data.Settings;
@@ -31,10 +32,13 @@ import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.PinRule;
 import com.gtnhplanner.data.flowchart.Port;
+import com.gtnhplanner.data.flowchart.Serializer;
 import com.gtnhplanner.importer.ImportReport.Kind;
 import com.gtnhplanner.library.PlanExport;
 import com.gtnhplanner.machines.CropsNh;
+import com.gtnhplanner.machines.game.WebCards;
 import com.gtnhplanner.machines.web.HandlerData;
+import com.gtnhplanner.machines.web.NodeMath;
 import com.gtnhplanner.machines.web.Web;
 
 /**
@@ -45,6 +49,79 @@ import com.gtnhplanner.machines.web.Web;
  * was left out, so the plan opened empty.
  */
 class LibraryRoundTripTest {
+
+    @Test
+    void exactPowerBudgetsSurviveImportSaveAndExport() {
+        final Gson gson = new Gson();
+        final JsonObject file = gson.fromJson(FakeGame.fixture("high-amperage-reactor.json"), JsonObject.class);
+        final JsonObject card = file.getAsJsonArray("nodes")
+            .get(0)
+            .getAsJsonObject();
+        final Web.Recipe recipe = gson.fromJson(
+            file.getAsJsonArray("recipes")
+                .get(0),
+            Web.Recipe.class);
+        recipe.eut = 1500;
+        recipe.durationTicks = 100;
+        for (final double limit : new double[] { 0, 5999.75, 6000, 6000.25 }) {
+            card.addProperty("powerInputMode", "eut");
+            card.addProperty("powerEuT", limit);
+            final FakeGame game = new FakeGame();
+            final Graph graph = FfImport.importFromText(file.toString(), game, game)
+                .graph();
+            final Node node = graph.getNodes()
+                .iterator()
+                .next();
+            assertEquals(limit, node.machineConfig.powerBudget());
+            final JsonObject saved = Serializer.nodeToJson(node);
+            assertEquals(limit, Serializer.jsonToNode(saved).machineConfig.powerBudget());
+
+            final Web.Node build = WebCards.node(node, node.machineConfig, recipe);
+            final NodeMath.Result run = NodeMath.compute(recipe, build);
+            assertEquals(
+                limit,
+                run.power()
+                    .poolEuT());
+            assertEquals(limit == 0, run.stalled());
+            assertEquals(
+                limit < 6000 ? 0 : 1,
+                run.overclock()
+                    .overclockSteps());
+            final JsonObject exported = PlanExport.project(graph, graph.getName(), world(game, graph))
+                .getAsJsonArray("nodes")
+                .get(0)
+                .getAsJsonObject();
+            assertEquals(
+                "eut",
+                exported.get("powerInputMode")
+                    .getAsString());
+            assertEquals(
+                limit,
+                exported.get("powerEuT")
+                    .getAsDouble());
+        }
+        card.addProperty("powerInputMode", "amps");
+        card.addProperty("powerEuT", 0);
+        final FakeGame game = new FakeGame();
+        final Graph graph = FfImport.importFromText(file.toString(), game, game)
+            .graph();
+        final Node node = graph.getNodes()
+            .iterator()
+            .next();
+        assertNull(node.machineConfig.powerBudget());
+        final JsonObject exported = PlanExport.project(graph, graph.getName(), world(game, graph))
+            .getAsJsonArray("nodes")
+            .get(0)
+            .getAsJsonObject();
+        assertEquals(
+            "amps",
+            exported.get("powerInputMode")
+                .getAsString());
+        assertEquals(
+            8388608,
+            exported.get("powerEuT")
+                .getAsDouble());
+    }
 
     /** Issue 489's plan, as 0.2.0-alpha.5 posted it: 19 cards, none of whose recipes names its map. */
     private static final String POSTED_ALPHA5 = "titanium-line-posted-alpha5.json";

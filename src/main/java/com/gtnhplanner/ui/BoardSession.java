@@ -16,6 +16,7 @@ import net.minecraft.item.ItemStack;
 
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.api.PlanAPI;
+import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.data.flowchart.Drawer;
 import com.gtnhplanner.data.flowchart.Edge;
 import com.gtnhplanner.data.flowchart.Graph;
@@ -2337,6 +2338,7 @@ public final class BoardSession {
 
     public void setVoltage(final Node node, final String tier) {
         edit(() -> {
+            node.machineConfig.settings.remove(MachineConfig.POWER_BUDGET);
             node.machineConfig.setString("voltage", tier);
             syncShared(node);
         });
@@ -2346,6 +2348,7 @@ public final class BoardSession {
         if (value instanceof final Boolean on) (on ? Sfx.TOGGLE_ON : Sfx.TOGGLE_OFF).play();
         else Sfx.ADJUST.play();
         edit(() -> {
+            if ("amp".equals(key) || "voltage".equals(key)) node.machineConfig.settings.remove(MachineConfig.POWER_BUDGET);
             if (value instanceof final Boolean b) node.machineConfig.setBoolean(key, b);
             else if (value instanceof final Integer i) node.machineConfig.setInt(key, i);
             else node.machineConfig.setString(key, String.valueOf(value));

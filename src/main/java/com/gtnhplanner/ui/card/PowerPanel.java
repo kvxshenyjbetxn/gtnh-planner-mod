@@ -32,8 +32,8 @@ final class PowerPanel {
     }
 
     /** What the panel shows, worked out once per model. */
-    record Facts(int amps, String tier, long volt, Run now, Integer nextAmps, Run next, int overclocks, int perfect,
-        double machines, double demand, boolean shared) {}
+    record Facts(int amps, String tier, long volt, Double budget, Run now, Integer nextAmps, Run next, int overclocks,
+        int perfect, double machines, double demand, boolean shared) {}
 
     private PowerPanel() {}
 
@@ -60,7 +60,8 @@ final class PowerPanel {
         Integer nextAmps = null;
         Run next = null;
         int lo = m.amps, hi = m.amps;
-        while (hi < MAX_AMPS) {
+        final Double budget = m.node.machineConfig.powerBudget();
+        while (budget == null && hi < MAX_AMPS) {
             hi = (int) Math.min(MAX_AMPS, hi * 2L);
             if (faster(runAt(m.node, hi), now)) break;
             lo = hi;
@@ -87,7 +88,7 @@ final class PowerPanel {
             final int halvings = Math.max(0, (int) Math.round(Math.log(faster) / Math.log(2)));
             perfect = Math.max(0, Math.min(overclocks, halvings - overclocks));
         }
-        return new Facts(m.amps, m.tier, volt, now, nextAmps, next, overclocks, perfect, m.machines, demand, shared);
+        return new Facts(m.amps, m.tier, volt, budget, now, nextAmps, next, overclocks, perfect, m.machines, demand, shared);
     }
 
     static int height(final Facts f) {
@@ -134,19 +135,23 @@ final class PowerPanel {
         Hyb.text("Power input", left, ty, Tip.TITLE);
         ty += 12;
         // 4A x [EV] = 8,192 EU/t ........ 2 [EV] hatches (2A each)
-        sentence(
-            left,
-            ty,
-            Tip.TITLE,
-            amps(f.amps()) + " ×",
-            "@" + f.tier(),
-            "= " + Fmt.power(f.volt() * f.amps()) + " EU/t");
-        final int hatchAmps = f.amps() == 1 ? 1 : 2;
-        final String hatches = Fmt.compact((double) f.amps() / hatchAmps), each = "(" + hatchAmps + "A each)";
-        final String noun = f.amps() <= hatchAmps ? "hatch" : "hatches";
-        final int hw = sentenceWidth(hatches, "@" + f.tier(), noun) + 3 + Hyb.width(each);
-        final float hx = sentence(right - hw, ty, Tip.TEXT, hatches, "@" + f.tier(), noun);
-        Hyb.text(each, hx, ty, Tip.SUBTLE);
+        if (f.budget() != null) {
+            Hyb.text("Power budget: " + f.budget() + " EU/t", left, ty, Tip.TITLE);
+        } else {
+            sentence(
+                left,
+                ty,
+                Tip.TITLE,
+                amps(f.amps()) + " ×",
+                "@" + f.tier(),
+                "= " + Fmt.power(f.volt() * f.amps()) + " EU/t");
+            final int hatchAmps = f.amps() == 1 ? 1 : 2;
+            final String hatches = Fmt.compact((double) f.amps() / hatchAmps), each = "(" + hatchAmps + "A each)";
+            final String noun = f.amps() <= hatchAmps ? "hatch" : "hatches";
+            final int hw = sentenceWidth(hatches, "@" + f.tier(), noun) + 3 + Hyb.width(each);
+            final float hx = sentence(right - hw, ty, Tip.TEXT, hatches, "@" + f.tier(), noun);
+            Hyb.text(each, hx, ty, Tip.SUBTLE);
+        }
         ty += 14;
         // The stats, two columns between rules.
         Hyb.rect(left, ty, cw, 1, Tip.RULE);
@@ -165,7 +170,10 @@ final class PowerPanel {
         ty += 3 * 11 + 1;
         Hyb.rect(left, ty, cw, 1, Tip.RULE);
         ty += 5;
-        if (f.nextAmps() == null) {
+        if (f.budget() != null) {
+            Hyb.text("Edit tier or amps to use hatches", left, ty, Tip.TEXT);
+            ty += 14;
+        } else if (f.nextAmps() == null) {
             Hyb.text("Next improvement", left, ty, Tip.TITLE);
             Hyb.textRight("none: more amps buy nothing", right, ty, Tip.SUBTLE);
             ty += 14;

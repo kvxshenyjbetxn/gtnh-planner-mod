@@ -9,6 +9,7 @@
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - Some fluids on holograms no longer show the wrong picture.
+- Imported machines keep their exact EU/t budget through a save or export. A budget of zero leaves the machine unpowered.
 - Rate tags on wires in the world no longer pile up on each other where many wires run together.
 - A hologram card with a long name no longer stretches wide when you are not looking at it. The name gets shortened.
 - NEI recipe cards use displayed fluid amounts and chances and exclude retained Blood Magic orbs and Botania pool catalysts from rates.

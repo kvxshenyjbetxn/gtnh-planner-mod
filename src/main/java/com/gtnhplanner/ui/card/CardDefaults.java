@@ -60,6 +60,7 @@ public final class CardDefaults {
      * maths do not cover.
      */
     public static void seedHatches(final Node node) {
+        if (node.machineConfig.powerBudget() != null) return;
         final com.gtnhplanner.machines.web.Web.Recipe recipe = com.gtnhplanner.machines.game.WebEffect.recipe(node);
         if (recipe == null) return;
         final com.gtnhplanner.machines.web.Web.Node fresh = fresh(node, recipe);
@@ -86,6 +87,7 @@ public final class CardDefaults {
         final com.gtnhplanner.machines.web.HatchInput.Hatches h = com.gtnhplanner.machines.web.HatchInput
             .carry(recipe, before, com.gtnhplanner.machines.game.WebCards.handlerId(node, recipe));
         if (h == null) return;
+        node.machineConfig.settings.remove(MachineConfig.POWER_BUDGET);
         node.machineConfig.setString("voltage", h.tier());
         if (h.amps() > 0) node.machineConfig.setInt("amp", 1);
     }
