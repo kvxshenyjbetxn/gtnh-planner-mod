@@ -467,6 +467,14 @@ final class HologramCards {
         final boolean flowing;
         final Look look;
         final String name, rate;
+        /** The links it draws as one (one for a plain line); a bundle's tag rows, and whether it is open. */
+        int members = 1;
+        List<WireArt.Row> rows = List.of();
+        boolean open;
+
+        boolean bundle() {
+            return members > 1;
+        }
 
         HRun(final String key, final Slot a, final Slot b, final float[] from, final float[] to, final float scale,
             final float alpha, final List<float[]> arrows, final int colour, final boolean flowing, final Look look,
@@ -544,30 +552,29 @@ final class HologramCards {
             final HologramLayout.Port port = s == null ? null : s.lay.port(output, index);
             return port == null ? -1 : port.recipe();
         };
-        // The links of a pair of holograms, side by side.
-        final Map<String, List<HologramLinks.Link>> pairs = new java.util.LinkedHashMap<>();
-        for (final HologramLinks.Link l : links) {
-            if (focusMode && !HologramLinks.selects(l, focus, focusPort, focusRecipe, recipeOf)) continue;
-            final int ia = System.identityHashCode(
-                l.from()
-                    .owner()),
-                ib = System.identityHashCode(
-                    l.to()
-                        .owner());
-            pairs.computeIfAbsent(ia < ib ? ia + "/" + ib : ib + "/" + ia, k -> new ArrayList<>())
-                .add(l);
-        }
+        final List<HologramLinks.Link> shown = new ArrayList<>();
+        for (final HologramLinks.Link l : links)
+            if (!focusMode || HologramLinks.selects(l, focus, focusPort, focusRecipe, recipeOf)) shown.add(l);
         final float sw = sr.getScaledWidth(), sh = sr.getScaledHeight();
-        for (final List<HologramLinks.Link> pair : pairs.values()) for (int i = 0; i < pair.size(); i++) {
-            final HRun r = run(pair.get(i), i - (pair.size() - 1) / 2f, alpha, time, slots, unit, sw, sh);
+        // The links from one hologram to another are one line; lines of a pair of holograms go side by side.
+        for (final WireBundles.Bundle<HologramLinks.Link> bundle : WireBundles.group(
+            shown,
+            l -> l.from()
+                .owner(),
+            l -> l.to()
+                .owner())) {
+            final HRun r = run(bundle.members(), bundle.lane(), alpha, time, slots, unit, sw, sh, looked);
             if (r != null) out.add(r);
         }
         return out;
     }
 
     @Nullable
-    private HRun run(final HologramLinks.Link l, final float lane, final float alpha, final double clock,
-        final List<Slot> slots, final Fmt.RateUnit unit, final float sw, final float sh) {
+    private HRun run(final List<HologramLinks.Link> members, final float lane, final float alpha, final double clock,
+        final List<Slot> slots, final Fmt.RateUnit unit, final float sw, final float sh,
+        @Nullable final Hologram looked) {
+        final HologramLinks.Link l = members.get(0);
+        final boolean bundle = members.size() > 1;
         final Hologram ha = (Hologram) l.from()
             .owner(),
             hb = (Hologram) l.to()
@@ -575,6 +582,16 @@ final class HologramCards {
         final Slot a = slotOf(slots, ha), b = slotOf(slots, hb);
         if (a == null || b == null) return null;
         final float[] from = edge(a, true, l.fromSlot()), to = edge(b, false, l.toSlot());
+        if (bundle) {
+            // One line level with the middle of the wires it stands for.
+            float fy = 0, ty = 0;
+            for (final HologramLinks.Link m : members) {
+                fy += edge(a, true, m.fromSlot())[1];
+                ty += edge(b, false, m.toSlot())[1];
+            }
+            from[1] = fy / members.size();
+            to[1] = ty / members.size();
+        }
         final float len = (float) Math.hypot(to[0] - from[0], to[1] - from[1]);
         if (len < 4) return null;
         final float scale = (a.scale + b.scale) / 2;
@@ -588,21 +605,15 @@ final class HologramCards {
         from[1] += oy;
         to[0] += ox;
         to[1] += oy;
-        final HologramLinks.Res rf = l.from()
-            .outputs()
-            .get(l.fromSlot()),
-            rt = l.to()
-                .inputs()
-                .get(l.toSlot());
-        final Look look = lookOf(rf, rt);
-        // What flows: the smaller of what the maker makes and the taker takes, as far as their cards say.
-        final double ma = HologramLinks.rateOf(ha, true, l.fromSlot()),
-            mb = HologramLinks.rateOf(hb, false, l.toSlot());
-        final double flow = ma >= 0 && mb >= 0 ? Math.min(ma, mb) : Math.max(ma, mb);
-        final boolean flowing = flow != 0;
-        final String rate = flow < 0 ? "" : Fmt.rate(flow, unit, look.fluid() != null);
-        final int colour = look.colour() != 0 ? 0xFF000000 | look.colour()
-            : ha.color < 0 ? Hyb.SOURCE_INK : 0xFF000000 | HologramColors.line(ha.color);
+        final Look look = lookOf(l);
+        final Fmt.RateUnit u = unit;
+        final double first = flowOf(l, u);
+        final boolean flowing = bundle ? members.stream()
+            .anyMatch(m -> flowOf(m, u) != 0) : first != 0;
+        final String rate = rateOf(l, unit);
+        final int colour = bundle ? BUNDLE_COLOUR
+            : look.colour() != 0 ? 0xFF000000 | look.colour()
+                : ha.color < 0 ? Hyb.SOURCE_INK : 0xFF000000 | HologramColors.line(ha.color);
         // Arrowheads set out along the line by the blocks between the two holograms, as the plan's wires' are.
         final double dx = ha.x - hb.x, dy = ha.y - hb.y, dz = ha.z - hb.z;
         final double world = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -612,8 +623,8 @@ final class HologramCards {
             final float t = (float) spot[0];
             arrows.add(new float[] { from[0] + ex * t, from[1] + ey * t, ex / el, ey / el, (float) spot[1] });
         }
-        final String key = System.identityHashCode(
-            ha) + "/" + System.identityHashCode(hb) + "/" + l.fromSlot() + "/" + l.toSlot();
+        final String key = bundle ? System.identityHashCode(ha) + "/" + System.identityHashCode(hb) + "/bundle"
+            : System.identityHashCode(ha) + "/" + System.identityHashCode(hb) + "/" + l.fromSlot() + "/" + l.toSlot();
         final HRun r = new HRun(
             key,
             a,
@@ -628,8 +639,21 @@ final class HologramCards {
             look,
             Hyb.fit(look.name(), 120),
             rate);
-        r.tw = WireArt.tagWidth(r.name, rate) * scale;
-        r.th = WireArt.TAG_H * scale;
+        if (bundle) {
+            r.members = members.size();
+            r.open = key.equals(litKey) || ha == looked || hb == looked;
+            final List<WireArt.Row> rows = new ArrayList<>(members.size());
+            for (final HologramLinks.Link m : members) {
+                final Look ml = lookOf(m);
+                rows.add(new WireArt.Row(ml.item(), ml.fluid(), false, true, rateOf(m, unit), Hyb.fit(ml.name(), 120)));
+            }
+            r.rows = rows;
+            r.tw = WireArt.bundleWidth(rows, rows.size(), r.open) * scale;
+            r.th = WireArt.bundleHeight(rows.size(), r.open) * scale;
+        } else {
+            r.tw = WireArt.tagWidth(r.name, rate) * scale;
+            r.th = WireArt.TAG_H * scale;
+        }
         // On its own line, on the part of it on the screen; lines sharing a pair of cards have theirs staggered along.
         final float hw = r.tw / 2 + 2, hh = r.th / 2 + 2;
         r.vis = PlanOverlay.clip(from[0], from[1], to[0], to[1], hw, hh, sw - hw, sh - hh);
@@ -643,7 +667,44 @@ final class HologramCards {
         return r;
     }
 
+    /** The colour of a line carrying several links. */
+    private static final int BUNDLE_COLOUR = 0xFFB8BBC4;
+
+    private Look lookOf(final HologramLinks.Link l) {
+        return lookOf(
+            l.from()
+                .outputs()
+                .get(l.fromSlot()),
+            l.to()
+                .inputs()
+                .get(l.toSlot()));
+    }
+
+    /** What flows: the smaller of what the maker makes and the taker takes, as far as their cards say. */
+    private static double flowOf(final HologramLinks.Link l, final Fmt.RateUnit unit) {
+        final double ma = HologramLinks.rateOf(
+            (Hologram) l.from()
+                .owner(),
+            true,
+            l.fromSlot()),
+            mb = HologramLinks.rateOf(
+                (Hologram) l.to()
+                    .owner(),
+                false,
+                l.toSlot());
+        return ma >= 0 && mb >= 0 ? Math.min(ma, mb) : Math.max(ma, mb);
+    }
+
+    private String rateOf(final HologramLinks.Link l, final Fmt.RateUnit unit) {
+        final double flow = flowOf(l, unit);
+        return flow < 0 ? "" : Fmt.rate(flow, unit, lookOf(l).fluid() != null);
+    }
+
     private static void tag(final HRun r, final boolean lit) {
+        if (r.bundle()) {
+            WireArt.bundleTag(r, BUNDLE_COLOUR, lit, r.rows, r.members, r.open);
+            return;
+        }
         final Look k = r.look;
         WireArt.tag(r, r.colour, lit, true, k.item(), k.fluid(), false, r.rate, r.name, true);
     }

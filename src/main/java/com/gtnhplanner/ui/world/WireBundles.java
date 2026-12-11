@@ -8,7 +8,7 @@ import java.util.function.Function;
 
 /**
  * Wires from the same card to the same card (one direction) drawn as one: the grouping, pure. Bundles of one pair of
- * cards (either direction) take lanes side by side.
+ * cards (either direction) take lanes side by side. Keys need only {@code equals} and {@code hashCode}.
  */
 final class WireBundles {
 
@@ -18,19 +18,18 @@ final class WireBundles {
     record Bundle<T> (List<T> members, float lane) {}
 
     /** The items in bundles, in the order each bundle was first seen, members in the order they came. */
-    static <T, K extends Comparable<K>> List<Bundle<T>> group(final List<T> items, final Function<T, K> from,
-        final Function<T, K> to) {
+    static <T, K> List<Bundle<T>> group(final List<T> items, final Function<T, K> from, final Function<T, K> to) {
         final Map<List<K>, List<T>> directed = new LinkedHashMap<>();
         for (final T t : items) directed.computeIfAbsent(List.of(from.apply(t), to.apply(t)), k -> new ArrayList<>())
             .add(t);
         // Bundles per undirected pair, in first-seen order.
-        final Map<List<K>, List<List<T>>> pairs = new LinkedHashMap<>();
+        final Map<Object, List<List<T>>> pairs = new LinkedHashMap<>();
         for (final Map.Entry<List<K>, List<T>> e : directed.entrySet()) {
             final K a = e.getKey()
                 .get(0),
                 b = e.getKey()
                     .get(1);
-            pairs.computeIfAbsent(a.compareTo(b) <= 0 ? List.of(a, b) : List.of(b, a), k -> new ArrayList<>())
+            pairs.computeIfAbsent(a.equals(b) ? List.of(a) : java.util.Set.of(a, b), k -> new ArrayList<>())
                 .add(e.getValue());
         }
         final Map<List<T>, Float> lanes = new java.util.IdentityHashMap<>();

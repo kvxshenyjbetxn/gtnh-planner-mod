@@ -73,4 +73,19 @@ class WireBundlesTest {
                 .map(W::n)
                 .toList());
     }
+
+    @Test
+    void keysNeedNotBeComparable() {
+        final Object a = new Object(), b = new Object();
+        final var out = WireBundles.group(List.of(1, 2, 3), n -> n == 2 ? b : a, n -> n == 2 ? a : b);
+        assertEquals(2, out.size());
+        assertEquals(
+            -0.5f,
+            out.get(0)
+                .lane());
+        assertEquals(
+            0.5f,
+            out.get(1)
+                .lane());
+    }
 }

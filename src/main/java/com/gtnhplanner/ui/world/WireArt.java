@@ -230,8 +230,12 @@ final class WireArt {
                 final int y = i * TAG_H;
                 if (i > 0) Hyb.rect(0, y, w, 1, 0x40FFFFFF);
                 if (row.hasFlow()) icon(row.item(), row.fluid(), row.power(), 4, y + 3);
-                Hyb.text(row.rate(), text, y + 3, TAG_RATE, Hyb.INK, false);
-                Hyb.text(row.name(), text, y + 3 + 8 * TAG_RATE + 2, 1f, 0xFFB8BBC4, false);
+                if (row.rate()
+                    .isEmpty()) Hyb.text(row.name(), text, y + (TAG_H - 7) / 2f, 1f, Hyb.INK, false);
+                else {
+                    Hyb.text(row.rate(), text, y + 3, TAG_RATE, Hyb.INK, false);
+                    Hyb.text(row.name(), text, y + 3 + 8 * TAG_RATE + 2, 1f, 0xFFB8BBC4, false);
+                }
             }
             if (total > BUNDLE_ROWS) Hyb.text(more(total), text, shown(total) * TAG_H + 2, 1f, 0xFFB8BBC4, false);
         }

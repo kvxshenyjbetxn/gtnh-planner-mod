@@ -2,7 +2,7 @@
 
 ## Better
 
-- Several wires between the same two machines in the world now show as one line with one tag. Look at it to see the whole list.
+- Several wires between the same two machines or holograms in the world now show as one line with one tag. Look at it to see the whole list.
 
 ## Fixed
 
