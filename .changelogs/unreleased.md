@@ -11,4 +11,5 @@
 - Some fluids on holograms no longer show the wrong picture.
 - Rate tags on wires in the world no longer pile up on each other where many wires run together.
 - A hologram card with a long name no longer stretches wide when you are not looking at it. The name gets shortened.
+- NEI recipe cards use displayed fluid amounts and chances and exclude retained Blood Magic orbs and Botania pool catalysts from rates.
 - The line from a hologram card now ends right on the middle of its block instead of in the air next to it.

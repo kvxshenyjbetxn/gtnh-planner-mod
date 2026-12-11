@@ -433,11 +433,17 @@ public final class Serializer {
                 .getAsFloat());
 
         final JsonArray nodesArray = root.getAsJsonArray("nodes");
-        for (final JsonElement elem : nodesArray) graph.addNode(jsonToNode(elem.getAsJsonObject()));
+        final Map<UUID, PortLayout.Remap> layouts = new java.util.HashMap<>();
+        for (final JsonElement elem : nodesArray) graph.addNode(jsonToNode(elem.getAsJsonObject(), layouts));
 
         final JsonArray edgesArray = root.getAsJsonArray("edges");
         final List<Edge> loadedEdges = new ArrayList<>(edgesArray.size());
-        for (final JsonElement elem : edgesArray) loadedEdges.add(jsonToEdge(elem.getAsJsonObject()));
+        for (final JsonElement elem : edgesArray) {
+            final Edge e = jsonToEdge(elem.getAsJsonObject());
+            e.sourceOutputIndex = PortLayout.index(layouts, e.sourceNodeId, false, e.sourceOutputIndex);
+            e.targetInputIndex = PortLayout.index(layouts, e.targetNodeId, true, e.targetInputIndex);
+            if (e.sourceOutputIndex >= 0 && e.targetInputIndex >= 0) loadedEdges.add(e);
+        }
         graph.addEdgesLoaded(loadedEdges);
 
         for (final JsonElement elem : root.getAsJsonArray("notes")) {
@@ -471,7 +477,10 @@ public final class Serializer {
             final List<Drawer> loadedDrawers = new ArrayList<>();
             for (final JsonElement elem : root.getAsJsonArray("drawers")) {
                 final Drawer drawer = readDrawer(elem);
-                if (drawer != null) loadedDrawers.add(drawer);
+                if (drawer != null) {
+                    drawer.remapPorts(layouts);
+                    loadedDrawers.add(drawer);
+                }
             }
             graph.addDrawersLoaded(loadedDrawers);
         }
@@ -563,8 +572,9 @@ public final class Serializer {
             obj.add("inputPicks", picks);
         }
 
-        obj.add("inputs", portListToJson(node.inputs));
-        obj.add("outputs", portListToJson(node.outputs));
+        if (node.genericSlots) obj.addProperty("genericSlots", true);
+        obj.add("inputs", portListToJson(node.inputs, node.genericSlots));
+        obj.add("outputs", portListToJson(node.outputs, node.genericSlots));
 
         if (node.machineConfig.hasAnyBoost()) {
             obj.add("machineConfig", machineConfigToJson(node.machineConfig));
@@ -578,6 +588,10 @@ public final class Serializer {
      */
     @Nonnull
     public static Node jsonToNode(final JsonObject obj) {
+        return jsonToNode(obj, new java.util.HashMap<>());
+    }
+
+    private static Node jsonToNode(final JsonObject obj, final Map<UUID, PortLayout.Remap> layouts) {
         final UUID id = UUID.fromString(
             obj.get("id")
                 .getAsString());
@@ -623,7 +637,18 @@ public final class Serializer {
                 }
             }
         }
+        final boolean keyed = obj.has("genericSlots");
+        final PortLayout[] previous = { keyed ? PortLayout.read(obj) : null };
+        if (!keyed && !node.isPower()) node.captureLegacySlots = layout -> previous[0] = layout;
+        final JsonObject config = obj.getAsJsonObject("machineConfig");
+        final JsonObject settings = config == null ? null : config.getAsJsonObject("settings");
+        final String override = com.gtnhplanner.data.Settings.BURNABLE_OVERRIDE.key();
+        if (settings != null && settings.has(override)) node.machineConfig.settings.put(
+            override,
+            settings.get(override)
+                .getAsString());
         node.refresh();
+        node.captureLegacySlots = null;
 
         if (obj.has("machineCount")) {
             node.machineConfig.setMachineCount(
@@ -654,15 +679,25 @@ public final class Serializer {
         readRates(obj.get("inputTargets"), node.targetInputRates);
         readRates(obj.get("targets"), node.targetOutputRates);
 
-        if (obj.has("inputs")) {
+        if (!node.genericSlots && obj.has("inputs")) {
             applySavedPortChances(obj.getAsJsonArray("inputs"), node.inputs);
         }
-        if (obj.has("outputs")) {
+        if (!node.genericSlots && obj.has("outputs")) {
             applySavedPortChances(obj.getAsJsonArray("outputs"), node.outputs);
         }
 
         if (obj.has("machineConfig")) {
             jsonToMachineConfig(obj.getAsJsonObject("machineConfig"), node.machineConfig);
+        }
+        if (node.genericSlots && previous[0] != null) {
+            final PortLayout.Remap move = previous[0].to(node);
+            move.move(node.targetInputRates, true);
+            move.move(node.targetOutputRates, false);
+            move.move(node.machineConfig.inputConsumption, true);
+            move.move(node.machineConfig.outputProductivity, false);
+            move.move(node.inputPicks, true);
+            node.applyPicks();
+            layouts.put(id, move);
         }
         node.machineConfig.seedRouteDefaults();
         // The node was refreshed before its settings were read: what they decide comes now (a modelled
@@ -826,7 +861,7 @@ public final class Serializer {
     // ── Port helpers ──
 
     @Nonnull
-    private static JsonArray portListToJson(final List<Port<?>> ports) {
+    private static JsonArray portListToJson(final List<Port<?>> ports, final boolean keyed) {
         final JsonArray arr = new JsonArray();
         for (final Port<?> port : ports) {
             final JsonObject obj = new JsonObject();
@@ -835,6 +870,7 @@ public final class Serializer {
                 port.getType()
                     .getKey());
             obj.addProperty("chance", port.getChance());
+            if (keyed) obj.addProperty("key", PortLayout.key(port));
             arr.add(obj);
         }
         return arr;

@@ -44,6 +44,9 @@ public class Node {
 
     public final List<Port<?>> inputs = new ArrayList<>();
     public final List<Port<?>> outputs = new ArrayList<>();
+    /** Generic NEI pages save their stable slot identities. The callback is set only while migrating an old save. */
+    public transient boolean genericSlots;
+    public transient java.util.function.Consumer<PortLayout> captureLegacySlots;
 
     public String machineName;
 
@@ -197,6 +200,7 @@ public class Node {
         outputs.clear();
         properties.clear();
 
+        genericSlots = false;
         final Map<RecipeProperty<?>, Object> props = extractor.extract(this, handler, recipeIndex);
         if (props != null && !props.isEmpty()) {
             this.properties.putAll(props);
