@@ -6,6 +6,7 @@
 
 ## Fixed
 
+- Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - Some fluids on holograms no longer show the wrong picture.
 - Rate tags on wires in the world no longer pile up on each other where many wires run together.

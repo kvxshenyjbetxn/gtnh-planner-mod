@@ -157,13 +157,13 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     private float localX() {
         final BoardCanvas c = canvas();
         final Note n = note();
-        return c == null || n == null ? -1 : c.worldX(getContext().getAbsMouseX()) - n.getX();
+        return c == null || n == null ? -1 : c.worldX(getContext().getAbsMouseX()) - c.shownX(noteId, n.getX());
     }
 
     private float localY() {
         final BoardCanvas c = canvas();
         final Note n = note();
-        return c == null || n == null ? -1 : c.worldY(getContext().getAbsMouseY()) - n.getY();
+        return c == null || n == null ? -1 : c.worldY(getContext().getAbsMouseY()) - c.shownY(noteId, n.getY());
     }
 
     public Part partAt(final float x, final float y) {
