@@ -1672,43 +1672,31 @@ public final class BoardSession {
 
     /** Undoes the last edit: the plan goes back to the snapshot before. */
     public void undo() {
-        settleLive(true);
-        if (!canUndo()) {
-            Sfx.DENY.play();
-            return;
-        }
-        adopt(
-            PlanAPI.undoHistory(graph)
-                .undo(graph));
-        Sfx.UNDO.play();
+        restoreHistory(false);
     }
 
     public void redo() {
+        restoreHistory(true);
+    }
+
+    private void restoreHistory(final boolean redo) {
         settleLive(true);
-        if (!canRedo()) {
+        if (!(redo ? canRedo() : canUndo())) {
             Sfx.DENY.play();
             return;
         }
-        adopt(
-            PlanAPI.undoHistory(graph)
-                .redo(graph));
-        Sfx.REDO.play();
-    }
-
-    /**
-     * Puts a graph restored by undo or redo into the active slot. The view is not part of an edit, so it carries over;
-     * the slot must take the graph or the next save writes the old one back.
-     */
-    private void adopt(final Graph restored) {
-        restored.setZoom(graph.getZoom());
-        restored.setPanX(graph.getPanX());
-        restored.setPanY(graph.getPanY());
-        final Plan plan = Plan.getInstance();
-        plan.getGraphs()
-            .set(plan.getActiveIndex(), restored);
-        graph = restored;
+        try {
+            graph = Plan.getInstance()
+                .restoreHistory(graph, redo, PlanAPI::save);
+        } catch (final RuntimeException | LinkageError e) {
+            final String action = redo ? "Redo" : "Undo";
+            GtnhPlanner.LOG.warn("{} failed for '{}'", action, graph.getName(), e);
+            flash(Severity.ERROR, action + " failed. You can retry.");
+            Sfx.DENY.play();
+            return;
+        }
         seenVersion = Long.MIN_VALUE;
-        PlanAPI.save();
+        (redo ? Sfx.REDO : Sfx.UNDO).play();
     }
 
     /**

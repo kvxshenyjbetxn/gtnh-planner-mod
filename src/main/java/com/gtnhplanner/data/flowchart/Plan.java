@@ -231,6 +231,24 @@ public class Plan {
         return histories.of(graph);
     }
 
+    /** Restores the active slot and its camera, keeping the old graph if preparing its save fails. */
+    public Graph restoreHistory(final Graph current, final boolean redo, final Runnable save) {
+        final int index = activeIndex;
+        if (graphs.get(index) != current) throw new IllegalStateException("The active plan changed");
+        return history(current).restore(current, redo, restored -> {
+            restored.setZoom(current.getZoom());
+            restored.setPanX(current.getPanX());
+            restored.setPanY(current.getPanY());
+            graphs.set(index, restored);
+            try {
+                save.run();
+            } catch (final RuntimeException | Error e) {
+                graphs.set(index, current);
+                throw e;
+            }
+        });
+    }
+
     public static Plan getInstance() {
         if (INSTANCE == null) {
             INSTANCE = loadPlan();
