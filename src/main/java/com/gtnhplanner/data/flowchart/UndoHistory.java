@@ -2,6 +2,7 @@ package com.gtnhplanner.data.flowchart;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.function.Consumer;
 
 /**
  * Stack-based undo/redo over whole-graph snapshots.
@@ -51,17 +52,24 @@ public final class UndoHistory {
      * back at defaults.
      */
     public Graph undo(final Graph current) {
-        redoStack.push(encodeNormalized(current));
-        final Graph restored = Serializer.decode(undoStack.pop());
-        restored.takeSlotOf(current);
-        return restored;
+        return restore(current, false, restored -> {});
     }
 
     /** The graph the last undo went back from; as {@link #undo}, it takes over the slot. */
     public Graph redo(final Graph current) {
-        undoStack.push(encodeNormalized(current));
-        final Graph restored = Serializer.decode(redoStack.pop());
+        return restore(current, true, restored -> {});
+    }
+
+    /** Moves one entry only after the caller has installed the decoded graph in its slot. */
+    Graph restore(final Graph current, final boolean redo, final Consumer<Graph> adopt) {
+        final Deque<String> source = redo ? redoStack : undoStack;
+        final Deque<String> destination = redo ? undoStack : redoStack;
+        final Graph restored = Serializer.decode(source.getFirst());
+        final String before = encodeNormalized(current);
         restored.takeSlotOf(current);
+        adopt.accept(restored);
+        destination.push(before);
+        source.pop();
         return restored;
     }
 
