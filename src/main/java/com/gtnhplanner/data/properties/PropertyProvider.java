@@ -6,6 +6,7 @@ import java.util.Map;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.data.Settings;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.nei.NEIPlanConfig;
@@ -64,6 +65,32 @@ public interface PropertyProvider {
 
     default boolean canCraft(final IRecipeHandler handler, final int recipeIndex) {
         return true;
+    }
+
+    /** Index in registry order, also used when restoring the selected provider for a recipe card. */
+    static int firstCraftable(final List<PropertyProvider> candidates, final IRecipeHandler handler, final int index) {
+        for (int i = 0; i < candidates.size(); i++) {
+            final PropertyProvider candidate = candidates.get(i);
+            try {
+                if (candidate.canCraft(handler, index)) return i;
+            } catch (final RuntimeException | LinkageError failure) {
+                logFailure(candidate, handler, index, "check", failure);
+            }
+        }
+        return -1;
+    }
+
+    static void logFailure(final PropertyProvider provider, final IRecipeHandler handler, final int index,
+        final String action, final Throwable failure) {
+        GtnhPlanner.LOG.warn(
+            "Could not {} recipe {} on {} with {}",
+            action,
+            index,
+            handler.getClass()
+                .getName(),
+            provider.getClass()
+                .getName(),
+            failure);
     }
 
     @Nonnull

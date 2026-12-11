@@ -194,23 +194,44 @@ public class Node {
         // The page it was made from, while there is one; else found again by its id. Not found: left as it is.
         RecipeHandlerRef ref = madeFrom != null ? madeFrom : com.gtnhplanner.nei.RecipeRefs.of(recipeId);
         if (ref == null) return;
-        final IRecipeHandler handler = ref.handler;
-        final int recipeIndex = ref.recipeIndex;
-        inputs.clear();
-        outputs.clear();
-        properties.clear();
+        if (readProvider(extractor, ref.handler, ref.recipeIndex)) afterRefresh.accept(this);
+    }
 
-        genericSlots = false;
-        final Map<RecipeProperty<?>, Object> props = extractor.extract(this, handler, recipeIndex);
-        if (props != null && !props.isEmpty()) {
-            this.properties.putAll(props);
+    /** Read on a detached card so a provider can never publish half of a recipe to the graph. */
+    boolean readProvider(final PropertyProvider provider, final IRecipeHandler handler, final int recipeIndex) {
+        final Node next = new Node(id, x, y);
+        next.recipeId = recipeId;
+        next.handlerRecipeIndex = recipeIndex;
+        next.machineName = machineName;
+        next.extractor = provider;
+        next.machineCountFixed = machineCountFixed;
+        next.machineCountExact = machineCountExact;
+        next.machineConfig.copyFrom(machineConfig);
+        next.inputPicks.putAll(inputPicks);
+        // When loading an old save, publish its index mapping only if this provider finishes reading the card.
+        final PortLayout[] legacy = captureLegacySlots == null ? null : new PortLayout[1];
+        if (legacy != null) next.captureLegacySlots = layout -> legacy[0] = layout;
+        try {
+            final Map<RecipeProperty<?>, Object> props = provider.extract(next, handler, recipeIndex);
+            if (props != null) next.properties.putAll(props);
+            next.readAlternatives(handler, recipeIndex);
+            deduplicate(next.inputs, false);
+            deduplicate(next.outputs, true);
+            next.applyPicks();
+        } catch (final RuntimeException | LinkageError failure) {
+            PropertyProvider.logFailure(provider, handler, recipeIndex, "read", failure);
+            return false;
         }
-
-        readAlternatives(handler, recipeIndex);
-        deduplicate(inputs, false);
-        deduplicate(outputs, true);
-        applyPicks();
-        afterRefresh.accept(this);
+        inputs.clear();
+        inputs.addAll(next.inputs);
+        outputs.clear();
+        outputs.addAll(next.outputs);
+        properties.clear();
+        properties.putAll(next.properties);
+        machineConfig.copyFrom(next.machineConfig);
+        genericSlots = next.genericSlots;
+        if (legacy != null && legacy[0] != null) captureLegacySlots.accept(legacy[0]);
+        return true;
     }
 
     /**
@@ -218,12 +239,7 @@ public class Node {
      * slot's members, GregTech's alternatives), the port's own first; no other is a wildcard.
      */
     private void readAlternatives(final IRecipeHandler handler, final int recipeIndex) {
-        final List<PositionedStack> slots;
-        try {
-            slots = handler.getIngredientStacks(recipeIndex);
-        } catch (final RuntimeException e) {
-            return;
-        }
+        final List<PositionedStack> slots = handler.getIngredientStacks(recipeIndex);
         if (slots == null) return;
         for (final Port<?> port : inputs) {
             if (!(port.getValue() instanceof final ItemStack own) || own.getItem() == null) continue;
@@ -365,10 +381,8 @@ public class Node {
     }
 
     private PropertyProvider pickBestExtractor(final IRecipeHandler handler, final int recipeIndex) {
-        for (final PropertyProvider p : availableExtractors) {
-            if (p.canCraft(handler, recipeIndex)) return p;
-        }
-        return availableExtractors.getFirst();
+        extractorIndex = Math.max(0, PropertyProvider.firstCraftable(availableExtractors, handler, recipeIndex));
+        return availableExtractors.get(extractorIndex);
     }
 
     public int getRecipeDuration() {

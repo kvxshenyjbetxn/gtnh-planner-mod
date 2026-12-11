@@ -21,6 +21,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.data.MachineProfile;
@@ -621,7 +622,12 @@ public final class Serializer {
                             .getAsString());
                 }
             }
-        } else node.initExtractor();
+        } else {
+            if (obj.get("extractorIndex") instanceof JsonPrimitive index && index.isNumber()) {
+                node.setExtractorIndex(Math.max(0, index.getAsInt()));
+            }
+            node.initExtractor();
+        }
         // Before the refresh, which sets each input to the item picked for it.
         if (obj.has("inputPicks") && obj.get("inputPicks")
             .isJsonObject()) {
