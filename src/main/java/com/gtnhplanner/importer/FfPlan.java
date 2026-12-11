@@ -449,20 +449,32 @@ public record FfPlan(String name, boolean solveMode, boolean poolMode, boolean p
      */
     public record FfEdge(String id, String source, String target, @Nullable String sourceHandle,
         @Nullable String targetHandle, String resourceKind, String resourceId, boolean crossForm,
-        List<double[]> waypoints) {
+        List<double[]> waypoints, @Nullable Double ratioInputWeight, @Nullable Double ratioWeight) {
 
         /** A wire nothing steers. */
         public FfEdge(final String id, final String source, final String target, @Nullable final String sourceHandle,
             @Nullable final String targetHandle, final String resourceKind, final String resourceId,
             final boolean crossForm) {
-            this(id, source, target, sourceHandle, targetHandle, resourceKind, resourceId, crossForm, List.of());
+            this(
+                id,
+                source,
+                target,
+                sourceHandle,
+                targetHandle,
+                resourceKind,
+                resourceId,
+                crossForm,
+                List.of(),
+                null,
+                null);
         }
     }
 
     /** A drawer (FF's {@code FactoryStorage}). Its role comes from its wires; see {@link FfDrawers}. */
     public record FfStorage(String id, String kind, String resourceId, @Nullable String displayName,
         @Nullable String drainMode, @Nullable String bufferMode, @Nullable Double targetPerSecond,
-        @Nullable String targetMode, @Nullable String poolTargetMode, @Nullable String poolSide, double x, double y) {}
+        @Nullable String targetMode, @Nullable String poolTargetMode, @Nullable String poolSide, double x, double y,
+        @Nullable Double ratioExportPercent) {}
 
     /**
      * A text note (FF's {@code FactoryAnnotation} of kind "text"). Position and size are FF board pixels, boards

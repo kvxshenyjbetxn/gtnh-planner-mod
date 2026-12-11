@@ -1,0 +1,34 @@
+{
+  "name": "Iron buffer shares",
+  "solveMode": true,
+  "recipes": [
+    {
+      "id": "unpack", "name": "Iron ingots", "machineType": "Shapeless Crafting", "durationTicks": 1, "eut": 0,
+      "inputs": [{ "kind": "item", "id": "minecraft:iron_block", "amount": 1 }],
+      "outputs": [{ "kind": "item", "id": "minecraft:iron_ingot", "amount": 9 }],
+      "source": { "recipeMap": "Shapeless Crafting" }
+    },
+    {
+      "id": "pack", "name": "Block of iron", "machineType": "Shaped Crafting", "durationTicks": 1, "eut": 0,
+      "inputs": [{ "kind": "item", "id": "minecraft:iron_ingot", "amount": 9 }],
+      "outputs": [{ "kind": "item", "id": "minecraft:iron_block", "amount": 1 }],
+      "source": { "recipeMap": "Shaped Crafting" }
+    }
+  ],
+  "nodes": [
+    { "id": "unpacker", "recipeId": "unpack", "position": { "x": 0, "y": 0 } },
+    { "id": "west", "recipeId": "pack", "position": { "x": 700, "y": 0 } },
+    { "id": "east", "recipeId": "pack", "position": { "x": 700, "y": 280 } }
+  ],
+  "storages": [
+    { "id": "split", "kind": "item", "resourceId": "minecraft:iron_ingot", "displayName": "Ingot junction", "bufferMode": "ratio", "position": { "x": 460, "y": 0 } },
+    { "id": "bank", "kind": "item", "resourceId": "minecraft:iron_block", "displayName": "Block reserve", "bufferMode": "ratio", "ratioExportPercent": 25, "position": { "x": 460, "y": 280 } }
+  ],
+  "edges": [
+    { "id": "feed", "source": "unpacker", "target": "split", "resourceKind": "item", "resourceId": "minecraft:iron_ingot" },
+    { "id": "west-feed", "source": "split", "target": "west", "resourceKind": "item", "resourceId": "minecraft:iron_ingot", "ratioWeight": 3 },
+    { "id": "east-feed", "source": "split", "target": "east", "resourceKind": "item", "resourceId": "minecraft:iron_ingot", "ratioWeight": 1 },
+    { "id": "store", "source": "west", "target": "bank", "resourceKind": "item", "resourceId": "minecraft:iron_block" },
+    { "id": "draw", "source": "bank", "target": "unpacker", "resourceKind": "item", "resourceId": "minecraft:iron_block" }
+  ]
+}

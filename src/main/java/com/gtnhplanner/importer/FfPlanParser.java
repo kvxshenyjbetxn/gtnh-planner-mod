@@ -476,7 +476,9 @@ public final class FfPlanParser {
             kind,
             resource,
             obj(e, "crossForm") != null,
-            waypoints(e));
+            waypoints(e),
+            num(e, "ratioInputWeight"),
+            num(e, "ratioWeight"));
     }
 
     /** A wire's steering dots (FF's {@code waypoints}, {x, y} each), as the plan has them; a malformed one left out. */
@@ -506,7 +508,8 @@ public final class FfPlanParser {
             str(s, "poolTargetMode"),
             str(s, "poolSide"),
             at[0],
-            at[1]);
+            at[1],
+            num(s, "ratioExportPercent"));
     }
 
     /** A text note. It needs nothing else on the plan, so it is always kept: no id, no size or no text still read. */
@@ -654,7 +657,8 @@ public final class FfPlanParser {
                             null,
                             null,
                             can.x(),
-                            can.y() + drawerByResource.size() * 100));
+                            can.y() + drawerByResource.size() * 100,
+                            null));
                     drawerByResource.put(key, drawerId);
                 }
                 edges.set(
@@ -668,7 +672,9 @@ public final class FfPlanParser {
                         e.resourceKind(),
                         e.resourceId(),
                         e.crossForm(),
-                        e.waypoints()));
+                        e.waypoints(),
+                        e.ratioInputWeight(),
+                        e.ratioWeight()));
             }
         }
         final List<FfNode> keptNodes = new ArrayList<>();
