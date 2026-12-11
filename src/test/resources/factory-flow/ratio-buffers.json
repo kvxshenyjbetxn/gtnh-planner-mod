@@ -1,34 +1,268 @@
 {
-  "name": "Iron buffer shares",
+  "name": "Phosphoric acid buffer shares",
   "solveMode": true,
   "recipes": [
     {
-      "id": "unpack", "name": "Iron ingots", "machineType": "Shapeless Crafting", "durationTicks": 1, "eut": 0,
-      "inputs": [{ "kind": "item", "id": "minecraft:iron_block", "amount": 1 }],
-      "outputs": [{ "kind": "item", "id": "minecraft:iron_ingot", "amount": 9 }],
-      "source": { "recipeMap": "Shapeless Crafting" }
+      "id": "acid",
+      "name": "Chemical Reactor: Phosphoric Acid",
+      "kind": "gregtech_machine",
+      "category": "gregtech",
+      "machineType": "Chemical Reactor",
+      "minimumTier": "LV",
+      "durationTicks": 40,
+      "eut": 30,
+      "inputs": [
+        {
+          "kind": "item",
+          "id": "gregtech:gt.metaitem.01@2665",
+          "amount": 14
+        },
+        {
+          "kind": "fluid",
+          "id": "water",
+          "amount": 6000
+        }
+      ],
+      "outputs": [
+        {
+          "kind": "fluid",
+          "id": "phosphoricacid_gt5u",
+          "amount": 4000
+        }
+      ],
+      "machineHandlers": [
+        {
+          "id": "chemical-reactor",
+          "label": "Chemical Reactor",
+          "machineType": "Chemical Reactor",
+          "minimumTier": "LV",
+          "kind": "single"
+        }
+      ],
+      "source": {
+        "datasetVersionId": "local-2.9.0-beta-2",
+        "recipeMap": "Chemical Reactor",
+        "exporter": "gtnh-oracle",
+        "rawRecipeId": "gt.recipe.chemicalreactor:35b410e28a37e4d0"
+      },
+      "metadata": {
+        "recipeMapId": "gt.recipe.chemicalreactor",
+        "specialValue": 0
+      }
     },
     {
-      "id": "pack", "name": "Block of iron", "machineType": "Shaped Crafting", "durationTicks": 1, "eut": 0,
-      "inputs": [{ "kind": "item", "id": "minecraft:iron_ingot", "amount": 9 }],
-      "outputs": [{ "kind": "item", "id": "minecraft:iron_block", "amount": 1 }],
-      "source": { "recipeMap": "Shaped Crafting" }
+      "id": "fill",
+      "name": "Canner: Phosphoric Acid Cell",
+      "kind": "gregtech_machine",
+      "category": "gregtech",
+      "machineType": "Canner",
+      "minimumTier": "ULV",
+      "durationTicks": 16,
+      "eut": 1,
+      "inputs": [
+        {
+          "kind": "item",
+          "id": "ic2:itemcellempty",
+          "amount": 1
+        },
+        {
+          "kind": "fluid",
+          "id": "phosphoricacid_gt5u",
+          "amount": 1000
+        }
+      ],
+      "outputs": [
+        {
+          "kind": "item",
+          "id": "gregtech:gt.metaitem.01@30689",
+          "amount": 1
+        }
+      ],
+      "machineHandlers": [
+        {
+          "id": "canning-machine",
+          "label": "Canning Machine",
+          "machineType": "Canning Machine",
+          "minimumTier": "LV",
+          "kind": "single"
+        }
+      ],
+      "source": {
+        "datasetVersionId": "local-2.9.0-beta-2",
+        "recipeMap": "Canner",
+        "exporter": "gtnh-oracle",
+        "rawRecipeId": "gt.recipe.canner:e09953ecba003d8b"
+      },
+      "metadata": {
+        "recipeMapId": "gt.recipe.canner",
+        "specialValue": 0
+      }
+    },
+    {
+      "id": "electrolyze",
+      "name": "Electrolyzer: Hydrogen Cell",
+      "kind": "gregtech_machine",
+      "category": "gregtech",
+      "machineType": "Electrolyzer",
+      "minimumTier": "MV",
+      "durationTicks": 540,
+      "eut": 120,
+      "inputs": [
+        {
+          "kind": "item",
+          "id": "gregtech:gt.metaitem.01@30689",
+          "amount": 1
+        },
+        {
+          "kind": "item",
+          "id": "ic2:itemcellempty",
+          "amount": 6
+        }
+      ],
+      "outputs": [
+        {
+          "kind": "item",
+          "id": "gregtech:gt.metaitem.01@30001",
+          "amount": 3
+        },
+        {
+          "kind": "item",
+          "id": "gregtech:gt.metaitem.01@2021",
+          "amount": 1
+        },
+        {
+          "kind": "item",
+          "id": "gregtech:gt.metaitem.01@30013",
+          "amount": 4
+        }
+      ],
+      "machineHandlers": [
+        {
+          "id": "electrolyzer",
+          "label": "Electrolyzer",
+          "machineType": "Electrolyzer",
+          "minimumTier": "MV",
+          "kind": "single"
+        }
+      ],
+      "source": {
+        "datasetVersionId": "local-2.9.0-beta-2",
+        "recipeMap": "Electrolyzer",
+        "exporter": "gtnh-oracle",
+        "rawRecipeId": "gt.recipe.electrolyzer:372d15dcd0a6cae3"
+      },
+      "metadata": {
+        "recipeMapId": "gt.recipe.electrolyzer",
+        "specialValue": 0
+      }
     }
   ],
   "nodes": [
-    { "id": "unpacker", "recipeId": "unpack", "position": { "x": 0, "y": 0 } },
-    { "id": "west", "recipeId": "pack", "position": { "x": 700, "y": 0 } },
-    { "id": "east", "recipeId": "pack", "position": { "x": 700, "y": 280 } }
+    {
+      "id": "reactor",
+      "recipeId": "acid",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "west",
+      "recipeId": "fill",
+      "position": {
+        "x": 700,
+        "y": 0
+      }
+    },
+    {
+      "id": "east",
+      "recipeId": "fill",
+      "position": {
+        "x": 700,
+        "y": 280
+      }
+    },
+    {
+      "id": "electrolyzer",
+      "recipeId": "electrolyze",
+      "position": {
+        "x": 1400,
+        "y": 0
+      }
+    }
   ],
   "storages": [
-    { "id": "split", "kind": "item", "resourceId": "minecraft:iron_ingot", "displayName": "Ingot junction", "bufferMode": "ratio", "position": { "x": 460, "y": 0 } },
-    { "id": "bank", "kind": "item", "resourceId": "minecraft:iron_block", "displayName": "Block reserve", "bufferMode": "ratio", "ratioExportPercent": 25, "position": { "x": 460, "y": 280 } }
+    {
+      "id": "split",
+      "kind": "fluid",
+      "resourceId": "phosphoricacid_gt5u",
+      "displayName": "Acid junction",
+      "bufferMode": "ratio",
+      "position": {
+        "x": 460,
+        "y": 0
+      }
+    },
+    {
+      "id": "bank",
+      "kind": "item",
+      "resourceId": "gregtech:gt.metaitem.01@30689",
+      "displayName": "Cell reserve",
+      "bufferMode": "ratio",
+      "ratioExportPercent": 25,
+      "position": {
+        "x": 1160,
+        "y": 0
+      }
+    }
   ],
   "edges": [
-    { "id": "feed", "source": "unpacker", "target": "split", "resourceKind": "item", "resourceId": "minecraft:iron_ingot" },
-    { "id": "west-feed", "source": "split", "target": "west", "resourceKind": "item", "resourceId": "minecraft:iron_ingot", "ratioWeight": 3 },
-    { "id": "east-feed", "source": "split", "target": "east", "resourceKind": "item", "resourceId": "minecraft:iron_ingot", "ratioWeight": 1 },
-    { "id": "store", "source": "west", "target": "bank", "resourceKind": "item", "resourceId": "minecraft:iron_block" },
-    { "id": "draw", "source": "bank", "target": "unpacker", "resourceKind": "item", "resourceId": "minecraft:iron_block" }
+    {
+      "id": "feed",
+      "source": "reactor",
+      "target": "split",
+      "resourceKind": "fluid",
+      "resourceId": "phosphoricacid_gt5u",
+      "sourceHandle": "output:fluid:phosphoricacid_gt5u",
+      "targetHandle": "input:fluid:phosphoricacid_gt5u"
+    },
+    {
+      "id": "west-feed",
+      "source": "split",
+      "target": "west",
+      "resourceKind": "fluid",
+      "resourceId": "phosphoricacid_gt5u",
+      "ratioWeight": 3,
+      "sourceHandle": "output:fluid:phosphoricacid_gt5u",
+      "targetHandle": "input:fluid:phosphoricacid_gt5u"
+    },
+    {
+      "id": "east-feed",
+      "source": "split",
+      "target": "east",
+      "resourceKind": "fluid",
+      "resourceId": "phosphoricacid_gt5u",
+      "ratioWeight": 1,
+      "sourceHandle": "output:fluid:phosphoricacid_gt5u",
+      "targetHandle": "input:fluid:phosphoricacid_gt5u"
+    },
+    {
+      "id": "store",
+      "source": "west",
+      "target": "bank",
+      "resourceKind": "item",
+      "resourceId": "gregtech:gt.metaitem.01@30689",
+      "sourceHandle": "output:item:gregtech%3Agt.metaitem.01%4030689",
+      "targetHandle": "input:item:gregtech%3Agt.metaitem.01%4030689"
+    },
+    {
+      "id": "draw",
+      "source": "bank",
+      "target": "electrolyzer",
+      "resourceKind": "item",
+      "resourceId": "gregtech:gt.metaitem.01@30689",
+      "sourceHandle": "output:item:gregtech%3Agt.metaitem.01%4030689",
+      "targetHandle": "input:item:gregtech%3Agt.metaitem.01%4030689"
+    }
   ]
 }

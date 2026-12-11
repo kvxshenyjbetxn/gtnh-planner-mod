@@ -46,11 +46,14 @@ class FfConverterTest {
     @Test
     void importNamesDiscardedBufferShares() {
         final String plan = FakeGame.fixture("ratio-buffers.json");
-        final List<ImportReport.Entry> lost = convert(plan, new FakeGame()).report()
+        final FfConverter.Result imported = convert(plan, new FakeGame());
+        assertEquals(4, imported.graph().nodes.size());
+        assertEquals(2, imported.graph().drawers.size());
+        final List<ImportReport.Entry> lost = imported.report()
             .entries(Kind.DROPPED);
         assertEquals(2, lost.size());
         assertEquals(
-            "Ingot junction (split)",
+            "Acid junction (split)",
             lost.get(0)
                 .subject());
         assertTrue(
@@ -58,7 +61,7 @@ class FfConverterTest {
                 .message()
                 .contains("output weights 3:1 (west, east)"));
         assertEquals(
-            "Block reserve (bank)",
+            "Cell reserve (bank)",
             lost.get(1)
                 .subject());
         assertTrue(
