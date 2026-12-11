@@ -153,7 +153,9 @@ final class OverviewRail extends ParentWidget<OverviewRail>
     /** A drag of the edge in progress: the width it shows, or -1. */
     private int dragWidth = -1;
     private String filter = "";
-    private int scroll;
+    private double scroll;
+    private final FrameMotion correction = FrameMotion.overview();
+
     private int contentH;
     private final Map<String, Integer> flyIndex = new LinkedHashMap<>();
 
@@ -302,6 +304,7 @@ final class OverviewRail extends ParentWidget<OverviewRail>
     private static final float RAIL_FLOOR = 0.45f;
 
     private void drawRail(final ModularGuiContext context, final WidgetThemeEntry<?> widgetTheme) {
+        correction.frame(System.nanoTime());
         hits.clear();
         final int w = getArea().width, h = getArea().height;
         // However see-through the board is, the overview keeps a little of its background, so it reads.
@@ -371,7 +374,7 @@ final class OverviewRail extends ParentWidget<OverviewRail>
             GL11.glDepthMask(false);
             GL11.glEnable(GL11.GL_SCISSOR_TEST);
             GL11.glScissor(0, 0, 0, 0);
-            list(t, listY - scroll, w, z, hover);
+            list(t, listY - scrollPixel(), w, z, hover);
             GL11.glPopAttrib();
             hits.subList(before, hits.size())
                 .clear();
@@ -381,25 +384,22 @@ final class OverviewRail extends ParentWidget<OverviewRail>
         laidTotals = t;
         laidSpares = session.spares();
         Stencil.apply(0, listY, w - 1, h - listY, context);
-        final int y = list(t, listY - scroll, w, z, hover);
-        contentH = y + scroll - listY;
+        final int y = list(t, listY - scrollPixel(), w, z, hover);
+        contentH = y + scrollPixel() - listY;
         // Where things sit in the list does not depend on the scroll, so one correction holds.
         if (anchorShift != 0) scroll += anchorShift;
         Stencil.remove();
         if (selecting != null) selectionFrame(w, h, listY, resourcesEnd);
         // Folding a section, or a slider kept still while lines above it go, can leave the list scrolled past an end:
-        // once nothing is kept still it glides back (a quarter of the way a frame). A thin bar says when there is more.
+        // once nothing is kept still it glides back to the nearest limit. A thin bar says when there is more.
         final int visible = h - listY, max = Math.max(0, contentH - visible);
-        if (anchorKey == null) {
-            if (scroll > max) scroll = Math.max(max, scroll - Math.max(1, (scroll - max) / 4));
-            else if (scroll < 0) scroll = Math.min(0, scroll + Math.max(1, -scroll / 4));
-        }
+        if (anchorKey == null) scroll = correction.within(scroll, max);
         scrollMax = max;
         if (max > 0) {
             final int thumb = Math.max(14, visible * visible / contentH);
             barThumb = thumb;
             barTrack = visible - thumb;
-            final int top = listY + barTrack * Math.max(0, Math.min(max, scroll)) / max;
+            final int top = listY + barTrack * Math.max(0, Math.min(max, scrollPixel())) / max;
             final boolean hot = draggingBar || hover != null && hover.kind() == Kind.SCROLLBAR;
             if (hot) Hyb.rect(w - BAR_W - 1, listY, BAR_W, visible, 0x40000000);
             Hyb.rect(w - BAR_W, top, BAR_W - 2, thumb, hot ? Hyb.INK : 0xFF6A6C74);
@@ -768,7 +768,7 @@ final class OverviewRail extends ParentWidget<OverviewRail>
             // the list scrolls by as much as it moved.
             if (line.key()
                 .equals(anchorKey)) {
-                final int at = y + scroll;
+                final int at = y + scrollPixel();
                 if (anchorAt != Integer.MIN_VALUE && at != anchorAt) anchorShift += at - anchorAt;
                 anchorAt = at;
             }
@@ -803,6 +803,11 @@ final class OverviewRail extends ParentWidget<OverviewRail>
      * The slider kept still on screen (the one under the mouse or being dragged), where it was, and how far it moved.
      */
     private String anchorKey;
+
+    private int scrollPixel() {
+        return (int) Math.round(scroll);
+    }
+
     /** When the wheel last scrolled the list (ms): while it is scrolling, fields it passes over do not take it. */
     private long listWheelAt;
     private int anchorAt = Integer.MIN_VALUE, anchorShift;
@@ -1400,7 +1405,7 @@ final class OverviewRail extends ParentWidget<OverviewRail>
         if (hit.kind() == Kind.SCROLLBAR) {
             if (mouseButton != 0) return Result.SUCCESS;
             // On the thumb it is taken where it was grabbed; on the track the thumb jumps to centre on the mouse.
-            final int y = localMouseY(), top = LIST_Y + (scrollMax <= 0 ? 0 : barTrack * scroll / scrollMax);
+            final int y = localMouseY(), top = LIST_Y + (scrollMax <= 0 ? 0 : barTrack * scrollPixel() / scrollMax);
             barGrab = y >= top && y < top + barThumb ? y - top : barThumb / 2;
             draggingBar = true;
             scrollBarTo(y - barGrab);
