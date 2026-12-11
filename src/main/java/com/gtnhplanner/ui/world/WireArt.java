@@ -116,13 +116,7 @@ final class WireArt {
         @Nullable final ItemStack item, @Nullable final FluidStack fluid, final boolean power, final String rate,
         final String name, final boolean centreName) {
         final int wire = 0xFF000000 | wireColour & 0xFFFFFF;
-        // Off its wire: a line from its spot on the wire to its nearest edge, in the wire's colour, a dot on the wire.
-        if (r.leader) {
-            final float px = Math.max(r.tx, Math.min(r.tx + r.tw, r.anchorX)),
-                py = Math.max(r.ty, Math.min(r.ty + r.th, r.anchorY));
-            if (Math.hypot(px - r.anchorX, py - r.anchorY) > 1) band(r.anchorX, r.anchorY, px, py, 1.5f, wire);
-            Hyb.rect(r.anchorX - 1.5f, r.anchorY - 1.5f, 3, 3, wire);
-        }
+        leader(r, wire);
         GL11.glPushMatrix();
         GL11.glTranslatef(r.tx, r.ty, 0);
         GL11.glScalef(r.scale, r.scale, 1);
@@ -132,20 +126,118 @@ final class WireArt {
         Hyb.rect(0, 0, w, h, 0xE8000000 | Hyb.mix(0xFF141518, wire, 0.88f) & 0xFFFFFF);
         // The edge alone, so none of its colour shows through the backing.
         Hyb.ring(-1, -1, w + 2, h + 2, 1, lit ? 0xE0000000 | Hyb.LIT & 0xFFFFFF : wire);
-        if (icon) {
-            if (power) RecipeCard.euIcon(4, 3, TAG_ICON);
-            // An item from the icon atlas, one quad, not drawn as an item every frame.
-            else if (item == null || !com.gtnhplanner.ui.theme.IconShadows.icon(item, 4, 3, TAG_ICON))
-                Hyb.icon(item, fluid, 4, 3, TAG_ICON, 0);
-            GL11.glDisable(GL11.GL_LIGHTING);
-            GL11.glDisable(GL11.GL_DEPTH_TEST);
-        }
+        if (icon) icon(item, fluid, power, 4, 3);
         final int text = 4 + TAG_ICON + 5;
         // No text shadows on the dark backing: each would draw the text twice, every frame.
         if (centreName && rate.isEmpty()) Hyb.text(name, text, (TAG_H - 7) / 2f, 1f, Hyb.INK, false);
         else {
             Hyb.text(rate, text, 3, TAG_RATE, Hyb.INK, false);
             Hyb.text(name, text, 3 + 8 * TAG_RATE + 2, 1f, 0xFFB8BBC4, false);
+        }
+        GL11.glPopMatrix();
+    }
+
+    /** Off its wire: a line from its spot on the wire to its nearest edge, in the wire's colour, a dot on the wire. */
+    private static void leader(final WireTag r, final int wire) {
+        if (!r.leader) return;
+        final float px = Math.max(r.tx, Math.min(r.tx + r.tw, r.anchorX)),
+            py = Math.max(r.ty, Math.min(r.ty + r.th, r.anchorY));
+        if (Math.hypot(px - r.anchorX, py - r.anchorY) > 1) band(r.anchorX, r.anchorY, px, py, 1.5f, wire);
+        Hyb.rect(r.anchorX - 1.5f, r.anchorY - 1.5f, 3, 3, wire);
+    }
+
+    /** A tag's icon at a spot (unscaled tag space). */
+    private static void icon(@Nullable final ItemStack item, @Nullable final FluidStack fluid, final boolean power,
+        final int x, final int y) {
+        if (power) RecipeCard.euIcon(x, y, TAG_ICON);
+        // An item from the icon atlas, one quad, not drawn as an item every frame.
+        else if (item == null || !com.gtnhplanner.ui.theme.IconShadows.icon(item, x, y, TAG_ICON))
+            Hyb.icon(item, fluid, x, y, TAG_ICON, 0);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+    }
+
+    /** One wire of a bundle's tag. */
+    record Row(@Nullable ItemStack item, @Nullable FluidStack fluid, boolean power, boolean hasFlow, String rate,
+        String name) {}
+
+    /** Most member rows an open bundle tag lists, member icons a collapsed one shows, and the "more" line's height. */
+    static final int BUNDLE_ROWS = 4, BUNDLE_ICONS = 5, MORE_H = 12;
+
+    private static int shown(final int total) {
+        return Math.min(total, BUNDLE_ROWS);
+    }
+
+    private static String more(final int total) {
+        return "+" + (total - BUNDLE_ROWS) + " more";
+    }
+
+    /** A bundle tag's width, unscaled. */
+    static float bundleWidth(final List<Row> rows, final int total, final boolean open) {
+        if (!open) {
+            final int icons = Math.min(rows.size(), BUNDLE_ICONS);
+            return 4 + icons * (TAG_ICON + 2) + 3 + Hyb.width("×" + total) * TAG_RATE + 5;
+        }
+        float w = 0;
+        for (int i = 0; i < Math.min(rows.size(), BUNDLE_ROWS); i++) w = Math.max(
+            w,
+            tagWidth(
+                rows.get(i)
+                    .name(),
+                rows.get(i)
+                    .rate()));
+        if (total > BUNDLE_ROWS) w = Math.max(w, 4 + TAG_ICON + 5 + Hyb.width(more(total)));
+        return w;
+    }
+
+    /** A bundle tag's height, unscaled. */
+    static float bundleHeight(final int total, final boolean open) {
+        return !open ? TAG_H : shown(total) * TAG_H + (total > BUNDLE_ROWS ? MORE_H : 0);
+    }
+
+    /**
+     * Several wires between the same two cards as one tag: collapsed, their icons and a count; open, a row each as
+     * {@link #tag} draws one, and "+N more" past four. {@code rows} are the members in order, {@code total} how many
+     * there are.
+     */
+    static void bundleTag(final WireTag r, final int wireColour, final boolean lit, final List<Row> rows,
+        final int total, final boolean open) {
+        final int wire = 0xFF000000 | wireColour & 0xFFFFFF;
+        leader(r, wire);
+        GL11.glPushMatrix();
+        GL11.glTranslatef(r.tx, r.ty, 0);
+        GL11.glScalef(r.scale, r.scale, 1);
+        final int w = Math.round(r.tw / r.scale), h = Math.round(bundleHeight(total, open));
+        Hyb.rect(0, 0, w, h, 0xE8000000 | Hyb.mix(0xFF141518, wire, 0.88f) & 0xFFFFFF);
+        Hyb.ring(-1, -1, w + 2, h + 2, 1, lit ? 0xE0000000 | Hyb.LIT & 0xFFFFFF : wire);
+        if (!open) {
+            final int icons = Math.min(rows.size(), BUNDLE_ICONS);
+            for (int i = 0; i < icons; i++) {
+                final Row row = rows.get(i);
+                if (row.hasFlow()) icon(row.item(), row.fluid(), row.power(), 4 + i * (TAG_ICON + 2), 3);
+            }
+            Hyb.text(
+                "×" + total,
+                4 + icons * (TAG_ICON + 2) + 3,
+                (TAG_H - 8 * TAG_RATE) / 2f,
+                TAG_RATE,
+                Hyb.INK,
+                false);
+        } else {
+            final int text = 4 + TAG_ICON + 5;
+            for (int i = 0; i < shown(total) && i < rows.size(); i++) {
+                final Row row = rows.get(i);
+                final int y = i * TAG_H;
+                if (i > 0) Hyb.rect(0, y, w, 1, 0x40FFFFFF);
+                if (row.hasFlow()) icon(row.item(), row.fluid(), row.power(), 4, y + 3);
+                if (row.rate()
+                    .isEmpty()) Hyb.text(row.name(), text, y + (TAG_H - 7) / 2f, 1f, Hyb.INK, false);
+                else {
+                    Hyb.text(row.rate(), text, y + 3, TAG_RATE, Hyb.INK, false);
+                    Hyb.text(row.name(), text, y + 3 + 8 * TAG_RATE + 2, 1f, 0xFFB8BBC4, false);
+                }
+            }
+            if (total > BUNDLE_ROWS) Hyb.text(more(total), text, shown(total) * TAG_H + 2, 1f, 0xFFB8BBC4, false);
         }
         GL11.glPopMatrix();
     }

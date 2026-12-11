@@ -19,8 +19,10 @@ final class TagPlacer {
      * Places the wire tags, nearest wires first, clear of everything already on the screen ({@code taken}, {x0, y0, x1,
      * y1}: the machines' labels, the cards, the machine looked at, the minimap) and of each other. A tag stays on its
      * wire wherever along it there is room, the nearest such place to its spot first; only with no room anywhere on its
-     * wire does it step just off it, a line back to it; with no clear place at all, the least covered. It keeps a clear
-     * place it has rather than hopping, goes home as soon as home is clear, and glides between places.
+     * wire does it step off it lane by lane, either side, a line back to it; with no clear place at all, the least
+     * covered. It keeps a clear place it has rather than hopping, goes home as soon as home is clear, and glides
+     * between
+     * places.
      */
     void place(final List<? extends WireTag> runs, final List<float[]> taken) {
         final long now = System.currentTimeMillis();
@@ -63,11 +65,18 @@ final class TagPlacer {
             return c;
         }
         if (kept) return new float[] { spot[0], spot[1], spot[4] };
-        // Just off its wire, by its spot, either side.
-        final float nx = -r.uy, ny = r.ux, reach = Math.abs(nx) * r.tw / 2 + Math.abs(ny) * r.th / 2 + 5;
+        // Off its wire lane by lane, either side, a little along it too, nearest its spot first.
+        final float nx = -r.uy, ny = r.ux, ux = r.ux, uy = r.uy;
+        final float reach = Math.abs(nx) * r.tw / 2 + Math.abs(ny) * r.th / 2 + 5;
+        final float across = Math.abs(nx) * r.tw + Math.abs(ny) * r.th + 3;
+        final float along = Math.abs(ux) * r.tw + Math.abs(uy) * r.th + 3;
         final List<float[]> off = new ArrayList<>();
-        for (int m = 1; m <= 2; m++) for (final int side : new int[] { -1, 1 })
-            off.add(new float[] { nx * side * reach * m, ny * side * reach * m, 1 });
+        for (int m = 1; m <= 6; m++) {
+            final float d = reach + (m - 1) * across;
+            for (final int side : new int[] { -1, 1 }) for (final int k : new int[] { 0, -1, 1, -2, 2 })
+                off.add(new float[] { nx * side * d + ux * k * along, ny * side * d + uy * k * along, 1 });
+        }
+        off.sort(Comparator.comparingDouble(c -> Math.hypot(c[0], c[1])));
         for (final float[] c : off) if (clearAt(r, c[0], c[1], boxes)) return c;
         // Nowhere clear: the least covered, on its wire before off it.
         float[] best = new float[] { spot[0], spot[1], spot[4] };

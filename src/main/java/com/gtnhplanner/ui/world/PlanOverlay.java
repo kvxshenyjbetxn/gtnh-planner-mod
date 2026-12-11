@@ -650,7 +650,7 @@ public final class PlanOverlay {
         Hyb.beginBatch();
         for (final Run r : runs) {
             Hyb.fadeOut = 1 - wireSolid(shown(r, seen));
-            if (Hyb.fadeOut < 0.99f) wire(r, r.conn.same(hovered));
+            if (Hyb.fadeOut < 0.99f) wire(r, r.has(hovered));
         }
         Hyb.fadeOut = 0;
         Hyb.endBatch();
@@ -676,7 +676,7 @@ public final class PlanOverlay {
         lap("ar.cards");
         // Over the cards: what each wire carries, where a card it joins is looked at.
         final boolean always = PlannerSettings.arWireLabels() == PlannerSettings.WIRE_LABELS_ALWAYS;
-        for (final Run r : runs) if (r.tag && !r.conn.same(hovered)) {
+        for (final Run r : runs) if (r.tag && !r.has(hovered)) {
             Hyb.fadeOut = 1 - (always ? SOLID : solid(shown(r, seen)));
             if (Hyb.fadeOut < 0.99f) tag(r, false);
         }
@@ -812,15 +812,21 @@ public final class PlanOverlay {
      */
     private static final class Run extends WireTag {
 
+        /** The wires it draws as one (one for a plain wire); {@code conn} is the first, giving its ends. */
+        final List<Conn> members;
         final Conn conn;
         final float ax, ay, bx, by;
         final List<float[]> arrows;
         final String name, rate;
+        /** A bundle's tag rows, and whether it is open (listing every wire) this frame. */
+        List<WireArt.Row> rows = List.of();
+        boolean open;
 
-        Run(final Conn conn, final float[] a, final float[] b, final List<float[]> arrows, final float scale,
-            final String name, final String rate) {
-            super(conn.line.from() + "/" + conn.line.to() + "/" + conn.line.resource(), scale);
-            this.conn = conn;
+        Run(final List<Conn> members, final String key, final float[] a, final float[] b, final List<float[]> arrows,
+            final float scale, final String name, final String rate) {
+            super(key, scale);
+            this.members = members;
+            this.conn = members.get(0);
             this.ax = a[0];
             this.ay = a[1];
             this.bx = b[0];
@@ -828,6 +834,17 @@ public final class PlanOverlay {
             this.arrows = arrows;
             this.name = name;
             this.rate = rate;
+        }
+
+        boolean bundle() {
+            return members.size() > 1;
+        }
+
+        /** Whether the wire (or any of those bundled) is this one. */
+        boolean has(@Nullable final Conn c) {
+            if (c == null) return false;
+            for (final Conn m : members) if (m.same(c)) return true;
+            return false;
         }
     }
 
@@ -839,20 +856,15 @@ public final class PlanOverlay {
     private List<Run> runs(final List<Conn> conns, final Map<UUID, Float> seen, final ScaledResolution sr,
         final Minecraft mc, final PlanSnapshot snap) {
         final List<Run> out = new ArrayList<>();
-        final Map<String, List<Conn>> pairs = new java.util.LinkedHashMap<>();
-        for (final Conn c : conns) {
-            final UUID a = c.from.card.id(), b = c.to.card.id();
-            pairs.computeIfAbsent(a.compareTo(b) < 0 ? a + "/" + b : b + "/" + a, key -> new ArrayList<>())
-                .add(c);
-        }
         final double clock = System.currentTimeMillis() / 1000.0;
-        for (final List<Conn> pair : pairs.values()) for (int i = 0; i < pair.size(); i++) {
-            final Run r = run(pair.get(i), i - (pair.size() - 1) / 2f, clock, seen, sr, mc, snap);
+        for (final WireBundles.Bundle<Conn> bundle : WireBundles
+            .group(conns, c -> c.from.card.id(), c -> c.to.card.id())) {
+            final Run r = run(bundle.members(), bundle.lane(), clock, seen, sr, mc, snap);
             if (r == null) continue;
             // Its tag: always, for the machine looked at (or the wire under the crosshair), or never, as set.
             final int labels = PlannerSettings.arWireLabels();
             r.tag = labels == PlannerSettings.WIRE_LABELS_ALWAYS
-                || labels == PlannerSettings.WIRE_LABELS_LOOKED && (shown(r, seen) > TAG_FROM || r.conn.same(hovered));
+                || labels == PlannerSettings.WIRE_LABELS_LOOKED && (shown(r, seen) > TAG_FROM || r.has(hovered));
             if (r.vis == null) r.tag = false;
             out.add(r);
         }
@@ -867,8 +879,9 @@ public final class PlanOverlay {
      * world, so they keep their pace and spacing however you move.
      */
     @Nullable
-    private Run run(final Conn c, final float lane, final double clock, final Map<UUID, Float> seen,
+    private Run run(final List<Conn> members, final float lane, final double clock, final Map<UUID, Float> seen,
         final ScaledResolution sr, final Minecraft mc, final PlanSnapshot snap) {
+        final Conn c = members.get(0);
         // From the block of the one nearest the other to the block of the other nearest that: a structure's wire
         // leaves from its side toward where it goes, and meets the near side of where it arrives.
         final double[] start = nearest(c.from, c.to.home), to = nearest(c.to, start), from = nearest(c.from, to);
@@ -906,20 +919,41 @@ public final class PlanOverlay {
             final float ax = q[0] - p[0], ay = q[1] - p[1], al = (float) Math.hypot(ax, ay);
             if (al > 0) arrows.add(new float[] { p[0] + ox, p[1] + oy, ax / al, ay / al, fade });
         }
-        final PlanSnapshot.Flow f = c.flow;
-        final String rate = f == null ? ""
-            : f.power() ? com.gtnhplanner.ui.theme.Fmt.power(f.perSecond() / 20) + " EU/t"
-                : com.gtnhplanner.ui.theme.Fmt.rate(f.perSecond(), snap.rateUnit(), f.fluid() != null);
+        final String rate = rateOf(c, snap);
+        final boolean bundle = members.size() > 1;
+        final String key = bundle ? c.line.from() + "/" + c.line.to() + "/bundle"
+            : c.line.from() + "/" + c.line.to() + "/" + c.line.resource();
         final Run r = new Run(
-            c,
+            members,
+            key,
             new float[] { sa[0] + ox, sa[1] + oy },
             new float[] { sb[0] + ox, sb[1] + oy },
             arrows,
             scale,
             Hyb.fit(c.what(), 120),
             rate);
-        r.tw = WireArt.tagWidth(r.name, rate) * scale;
-        r.th = WireArt.TAG_H * scale;
+        if (bundle) {
+            // Open for the wire the crosshair was on and for the cards it joins, as of last frame; else one row.
+            r.open = r.has(hovered) || lit != null && (lit.equals(c.from.card.id()) || lit.equals(c.to.card.id()));
+            final List<WireArt.Row> rows = new ArrayList<>(members.size());
+            for (final Conn m : members) {
+                final PlanSnapshot.Flow f = m.flow;
+                rows.add(
+                    new WireArt.Row(
+                        f == null ? null : f.item(),
+                        f == null ? null : f.fluid(),
+                        f != null && f.power(),
+                        f != null,
+                        rateOf(m, snap),
+                        Hyb.fit(m.what(), 120)));
+            }
+            r.rows = rows;
+            r.tw = WireArt.bundleWidth(rows, rows.size(), r.open) * scale;
+            r.th = WireArt.bundleHeight(rows.size(), r.open) * scale;
+        } else {
+            r.tw = WireArt.tagWidth(r.name, rate) * scale;
+            r.th = WireArt.TAG_H * scale;
+        }
         // On its own line, on the part of it on the screen (its own half size in from the edges), so it is plain which
         // wire it names and it stays where the wire can be seen; wires sharing a pair of cards have theirs staggered
         // along them, a fifth of it apart.
@@ -946,6 +980,14 @@ public final class PlanOverlay {
             r.uy = (sb[1] - sa[1]) / sl;
         }
         return r;
+    }
+
+    /** How much a wire carries, as its tag reads it: empty with no flow. */
+    private static String rateOf(final Conn c, final PlanSnapshot snap) {
+        final PlanSnapshot.Flow f = c.flow;
+        return f == null ? ""
+            : f.power() ? com.gtnhplanner.ui.theme.Fmt.power(f.perSecond() / 20) + " EU/t"
+                : com.gtnhplanner.ui.theme.Fmt.rate(f.perSecond(), snap.rateUnit(), f.fluid() != null);
     }
 
     /** A segment cut to a box (Liang-Barsky): its part inside {x0, y0, x1, y1}, or null when none is. */
@@ -1199,17 +1241,25 @@ public final class PlanOverlay {
             r.bx,
             r.by,
             r.scale,
-            0xFF000000 | r.conn.line.color() & 0xFFFFFF,
-            r.conn.line.flowing(),
+            r.bundle() ? BUNDLE_COLOUR : 0xFF000000 | r.conn.line.color() & 0xFFFFFF,
+            r.bundle() ? r.members.stream()
+                .anyMatch(m -> m.line.flowing()) : r.conn.line.flowing(),
             lit,
             r.arrows);
     }
+
+    /** The colour of a line (and its tag's edge) carrying several wires. */
+    private static final int BUNDLE_COLOUR = 0xFFB8BBC4;
 
     /**
      * What a wire carries, at its middle: the item or fluid, how much in large type, and its name small under it, on a
      * plain soft dark backing. The wire the crosshair is on is ringed in the highlight.
      */
     private static void tag(final Run r, final boolean lit) {
+        if (r.bundle()) {
+            WireArt.bundleTag(r, BUNDLE_COLOUR, lit, r.rows, r.members.size(), r.open);
+            return;
+        }
         final PlanSnapshot.Flow f = r.conn.flow;
         WireArt.tag(
             r,

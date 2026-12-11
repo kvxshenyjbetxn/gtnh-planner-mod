@@ -652,6 +652,10 @@ public final class HologramOverlay {
         final IIcon icon = f.getIcon(stack);
         if (icon == null) return;
         final int c = f.getColor(stack);
+        // An item drawn before it can leave another texture unit active, or Angelica's cache holding a texture its
+        // popped attributes took back: the atlas goes on unit 0 and is unbound first so that it binds for real.
+        OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
         mc.getTextureManager()
             .bindTexture(TextureMap.locationBlocksTexture);
         GL11.glColor4f((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, fade);
@@ -696,6 +700,8 @@ public final class HologramOverlay {
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
         try {
+            // As drawFluid: the item's own atlas must bind for real after the item before it popped its attributes.
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
             GL11.glEnable(GL12.GL_RESCALE_NORMAL);
             RenderHelper.enableGUIStandardItemLighting();
             itemRenderer.zLevel = 0f;
