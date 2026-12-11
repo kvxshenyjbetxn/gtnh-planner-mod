@@ -2,6 +2,8 @@
 
 ## Better
 
+- Several wires between the same two machines in the world now show as one line with one tag. Look at it to see the whole list.
+
 ## Fixed
 
 - Some fluids on holograms no longer show the wrong picture.
