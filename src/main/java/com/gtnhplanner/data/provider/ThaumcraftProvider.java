@@ -1,21 +1,27 @@
 package com.gtnhplanner.data.provider;
 
+import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.item.ItemStack;
 
+import com.gtnewhorizons.aspectrecipeindex.common.items.ItemAspect;
 import com.gtnewhorizons.aspectrecipeindex.nei.AlchemyRecipeHandler;
 import com.gtnewhorizons.aspectrecipeindex.nei.AspectCombinationHandler;
 import com.gtnewhorizons.aspectrecipeindex.nei.InfusionRecipeHandler;
 import com.gtnewhorizons.aspectrecipeindex.nei.ItemsContainingAspectHandler;
+import com.gtnewhorizons.aspectrecipeindex.nei.ResearchInfo;
+import com.gtnewhorizons.aspectrecipeindex.nei.TemplateThaumHandler;
 import com.gtnewhorizons.aspectrecipeindex.nei.arcaneworkbench.ShapedArcaneRecipeHandler;
 import com.gtnewhorizons.aspectrecipeindex.nei.arcaneworkbench.ShapelessArcaneRecipeHandler;
 import com.gtnewhorizons.aspectrecipeindex.nei.arcaneworkbench.WandRecipeHandler;
+import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.api.RecipePropertyAPI;
 import com.gtnhplanner.data.MachineProfile;
 import com.gtnhplanner.data.MachineProfileRegistry;
@@ -29,14 +35,10 @@ import com.gtnhplanner.data.properties.SummaryProperty;
 
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.TemplateRecipeHandler;
-import thaumcraft.api.ThaumcraftApi;
 import thaumcraft.api.ThaumcraftApiHelper;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
-import thaumcraft.api.crafting.CrucibleRecipe;
-import thaumcraft.api.crafting.InfusionRecipe;
-import thaumcraft.api.crafting.ShapedArcaneRecipe;
-import thaumcraft.api.crafting.ShapelessArcaneRecipe;
+import thaumcraft.api.research.ResearchItem;
 
 public class ThaumcraftProvider implements PropertyProvider {
 
@@ -109,125 +111,87 @@ public class ThaumcraftProvider implements PropertyProvider {
 
     @Override
     public boolean canCraft(final IRecipeHandler handler, final int recipeIndex) {
-        final String researchKey = findResearchKey(handler, recipeIndex);
-        if (researchKey == null || researchKey.isEmpty()) return false;
-        return ThaumcraftApiHelper.isResearchComplete(
-            Minecraft.getMinecraft()
-                .getSession()
-                .getUsername(),
-            researchKey);
+        final Entry entry = selected(handler, recipeIndex);
+        return entry != null && entry.research.stream()
+            .allMatch(
+                key -> ThaumcraftApiHelper.isResearchComplete(
+                    Minecraft.getMinecraft()
+                        .getSession()
+                        .getUsername(),
+                    key));
     }
 
     @Override
     @Nonnull
-    public Map<RecipeProperty<?>, Object> extract(final Node node, final IRecipeHandler handler, final int recipeIndex) {
-        final Map<RecipeProperty<?>, Object> props = new HashMap<>(PropertyProvider.super.extract(node, handler, recipeIndex));
-        if (!(handler instanceof final TemplateRecipeHandler trh)) return props;
-
-        final var recipes = RecipeHandlerAccess.getArecipes(trh);
-        if (recipeIndex < 0 || recipeIndex >= recipes.size()) return props;
-
-        final TemplateRecipeHandler.CachedRecipe cached = recipes.get(recipeIndex);
-        final String overlay = trh.getOverlayIdentifier();
-        if (overlay == null) return props;
-
-        final var resultPos = cached.getResult();
-        if (resultPos == null || resultPos.item == null) return props;
-        final var result = resultPos.item;
-
-        switch (overlay) {
-            case "thaumcraft.alchemy" -> {
-                final CrucibleRecipe cr = ThaumcraftApi.getCrucibleRecipe(result);
-                if (cr != null && cr.aspects != null) {
-                    props.put(VIS_COST, aspectListToPrimals(cr.aspects));
-                    props.put(TOTAL_VIS, sumVis(cr.aspects));
-                }
-            }
-            case "thaumcraft.infusion" -> {
-                final InfusionRecipe ir = ThaumcraftApi.getInfusionRecipe(result);
-                if (ir != null) {
-                    final AspectList aspects = ir.getAspects();
-                    if (aspects != null) {
-                        props.put(VIS_COST, aspectListToPrimals(aspects));
-                        props.put(TOTAL_VIS, sumVis(aspects));
-                    }
-                    final int instability = ir.getInstability();
-                    if (instability > 0) props.put(INSTABILITY, instability);
-                    final ItemStack[] comps = ir.getComponents();
-                    props.put(NUM_COMPONENTS, comps != null ? comps.length : 0);
-                }
-            }
-            case "thaumcraft.arcane.shaped", "thaumcraft.arcane.shapeless", "thaumcraft.wands" -> {
-                for (final Object obj : ThaumcraftApi.getCraftingRecipes()) {
-                    if (obj instanceof final ShapedArcaneRecipe ar && result.isItemEqual(ar.getRecipeOutput())) {
-                        final AspectList aspects = ar.getAspects();
-                        if (aspects != null) {
-                            props.put(VIS_COST, aspectListToPrimals(aspects));
-                            props.put(TOTAL_VIS, sumVis(aspects));
-                        }
-                        break;
-                    }
-                    if (obj instanceof final ShapelessArcaneRecipe ar && result.isItemEqual(ar.getRecipeOutput())) {
-                        final AspectList aspects = ar.getAspects();
-                        if (aspects != null) {
-                            props.put(VIS_COST, aspectListToPrimals(aspects));
-                            props.put(TOTAL_VIS, sumVis(aspects));
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-
-        final String researchKey = findResearchKey(handler, recipeIndex);
-        if (researchKey != null) props.put(RESEARCH_KEY, researchKey);
-
+    public Map<RecipeProperty<?>, Object> extract(final Node node, final IRecipeHandler handler,
+        final int recipeIndex) {
+        final Map<RecipeProperty<?>, Object> props = new HashMap<>(
+            PropertyProvider.super.extract(node, handler, recipeIndex));
+        final Entry entry = selected(handler, recipeIndex);
+        if (entry == null) return props;
+        props.put(VIS_COST, aspectListToPrimals(entry.aspects));
+        props.put(TOTAL_VIS, sumVis(entry.aspects));
+        props.put(RESEARCH_KEY, String.join(", ", entry.research));
+        if (entry.components >= 0) props.put(NUM_COMPONENTS, entry.components);
+        if (entry.instability > 0) props.put(INSTABILITY, entry.instability);
         return props;
     }
 
+    private record Entry(AspectList aspects, List<String> research, int components, int instability) {}
+
+    // ARI keeps its cached row classes protected and does not expose the prerequisite list.
+    private static Field field(final String type, final String name) {
+        try {
+            final Field field = Class.forName(type, false, ThaumcraftProvider.class.getClassLoader())
+                .getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (final ReflectiveOperationException e) {
+            GtnhPlanner.LOG.warn("Cannot read ARI field {}.{}", type, name, e);
+            return null;
+        }
+    }
+
+    private static final String CACHED = TemplateThaumHandler.class.getName() + "$CachedThaumRecipe";
+    private static final Field ASPECTS = field(CACHED, "aspects");
+    private static final Field PREREQS = field(CACHED, "prereqs");
+    private static final Field RESEARCH = field(ResearchInfo.class.getName(), "researchItem");
+    private static final Field INFUSION_INSTABILITY = field(
+        InfusionRecipeHandler.class.getName() + "$InfusionCachedRecipe",
+        "instability");
+
     @Nullable
-    private static String findResearchKey(final IRecipeHandler handler, final int recipeIndex) {
-        if (!(handler instanceof final TemplateRecipeHandler trh)) return null;
-        final String overlay = trh.getOverlayIdentifier();
-        if (overlay == null) return null;
-        if (!switch (overlay) {
-            case "thaumcraft.arcane.shaped", "thaumcraft.arcane.shapeless", "thaumcraft.wands", "thaumcraft.alchemy", "thaumcraft.infusion" -> true;
-            default -> false;
-        }) return null;
-
-        final var recipes = RecipeHandlerAccess.getArecipes(trh);
-        if (recipeIndex < 0 || recipeIndex >= recipes.size()) return null;
-
-        final TemplateRecipeHandler.CachedRecipe cached = recipes.get(recipeIndex);
-        final var resultPos = cached.getResult();
-        if (resultPos == null || resultPos.item == null) return null;
-        final var result = resultPos.item;
-
-        return switch (overlay) {
-            case "thaumcraft.alchemy" -> {
-                final CrucibleRecipe cr = ThaumcraftApi.getCrucibleRecipe(result);
-                yield cr != null ? cr.key : null;
+    private Entry selected(final IRecipeHandler handler, final int index) {
+        if (!(handler instanceof final TemplateThaumHandler thaum) || getProfileId(handler, index) == null) return null;
+        final var recipes = RecipeHandlerAccess.getArecipes(thaum);
+        if (index < 0 || index >= recipes.size() || ASPECTS == null || PREREQS == null || RESEARCH == null) return null;
+        final var row = recipes.get(index);
+        if (!ASPECTS.getDeclaringClass().isInstance(row)) return null;
+        final var result = row.getResult();
+        if (result == null || result.item == null) return null;
+        try {
+            if (!(ASPECTS.get(row) instanceof final AspectList aspects) || !(PREREQS.get(row) instanceof final List<?> prereqs)) return null;
+            final List<String> keys = new ArrayList<>();
+            for (final Object prereq : prereqs) {
+                if (!(prereq instanceof ResearchInfo) || !(RESEARCH.get(prereq) instanceof final ResearchItem research)
+                    || research.key == null || research.key.isEmpty()) return null;
+                keys.add(research.key);
             }
-            case "thaumcraft.infusion" -> {
-                final InfusionRecipe ir = ThaumcraftApi.getInfusionRecipe(result);
-                yield ir != null ? ir.getResearch() : null;
+            if (!(handler instanceof InfusionRecipeHandler)) return new Entry(aspects, keys, -1, 0);
+            if (INFUSION_INSTABILITY == null || !INFUSION_INSTABILITY.getDeclaringClass().isInstance(row)) return null;
+            final var ingredients = row.getIngredients();
+            if (ingredients == null) return null;
+            int items = 0;
+            for (final var slot : ingredients) {
+                if (slot != null && slot.item != null
+                    && !(slot.item.getItem() instanceof ItemAspect && ItemAspect.getAspect(slot.item) != null)) items++;
             }
-            case "thaumcraft.arcane.shaped", "thaumcraft.arcane.shapeless", "thaumcraft.wands" -> {
-                String key = null;
-                for (final Object obj : ThaumcraftApi.getCraftingRecipes()) {
-                    if (obj instanceof final ShapedArcaneRecipe ar && result.isItemEqual(ar.getRecipeOutput())) {
-                        key = ar.getResearch();
-                        break;
-                    }
-                    if (obj instanceof final ShapelessArcaneRecipe ar && result.isItemEqual(ar.getRecipeOutput())) {
-                        key = ar.getResearch();
-                        break;
-                    }
-                }
-                yield key;
-            }
-            default -> null;
-        };
+            // The central item is present on the page, but is not a surrounding component.
+            return items == 0 ? null : new Entry(aspects, keys, items - 1, INFUSION_INSTABILITY.getInt(row));
+        } catch (final IllegalAccessException e) {
+            GtnhPlanner.LOG.debug("Cannot read ARI recipe {} on {}", index, handler.getOverlayIdentifier(), e);
+            return null;
+        }
     }
 
     private static int sumVis(final @Nullable AspectList aspects) {
