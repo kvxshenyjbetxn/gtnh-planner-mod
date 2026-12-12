@@ -79,6 +79,16 @@ public class NEIPlanConfig implements IConfigureNEI {
         boolean matches(final int press, final int configured, final boolean baseKeys) {
             return configured > 0 && press == (baseKeys ? configured | modifiers : configured);
         }
+
+        public static int modifier(final int keyCode, final boolean mac) {
+            return switch (keyCode) {
+                case Keyboard.KEY_LCONTROL, Keyboard.KEY_RCONTROL -> mac ? 0 : NEIClientUtils.CTRL_HASH;
+                case Keyboard.KEY_LMETA, Keyboard.KEY_RMETA -> mac ? NEIClientUtils.CTRL_HASH : 0;
+                case Keyboard.KEY_LSHIFT, Keyboard.KEY_RSHIFT -> NEIClientUtils.SHIFT_HASH;
+                case Keyboard.KEY_LMENU, Keyboard.KEY_RMENU -> NEIClientUtils.ALT_HASH;
+                default -> 0;
+            };
+        }
     }
 
     private static final PlanOverlayHandler HANDLER = new PlanOverlayHandler();

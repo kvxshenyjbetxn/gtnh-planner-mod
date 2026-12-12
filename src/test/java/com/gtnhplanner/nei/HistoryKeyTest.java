@@ -16,6 +16,20 @@ class HistoryKeyTest {
     private static final int CTRL_SHIFT_Z = CTRL_Z | NEIClientUtils.SHIFT_HASH;
 
     @Test
+    void quickChordUsesTheModifiersAtThePress() {
+        int held = HistoryKey.modifier(Keyboard.KEY_LCONTROL, false);
+        held |= HistoryKey.modifier(Keyboard.KEY_RSHIFT, false);
+        assertTrue(HistoryKey.REDO.matches(held | Keyboard.KEY_Z, Keyboard.KEY_Z, true));
+        held &= ~HistoryKey.modifier(Keyboard.KEY_RSHIFT, false);
+        assertTrue(HistoryKey.UNDO.matches(held | Keyboard.KEY_Z, Keyboard.KEY_Z, true));
+        held &= ~HistoryKey.modifier(Keyboard.KEY_LCONTROL, false);
+        assertFalse(HistoryKey.UNDO.matches(held | Keyboard.KEY_Z, Keyboard.KEY_Z, true));
+        assertTrue(
+            HistoryKey.UNDO
+                .matches(HistoryKey.modifier(Keyboard.KEY_LMETA, true) | Keyboard.KEY_Z, Keyboard.KEY_Z, true));
+    }
+
+    @Test
     void sameBaseKeyDistinguishesUndoAndRedo() {
         assertTrue(HistoryKey.UNDO.matches(CTRL_Z, Keyboard.KEY_Z, true));
         assertFalse(HistoryKey.REDO.matches(CTRL_Z, Keyboard.KEY_Z, true));

@@ -488,6 +488,7 @@ public final class BoardScreen extends ModularScreen {
     @Override
     public void onUpdate() {
         super.onUpdate();
+        syncHistoryModifiers();
         // With no tab the library shows by itself; its own flag stays down so a plan made next shows its board.
         if (library.open && !Plan.getInstance()
             .hasOpenTab()) library.open = false;
@@ -718,6 +719,22 @@ public final class BoardScreen extends ModularScreen {
      * redo are NEI-configurable (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y); a focused text field keeps its own keys.
      */
     private long lastKeyEvent;
+    private int historyModifiers;
+
+    // LWJGL can already report Ctrl up while dispatching Ctrl down, Z, Ctrl up in one tick.
+    // Keep the events in order, resyncing between ticks in case a release went to another screen.
+    private void syncHistoryModifiers() {
+        historyModifiers = 0;
+        if (NEIClientUtils.controlKey()) historyModifiers |= NEIClientUtils.CTRL_HASH;
+        if (NEIClientUtils.shiftKey()) historyModifiers |= NEIClientUtils.SHIFT_HASH;
+        if (NEIClientUtils.altKey()) historyModifiers |= NEIClientUtils.ALT_HASH;
+    }
+
+    @Override
+    public boolean onKeyRelease(final char typedChar, final int keyCode) {
+        historyModifiers &= ~HistoryKey.modifier(keyCode, Minecraft.isRunningOnMac);
+        return super.onKeyRelease(typedChar, keyCode);
+    }
 
     /**
      * Pastes the last copy with its top-left at the mouse when it is over the board, else in the middle of the view.
@@ -745,6 +762,7 @@ public final class BoardScreen extends ModularScreen {
 
     @Override
     public boolean onKeyPressed(final char typedChar, final int keyCode) {
+        historyModifiers |= HistoryKey.modifier(keyCode, Minecraft.isRunningOnMac);
         // A tab in hand: Esc puts it back; Ctrl+Shift+Left or Right moves the open plan's tab a place.
         if (parts.get("tabs") instanceof final PlanTabs planTabs) {
             if (keyCode == org.lwjgl.input.Keyboard.KEY_ESCAPE && planTabs.cancel()) return true;
@@ -859,10 +877,7 @@ public final class BoardScreen extends ModularScreen {
     private boolean undoKeys(final int keyCode) {
         if (keyCode <= 0 || LayoutManager.getInputFocused() != null) return false;
         // Match the current press, even when Undo and Redo share a base key.
-        int key = keyCode;
-        if (NEIClientUtils.controlKey()) key |= NEIClientUtils.CTRL_HASH;
-        if (NEIClientUtils.shiftKey()) key |= NEIClientUtils.SHIFT_HASH;
-        if (NEIClientUtils.altKey()) key |= NEIClientUtils.ALT_HASH;
+        final int key = keyCode | historyModifiers;
         final boolean undo = HistoryKey.UNDO.matches(key);
         if (!undo && !HistoryKey.REDO.matches(key) && !HistoryKey.REDO_ALT.matches(key)) return false;
         // ModularUI offers each key event twice (char and key paths); act once per event.
@@ -921,6 +936,7 @@ public final class BoardScreen extends ModularScreen {
     @Override
     public void onOpen() {
         super.onOpen();
+        syncHistoryModifiers();
         session.reopen();
         session.disarmPending();
     }
