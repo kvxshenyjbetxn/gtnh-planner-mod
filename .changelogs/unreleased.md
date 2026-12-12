@@ -9,6 +9,7 @@
 - Steam processing multiblocks show their recipe voltage limit and stop consuming steam when a recipe exceeds it.
 - Imported files and pasted plans identify buffer drawers that lost branch weights or a retained share. Open Details on the import notice to read each rule.
 - A damaged library slot is marked in My plans. Its original data is kept, and the other plans still open and save.
+- Pasting a selection keeps both sides of buffers, rate pins, machine settings, and complete groups.
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
 - Thaumcraft recipes now use the research and aspect costs on the selected NEI page, including recipes that require no research.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
