@@ -65,8 +65,8 @@ final class LegacyCloudPlans {
 
     private static boolean sameBoard(final Plan library, final Graph first, final Graph second) {
         if (first.cloudCopy == Graph.CloudCopy.SEPARATE && second.cloudCopy == Graph.CloudCopy.SEPARATE
-            || first.getUnreadable() != null
-            || second.getUnreadable() != null) return false;
+            || first.hasRecoveryData()
+            || second.hasRecoveryData()) return false;
         if (!Objects.equals(first.getIcon(), second.getIcon()) || !first.getDescription()
             .equals(second.getDescription()) || !content(first).equals(content(second))) return false;
         // The same task JSON can refer to different copies when read in different worlds.

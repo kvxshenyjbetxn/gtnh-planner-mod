@@ -163,7 +163,7 @@ public final class CloudImport {
     private static boolean isBlank(final Graph g) {
         return "Slot 1".equals(g.getName()) && g.getCloudKey() == null
             && g.getLocalId() == null
-            && g.getUnreadable() == null
+            && !g.hasRecoveryData()
             && g.nodes.isEmpty()
             && g.getDrawers()
                 .isEmpty()

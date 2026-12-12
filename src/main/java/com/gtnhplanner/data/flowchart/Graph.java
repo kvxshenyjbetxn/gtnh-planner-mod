@@ -213,6 +213,14 @@ public class Graph {
     @Setter
     private transient String unreadable;
 
+    /** Original JSON of a malformed library entry. Kept with the slot even if its replacement graph is edited. */
+    @Nullable
+    transient String originalSlot;
+
+    public boolean hasRecoveryData() {
+        return originalSlot != null || unreadable != null && nodes.isEmpty() && getDrawers().isEmpty();
+    }
+
     @Getter
     private BalanceMode balanceMode = BalanceMode.AUTO;
 
@@ -316,6 +324,7 @@ public class Graph {
      */
     public void takeDeviceStateOf(final Graph old) {
         this.slot = old.slot;
+        this.originalSlot = old.originalSlot;
         this.zoom = old.zoom;
         this.panX = old.panX;
         this.panY = old.panY;
@@ -336,6 +345,7 @@ public class Graph {
     /** This graph takes over {@code replaced}'s slot: it is that slot's state after an undo or redo. */
     void takeSlotOf(final Graph replaced) {
         this.slot = replaced.slot;
+        this.originalSlot = replaced.originalSlot;
         this.lastOpen = replaced.lastOpen;
         this.stats = replaced.stats;
         this.createdAt = replaced.createdAt;

@@ -7,6 +7,7 @@
 ## Fixed
 
 - Imported files and pasted plans identify buffer drawers that lost branch weights or a retained share. Open Details on the import notice to read each rule.
+- A damaged library slot is marked in My plans. Its original data is kept, and the other plans still open and save.
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - Pool imports keep private production lines separate. Share connects through the parent group, and Import keeps outside supply local. The import report identifies rules a Solve drawer cannot reproduce.
