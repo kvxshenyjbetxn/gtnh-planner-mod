@@ -60,7 +60,10 @@ public final class ModelData {
                 outQty[i] = Math.max(0, s.amount()) * s.chance() * s.multiplier() * tf;
             }
             this.targetExtent = targetExtent(spec, inQty, outQty);
-            this.fixedExtent = spec.countFixed() ? spec.machineCount() * (double) Numerics.TICKS_PER_SECOND / durTicks
+            // The Up to objective would otherwise fill a stalled machine with zero-cost, zero-output crafts.
+            if (tf == 0) this.fixedExtent = 0.0;
+            else this.fixedExtent = spec.countFixed()
+                ? spec.machineCount() * (double) Numerics.TICKS_PER_SECOND / durTicks
                 : null;
         }
 

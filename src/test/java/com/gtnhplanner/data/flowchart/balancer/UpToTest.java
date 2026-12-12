@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -74,6 +75,27 @@ class UpToTest {
     }
 
     // ── The push and the reasons ──
+
+    @Test
+    void aStalledMachineDoesNotFillItsUpToCount() {
+        final SolveInput.Machine stalled = new SolveInput.Machine(
+            id("reactor"),
+            "reactor",
+            80,
+            0,
+            0,
+            List.of(UpToPlans.port(1, "hydrogen")),
+            List.of(UpToPlans.port(2, "water")),
+            false,
+            1,
+            Map.of(),
+            Map.of(),
+            Map.of());
+        final SolutionView s = solved(
+            UpToPlans.plan(List.of(stalled), List.of(), List.of(UpToPlans.upTo(List.of("reactor"), 1))));
+        assertEquals(0, count(s, "reactor"), EPS);
+        assertEquals(0, readout(s, "reactor").reached(), EPS);
+    }
 
     @Test
     void aChainWhoseSecondStepIsSlower() {
