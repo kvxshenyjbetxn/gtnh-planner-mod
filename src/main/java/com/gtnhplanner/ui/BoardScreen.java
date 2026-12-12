@@ -17,7 +17,7 @@ import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.data.flowchart.Plan;
-import com.gtnhplanner.nei.NEIPlanConfig;
+import com.gtnhplanner.nei.NEIPlanConfig.HistoryKey;
 import com.gtnhplanner.ui.canvas.BoardCanvas;
 import com.gtnhplanner.ui.card.CardModel;
 import com.gtnhplanner.ui.card.PortSlot;
@@ -32,7 +32,7 @@ import com.gtnhplanner.ui.theme.Hyb;
 import com.gtnhplanner.ui.theme.Icons;
 
 import codechicken.nei.LayoutManager;
-import codechicken.nei.NEIClientConfig;
+import codechicken.nei.NEIClientUtils;
 import codechicken.nei.guihook.GuiContainerManager;
 
 /**
@@ -488,6 +488,7 @@ public final class BoardScreen extends ModularScreen {
     @Override
     public void onUpdate() {
         super.onUpdate();
+        historyModifiers = heldHistoryModifiers();
         // With no tab the library shows by itself; its own flag stays down so a plan made next shows its board.
         if (library.open && !Plan.getInstance()
             .hasOpenTab()) library.open = false;
@@ -718,6 +719,23 @@ public final class BoardScreen extends ModularScreen {
      * redo are NEI-configurable (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y); a focused text field keeps its own keys.
      */
     private long lastKeyEvent;
+    private int historyModifiers;
+
+    // LWJGL can already report Ctrl up while dispatching Ctrl down, Z, Ctrl up in one tick.
+    // Keep the events in order, resyncing between ticks in case a release went to another screen.
+    private static int heldHistoryModifiers() {
+        int held = 0;
+        if (NEIClientUtils.controlKey()) held |= NEIClientUtils.CTRL_HASH;
+        if (NEIClientUtils.shiftKey()) held |= NEIClientUtils.SHIFT_HASH;
+        if (NEIClientUtils.altKey()) held |= NEIClientUtils.ALT_HASH;
+        return held;
+    }
+
+    @Override
+    public boolean onKeyRelease(final char typedChar, final int keyCode) {
+        historyModifiers &= ~HistoryKey.modifier(keyCode, Minecraft.isRunningOnMac);
+        return super.onKeyRelease(typedChar, keyCode);
+    }
 
     /**
      * Pastes the last copy with its top-left at the mouse when it is over the board, else in the middle of the view.
@@ -745,6 +763,7 @@ public final class BoardScreen extends ModularScreen {
 
     @Override
     public boolean onKeyPressed(final char typedChar, final int keyCode) {
+        historyModifiers |= HistoryKey.modifier(keyCode, Minecraft.isRunningOnMac);
         // A tab in hand: Esc puts it back; Ctrl+Shift+Left or Right moves the open plan's tab a place.
         if (parts.get("tabs") instanceof final PlanTabs planTabs) {
             if (keyCode == org.lwjgl.input.Keyboard.KEY_ESCAPE && planTabs.cancel()) return true;
@@ -786,7 +805,7 @@ public final class BoardScreen extends ModularScreen {
         }
         // The task board: only undo and redo of the board's keys, which act on the plan out of sight.
         if (session.showsTasks()) {
-            if (!textFocused(this) && undoKeys()) return true;
+            if (!textFocused(this) && undoKeys(keyCode)) return true;
             return super.onKeyPressed(typedChar, keyCode);
         }
         // Linking a machine from the world: Esc gives up and goes back to the world.
@@ -851,16 +870,20 @@ public final class BoardScreen extends ModularScreen {
                 else if (session.copySelection() && keyCode == org.lwjgl.input.Keyboard.KEY_X) session.deleteSelected();
                 return true;
             }
-            if (undoKeys()) return true;
+            if (undoKeys(keyCode)) return true;
         }
         return super.onKeyPressed(typedChar, keyCode);
     }
 
-    /** Undo and redo, as NEI's settings bind them: true when the key was one of them. */
-    private boolean undoKeys() {
-        final boolean undo = NEIClientConfig.isKeyHashDown(NEIPlanConfig.ConfigUndoKey.KEY);
-        if (!undo && !NEIClientConfig.isKeyHashDown(NEIPlanConfig.ConfigRedoKey.KEY)
-            && !NEIClientConfig.isKeyHashDown(NEIPlanConfig.ConfigRedoAltKey.KEY)) return false;
+    private boolean undoKeys(final int keyCode) {
+        // NEI's text fields can own the caret without being the layout's focused widget.
+        if (keyCode <= 0 || LayoutManager.getInputFocused() != null
+            || (LayoutManager.searchField != null && LayoutManager.searchField.focused())
+            || (LayoutManager.quantity != null && LayoutManager.quantity.focused())) return false;
+        // Include modifiers already held when the key arrives, even if their own events went elsewhere.
+        final int key = keyCode | historyModifiers | heldHistoryModifiers();
+        final boolean undo = HistoryKey.UNDO.matches(key);
+        if (!undo && !HistoryKey.REDO.matches(key) && !HistoryKey.REDO_ALT.matches(key)) return false;
         // ModularUI offers each key event twice (char and key paths); act once per event.
         final long event = org.lwjgl.input.Keyboard.getEventNanoseconds();
         if (event != lastKeyEvent) {
@@ -917,6 +940,7 @@ public final class BoardScreen extends ModularScreen {
     @Override
     public void onOpen() {
         super.onOpen();
+        historyModifiers = heldHistoryModifiers();
         session.reopen();
         session.disarmPending();
     }
