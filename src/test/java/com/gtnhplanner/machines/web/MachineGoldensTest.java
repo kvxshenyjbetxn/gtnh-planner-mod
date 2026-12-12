@@ -26,9 +26,10 @@ import com.google.gson.JsonPrimitive;
 /**
  * The website's own functions run over real dataset recipes and a spread of nodes (machine-goldens.jsonl.gz, written
  * by its {@code tools/audits/export-mod-machine-data.mjs}): the port must give every number the same, the runtime
- * variants the recipes carry included (the game computes its own in play, machines/game/RuntimeVariants). The Tree
- * Growth Simulator and Bacterial Vat are checked against nothing here: the mod's own models in machines/ are matched to
- * the website on their own.
+ * variants the recipes carry included (the game computes its own in play, machines/game/RuntimeVariants). Fusion
+ * expectations use the website's controller names at 26f5517. For an explicitly saved reactor below the recipe's
+ * mark, the reference calculation receives that reactor as the only handler so it reports the startup gate.
+ * The Tree Growth Simulator and Bacterial Vat have their own parity tests for the models in machines/.
  */
 class MachineGoldensTest {
 

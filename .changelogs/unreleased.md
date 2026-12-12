@@ -19,3 +19,4 @@
 - NEI recipe cards use displayed fluid amounts and chances and exclude retained Blood Magic orbs and Botania pool catalysts from rates.
 - Crafting grids return the containers their selected ingredients leave behind, including buckets. The return count accounts for containers already shown by NEI.
 - The line from a hologram card now ends right on the middle of its block instead of in the air next to it.
+- Fusion controllers use their own mark for startup limits, overclocks, and compact-reactor parallels.
