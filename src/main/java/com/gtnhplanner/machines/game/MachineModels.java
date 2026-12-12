@@ -300,6 +300,7 @@ public final class MachineModels {
      */
     public static void afterRefresh(final Node node) {
         if (node.isPower() || node.machineConfig == null) return;
+        ChemicalPlantPorts.refresh(node);
         // Safe to run again (after a save's settings are read): the last radio input it added goes first.
         final Port<?> earlier = burned.remove(node);
         if (earlier != null) node.inputs.remove(earlier);
