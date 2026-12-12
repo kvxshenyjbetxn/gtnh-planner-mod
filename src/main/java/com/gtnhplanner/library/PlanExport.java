@@ -839,8 +839,9 @@ public final class PlanExport {
                 final double amps = cfg.get("amp") instanceof final Number a ? Math.max(1, a.doubleValue()) : 1;
                 o.addProperty("hatchVoltageTier", tier);
                 o.addProperty("hatchAmps", amps);
-                o.addProperty("powerInputMode", "amps");
-                o.addProperty("powerEuT", com.gtnhplanner.machines.web.Tiers.maxEuT(tier) * amps);
+                final Double budget = n.machineConfig.powerBudget();
+                o.addProperty("powerInputMode", budget == null ? "amps" : "eut");
+                o.addProperty("powerEuT", budget == null ? com.gtnhplanner.machines.web.Tiers.maxEuT(tier) * amps : budget);
             }
             if (cfg.get(FfSettings.COIL) instanceof final String coil && !coil.isEmpty()) o.addProperty("coilTier", coil);
             if (cfg.get(FfSettings.HATCH_TYPE) instanceof final String type && !type.isEmpty())

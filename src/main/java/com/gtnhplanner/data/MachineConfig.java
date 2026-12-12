@@ -12,6 +12,17 @@ import com.gtnhplanner.data.properties.RecipeProperty;
 
 public class MachineConfig {
 
+    /** A typed multiblock power limit from a plan. Absent for a card powered by its hatch settings. */
+    public static final String POWER_BUDGET = "power_budget_eut";
+
+    @Nullable
+    public Double powerBudget() {
+        final Object value = settings.get(POWER_BUDGET);
+        if (!(value instanceof final Number number)) return null;
+        final double budget = number.doubleValue();
+        return Double.isFinite(budget) && budget >= 0 ? budget : null;
+    }
+
     public String profileId;
     public final Map<String, Object> settings = new HashMap<>();
     // todo make these functional
@@ -169,6 +180,7 @@ public class MachineConfig {
     }
 
     public boolean hasAnyBoost() {
+        if (powerBudget() != null) return true;
         if (!MachineProfileRegistry.defaultId()
             .equals(profileId)) return true;
         final MachineProfile p = getProfile();

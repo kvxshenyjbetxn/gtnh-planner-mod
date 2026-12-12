@@ -14,6 +14,7 @@
 - Thaumcraft recipes now use the research and aspect costs on the selected NEI page, including recipes that require no research.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - The Multi Smelter uses its 128-tick, 4 EU/t smelting recipe and shows how much power its parallel smelts draw.
+- Imported machines keep their exact EU/t budget through a save or export. A budget of zero leaves the machine unpowered.
 - Pool imports keep private production lines separate. Share connects through the parent group, and Import keeps outside supply local. The import report identifies rules a Solve drawer cannot reproduce.
 - The LFTR sparge tower shows the average litres of recovered gas and each rolled byproduct.
 - Some fluids on holograms no longer show the wrong picture.

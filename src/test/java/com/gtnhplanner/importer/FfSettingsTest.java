@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 
 import org.junit.jupiter.api.Test;
 
+import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.importer.FfPlan.FfHandler;
 import com.gtnhplanner.importer.FfPlan.FfNode;
 import com.gtnhplanner.importer.FfPlan.FfRecipe;
@@ -162,7 +163,7 @@ class FfSettingsTest {
     }
 
     @Test
-    void aRawPowerBudgetIsHatchesOfTheTierThatFits() {
+    void aRawPowerBudgetSurvivesWholeAmpHatchDefaults() {
         final FfSettings.Mapped m = FfSettings
             .map(card("LV", null, null, "eut", 6000.0, 0, null), MULTI, 30, false, true);
         assertEquals(
@@ -173,11 +174,14 @@ class FfSettingsTest {
             3,
             m.settings()
                 .get("amp"),
-            "2.93 A rounds to 3");
+            "editing hatches starts from a whole amp count");
+        assertEquals(
+            6000.0,
+            m.settings()
+                .get(MachineConfig.POWER_BUDGET));
         assertTrue(
             m.notes()
-                .getFirst()
-                .contains("carried as 3 A EV"));
+                .isEmpty());
     }
 
     @Test

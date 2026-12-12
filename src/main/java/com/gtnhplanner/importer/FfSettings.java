@@ -7,6 +7,7 @@ import java.util.Map;
 
 import javax.annotation.Nullable;
 
+import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.data.Settings;
 import com.gtnhplanner.importer.FfPlan.FfHandler;
 import com.gtnhplanner.importer.FfPlan.FfNode;
@@ -93,8 +94,9 @@ public final class FfSettings {
         final boolean oldPost = handler == null && recipe.fromGame() && recipe.gregtech();
         // The crusher is a multiblock, though the website's recipes for it list no machines (and its own calls it
         // single).
-        final boolean multiblock = recipe.isEec()
-            || (handler != null ? handler.multiblock() : oldPost && node.hatchVoltageTier() != null);
+        final boolean multiblock = recipe.isEec() || (handler != null ? handler.multiblock()
+            : oldPost && (node.hatchVoltageTier() != null
+                || ("eut".equals(node.powerInputMode()) && node.powerEuT() != null)));
         // A crafting-grid recipe lists no machines: the website runs it on the Auto Workbench unless the card says the
         // crafting table.
         final String handlerId = handler != null ? handler.id()
@@ -122,9 +124,13 @@ public final class FfSettings {
             s.put(Settings.GT_MULTIBLOCK.key(), multiblock);
         } else if (multiblock) {
             final Double budget = node.powerEuT();
-            if ("eut".equals(node.powerInputMode()) && budget != null && budget > 0) {
-                tier = tierWithin(budget);
-                amps = budget / voltage(tier);
+            final int hatchTier = tierIndex(node.hatchVoltageTier());
+            if (budget != null && Double.isFinite(budget)
+                && budget >= 0
+                && ("eut".equals(node.powerInputMode()) || (hatchTier < 0 && !"amps".equals(node.powerInputMode())))) {
+                s.put(MachineConfig.POWER_BUDGET, budget);
+                tier = hatchTier >= 0 ? hatchTier : tierWithin(budget);
+                amps = hatchTier >= 0 && node.hatchAmps() != null ? node.hatchAmps() : budget / voltage(tier);
             } else if (tierIndex(node.hatchVoltageTier()) >= 0) {
                 tier = tierIndex(node.hatchVoltageTier());
                 amps = node.hatchAmps() == null ? 1 : node.hatchAmps();
@@ -153,7 +159,7 @@ public final class FfSettings {
                     tier++;
                 }
                 final int whole = (int) Math.max(1, Math.min(MAX_AMPS, Math.round(amps)));
-                if (tier != setTier || Math.abs(whole - amps) > 1e-6)
+                if (!s.containsKey(MachineConfig.POWER_BUDGET) && (tier != setTier || Math.abs(whole - amps) > 1e-6))
                     notes.add("hatches " + asSet + " carried as " + whole + " A " + TIERS[tier]);
                 s.put(Settings.AMP.key(), whole);
             }
@@ -208,6 +214,7 @@ public final class FfSettings {
                 .equals(key)
             || Settings.GT_MULTIBLOCK.key()
                 .equals(key)
+            || MachineConfig.POWER_BUDGET.equals(key)
             || COIL.equals(key)
             || HATCH_TYPE.equals(key)
             || key.startsWith(MACHINE)

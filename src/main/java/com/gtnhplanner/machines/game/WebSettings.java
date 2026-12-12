@@ -31,7 +31,9 @@ public final class WebSettings {
 
     /** Whether a card setting key is one of these (stored as is, remembered for the machine's next card). */
     public static boolean isKey(final String key) {
-        return key.equals(COIL) || key.equals(HATCH_TYPE) || key.startsWith(WebCards.CONTROL_PREFIX);
+        return key.equals(COIL) || key.equals(HATCH_TYPE)
+            || key.equals(MachineConfig.POWER_BUDGET)
+            || key.startsWith(WebCards.CONTROL_PREFIX);
     }
 
     /**

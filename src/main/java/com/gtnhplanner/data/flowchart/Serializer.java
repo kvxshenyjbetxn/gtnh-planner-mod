@@ -972,6 +972,8 @@ public final class Serializer {
             settingsObj.addProperty(
                 e.getKey(),
                 String.valueOf(e.getValue()));
+        final Double budget = cfg.powerBudget();
+        if (budget != null) settingsObj.addProperty(MachineConfig.POWER_BUDGET, budget);
         if (!settingsObj.entrySet()
             .isEmpty()) obj.add("settings", settingsObj);
 
@@ -1010,6 +1012,8 @@ public final class Serializer {
             if (el.isJsonPrimitive()) {
                 final var prim = el.getAsJsonPrimitive();
                 if (prim.isBoolean()) into.put(entry.getKey(), prim.getAsBoolean());
+                else if (prim.isNumber() && MachineConfig.POWER_BUDGET.equals(entry.getKey()))
+                    into.put(entry.getKey(), prim.getAsDouble());
                 else if (prim.isNumber()) into.put(entry.getKey(), prim.getAsInt());
                 else into.put(entry.getKey(), prim.getAsString());
             }
