@@ -4,6 +4,7 @@ import static com.gtnhplanner.machines.web.MapRecipes.recipe;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -21,6 +22,32 @@ class CoilHeatTest {
 
     private static Web.Node node(final String handlerId) {
         return MapRecipes.node(handlerId, "IV", Map.of());
+    }
+
+    @Test
+    void switchingBetweenMultiSmelterAndFurnaceChangesTheBaseOperation() {
+        final Web.Recipe smelting = recipe("smelting", 0, 200, 0);
+        final Web.Node machine = MapRecipes.node("multi-smelter", "ULV", Map.of());
+        machine.hatchAmps = 1.0;
+        final NodeMath.Result electric = NodeMath.compute(smelting, machine);
+        assertEquals(128, electric.effectiveRecipe().durationTicks);
+        assertEquals(4, electric.effectiveRecipe().eut);
+        assertEquals(2, electric.machineParallels());
+        assertEquals(
+            8,
+            electric.power()
+                .drawEuT());
+        assertFalse(electric.stalled());
+
+        machine.machineHandlerId = "furnace";
+        final NodeMath.Result vanilla = NodeMath.compute(smelting, machine);
+        assertEquals(
+            200,
+            vanilla.overclock()
+                .durationTicks());
+        assertEquals(0, vanilla.euT());
+        assertEquals(1, vanilla.machineParallels());
+        assertNull(vanilla.power());
     }
 
     @Test

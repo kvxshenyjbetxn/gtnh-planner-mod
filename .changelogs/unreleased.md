@@ -11,6 +11,7 @@
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
 - Thaumcraft recipes now use the research and aspect costs on the selected NEI page, including recipes that require no research.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
+- The Multi Smelter uses its 128-tick, 4 EU/t smelting recipe and shows how much power its parallel smelts draw.
 - Pool imports keep private production lines separate. Share connects through the parent group, and Import keeps outside supply local. The import report identifies rules a Solve drawer cannot reproduce.
 - Some fluids on holograms no longer show the wrong picture.
 - A broken optional recipe provider no longer hides another provider’s plan button or wipes a card’s ports when it refreshes.
