@@ -43,6 +43,48 @@ class FfConverterTest {
         return convert(FakeGame.fixture(name), new FakeGame());
     }
 
+    @Test
+    void importNamesDiscardedBufferShares() {
+        final String plan = FakeGame.fixture("ratio-buffers.json");
+        final FfConverter.Result imported = convert(plan, new FakeGame());
+        assertEquals(4, imported.graph().nodes.size());
+        assertEquals(2, imported.graph().drawers.size());
+        final List<ImportReport.Entry> lost = imported.report()
+            .entries(Kind.DROPPED);
+        assertEquals(2, lost.size());
+        assertEquals(
+            "Acid junction (split)",
+            lost.get(0)
+                .subject());
+        assertTrue(
+            lost.get(0)
+                .message()
+                .contains("output weights 3:1 (west, east)"));
+        assertEquals(
+            "Cell reserve (bank)",
+            lost.get(1)
+                .subject());
+        assertTrue(
+            lost.get(1)
+                .message()
+                .contains("25% retained"));
+
+        // Ordinary buffers ignore stale weights. A single positive branch on either side needs no split.
+        final String ordinary = plan.replaceFirst("\"ratio\"", "\"strict\"")
+            .replace("\"ratioExportPercent\": 25", "\"ratioExportPercent\": 0");
+        assertTrue(
+            convert(ordinary, new FakeGame()).report()
+                .entries(Kind.DROPPED)
+                .isEmpty());
+        final String blockedInput = ordinary.replace("\"id\": \"store\"", "\"ratioInputWeight\": 0, \"id\": \"store\"");
+        assertTrue(
+            convert(blockedInput, new FakeGame()).report()
+                .entries(Kind.DROPPED)
+                .get(0)
+                .message()
+                .contains("input weights 0 (west)"));
+    }
+
     private static List<Node> nodes(final Graph g, final String machine) {
         return g.getNodes()
             .stream()

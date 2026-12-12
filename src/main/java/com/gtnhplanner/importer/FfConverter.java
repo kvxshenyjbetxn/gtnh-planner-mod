@@ -217,7 +217,10 @@ public final class FfConverter {
                 madeFrom(before, card.id());
             }
             if (plan.poolMode()) wirePool();
-            else for (final FfEdge e : expandBuffers()) wire(e);
+            else {
+                BufferRatios.report(plan, roles, report);
+                for (final FfEdge e : expandBuffers()) wire(e);
+            }
             supplyHatches();
             makeDrawers();
             // After the drawers: a drawer's rule is one of the things that set the plan.
