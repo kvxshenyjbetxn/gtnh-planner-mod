@@ -488,7 +488,7 @@ public final class BoardScreen extends ModularScreen {
     @Override
     public void onUpdate() {
         super.onUpdate();
-        syncHistoryModifiers();
+        historyModifiers = heldHistoryModifiers();
         // With no tab the library shows by itself; its own flag stays down so a plan made next shows its board.
         if (library.open && !Plan.getInstance()
             .hasOpenTab()) library.open = false;
@@ -723,11 +723,12 @@ public final class BoardScreen extends ModularScreen {
 
     // LWJGL can already report Ctrl up while dispatching Ctrl down, Z, Ctrl up in one tick.
     // Keep the events in order, resyncing between ticks in case a release went to another screen.
-    private void syncHistoryModifiers() {
-        historyModifiers = 0;
-        if (NEIClientUtils.controlKey()) historyModifiers |= NEIClientUtils.CTRL_HASH;
-        if (NEIClientUtils.shiftKey()) historyModifiers |= NEIClientUtils.SHIFT_HASH;
-        if (NEIClientUtils.altKey()) historyModifiers |= NEIClientUtils.ALT_HASH;
+    private static int heldHistoryModifiers() {
+        int held = 0;
+        if (NEIClientUtils.controlKey()) held |= NEIClientUtils.CTRL_HASH;
+        if (NEIClientUtils.shiftKey()) held |= NEIClientUtils.SHIFT_HASH;
+        if (NEIClientUtils.altKey()) held |= NEIClientUtils.ALT_HASH;
+        return held;
     }
 
     @Override
@@ -879,8 +880,8 @@ public final class BoardScreen extends ModularScreen {
         if (keyCode <= 0 || LayoutManager.getInputFocused() != null
             || (LayoutManager.searchField != null && LayoutManager.searchField.focused())
             || (LayoutManager.quantity != null && LayoutManager.quantity.focused())) return false;
-        // Match the current press, even when Undo and Redo share a base key.
-        final int key = keyCode | historyModifiers;
+        // Include modifiers already held when the key arrives, even if their own events went elsewhere.
+        final int key = keyCode | historyModifiers | heldHistoryModifiers();
         final boolean undo = HistoryKey.UNDO.matches(key);
         if (!undo && !HistoryKey.REDO.matches(key) && !HistoryKey.REDO_ALT.matches(key)) return false;
         // ModularUI offers each key event twice (char and key paths); act once per event.
@@ -939,7 +940,7 @@ public final class BoardScreen extends ModularScreen {
     @Override
     public void onOpen() {
         super.onOpen();
-        syncHistoryModifiers();
+        historyModifiers = heldHistoryModifiers();
         session.reopen();
         session.disarmPending();
     }
