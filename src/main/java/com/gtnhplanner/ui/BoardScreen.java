@@ -875,7 +875,10 @@ public final class BoardScreen extends ModularScreen {
     }
 
     private boolean undoKeys(final int keyCode) {
-        if (keyCode <= 0 || LayoutManager.getInputFocused() != null) return false;
+        // NEI's text fields can own the caret without being the layout's focused widget.
+        if (keyCode <= 0 || LayoutManager.getInputFocused() != null
+            || (LayoutManager.searchField != null && LayoutManager.searchField.focused())
+            || (LayoutManager.quantity != null && LayoutManager.quantity.focused())) return false;
         // Match the current press, even when Undo and Redo share a base key.
         final int key = keyCode | historyModifiers;
         final boolean undo = HistoryKey.UNDO.matches(key);
