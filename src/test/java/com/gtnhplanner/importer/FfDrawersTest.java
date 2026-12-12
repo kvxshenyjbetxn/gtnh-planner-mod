@@ -19,7 +19,7 @@ class FfDrawersTest {
 
     private static FfStorage storage(@Nullable final String drainMode, @Nullable final Double target,
         @Nullable final String targetMode, @Nullable final String poolSide) {
-        return new FfStorage("s", "item", "a:b", "AB", drainMode, null, target, targetMode, null, poolSide, 0, 0);
+        return new FfStorage("s", "item", "a:b", "AB", drainMode, null, target, targetMode, null, poolSide, 0, 0, null);
     }
 
     private static FfStorage storage(@Nullable final Double target, @Nullable final String targetMode) {
@@ -93,9 +93,22 @@ class FfDrawersTest {
 
     @Test
     void readsTheLegacyPoolRule() {
-        final FfStorage ignored = new FfStorage("s", "item", "a", null, null, null, 4.0, null, "ignore", null, 0, 0);
+        final FfStorage ignored = new FfStorage(
+            "s",
+            "item",
+            "a",
+            null,
+            null,
+            null,
+            4.0,
+            null,
+            "ignore",
+            null,
+            0,
+            0,
+            null);
         assertEquals("ignore", FfDrawers.targetMode(ignored, Role.PRODUCT));
-        final FfStorage exact = new FfStorage("s", "item", "a", null, null, null, 4.0, null, "exact", null, 0, 0);
+        final FfStorage exact = new FfStorage("s", "item", "a", null, null, null, 4.0, null, "exact", null, 0, 0, null);
         assertEquals("exact", FfDrawers.targetMode(exact, Role.PRODUCT));
     }
 }

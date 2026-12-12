@@ -35,6 +35,8 @@ import com.gtnhplanner.data.flowchart.balancer.SolveInput;
 import com.gtnhplanner.data.flowchart.balancer.SolveService;
 import com.gtnhplanner.data.flowchart.balancer.SolverMessage;
 import com.gtnhplanner.data.flowchart.balancer.UpToReadout;
+import com.gtnhplanner.importer.FfConverter;
+import com.gtnhplanner.importer.ImportReport;
 import com.gtnhplanner.nei.NodeLookupContext;
 import com.gtnhplanner.ui.card.CardDefaults;
 import com.gtnhplanner.ui.card.CardFace;
@@ -3614,6 +3616,40 @@ public final class BoardSession {
         flashUntil = System.currentTimeMillis() + seconds * 1000L;
     }
 
+    /** Shows the import counts and lets the player read each discarded rule on the board. */
+    public void showImport(final String verb, final FfConverter.Result result) {
+        final ImportReport report = result.report();
+        final String summary = verb + " '"
+            + result.graph()
+                .getName()
+            + "': "
+            + report.summary();
+        final List<ImportReport.Entry> dropped = report.entries(ImportReport.Kind.DROPPED);
+        if (dropped.isEmpty()) {
+            flash(
+                report.entries(ImportReport.Kind.UNMATCHED)
+                    .isEmpty() ? Severity.INFO : Severity.WARN,
+                summary);
+        } else {
+            flash(
+                Severity.WARN,
+                summary + ", " + dropped.size() + " dropped",
+                "Details",
+                () -> importDetail(dropped, 0),
+                60);
+        }
+    }
+
+    private void importDetail(final List<ImportReport.Entry> entries, final int index) {
+        final ImportReport.Entry entry = entries.get(index);
+        final boolean last = index + 1 == entries.size();
+        final String text = (index + 1) + "/" + entries.size() + "  " + entry.subject() + ": " + entry.message();
+        flash(Severity.WARN, text, last ? "Done" : "Next", () -> {
+            if (last) flash = null;
+            else importDetail(entries, index + 1);
+        }, 300);
+    }
+
     /**
      * Adds the plan on the clipboard as a new slot: a Factory Flow link, code or JSON, or a GTNH Planner share code.
      * Says what happened in a notice.
@@ -3633,14 +3669,8 @@ public final class BoardSession {
             return;
         }
         try {
-            final com.gtnhplanner.importer.FfConverter.Result result = com.gtnhplanner.importer.game.FactoryFlowImport
-                .importAsSlot(text);
-            final com.gtnhplanner.importer.ImportReport report = result.report();
-            final int missing = report.entries(com.gtnhplanner.importer.ImportReport.Kind.UNMATCHED)
-                .size();
-            final String name = result.graph()
-                .getName();
-            flash(missing == 0 ? Severity.INFO : Severity.WARN, "Imported '" + name + "': " + report.summary());
+            final FfConverter.Result result = com.gtnhplanner.importer.game.FactoryFlowImport.importAsSlot(text);
+            showImport("Imported", result);
             Sfx.SWEEP.play();
         } catch (final RuntimeException e) {
             flash(Severity.WARN, "The clipboard does not hold a plan link or code");

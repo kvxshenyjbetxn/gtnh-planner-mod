@@ -27,6 +27,7 @@ import com.gtnhplanner.hologram.Hologram;
 import com.gtnhplanner.hologram.HologramColors;
 import com.gtnhplanner.hologram.HologramLayout;
 import com.gtnhplanner.hologram.HologramLinks;
+import com.gtnhplanner.hologram.HologramPlacement;
 import com.gtnhplanner.ui.PlannerSettings;
 import com.gtnhplanner.ui.canvas.WireColors;
 import com.gtnhplanner.ui.card.HoloCardView;
@@ -123,6 +124,8 @@ final class HologramCards {
         float alpha, scale, w, h, sx, sy, bx, by, left, top;
         /** Its anchor's point on the screen this frame, and the open card's size when it is to be recorded. */
         float ax, ay, ow, oh;
+        /** Where its line ends on the screen: its block's middle. */
+        float px, py;
         float[] rect;
         boolean big, home, record;
 
@@ -312,6 +315,15 @@ final class HologramCards {
                 s.sx = s.bx;
                 s.sy = s.by - GHOST_GAP - s.h / 2;
             }
+            if (s.big) {
+                s.px = s.bx;
+                s.py = s.by;
+            } else {
+                final double[] mid = HologramPlacement.blockCentre(c.h);
+                final float[] pin = screen(mid[0], mid[1], mid[2], sr, mc);
+                s.px = pin != null ? pin[0] : (r[0] + r[2]) / 2;
+                s.py = pin != null ? pin[1] : (r[1] + r[3]) / 2;
+            }
             slots.add(s);
         }
         states.values()
@@ -418,15 +430,18 @@ final class HologramCards {
         return HoloCardView.layout(c.h, true, c.planGone, m, HologramNei.cardHint());
     }
 
-    /** A card where the layout put it, off its spot, with a line from its nearest edge to the spot, ending in a pin. */
+    /**
+     * A card where the layout put it, off its spot, with a line from its nearest edge to its block's middle, ending in
+     * a pin.
+     */
     private static void card(final Slot p, final boolean ringed, final Fmt.RateUnit unit,
         @Nullable final HologramLayout.Elem hover) {
         if (!p.home) {
             final int line = ringed ? 0x90000000 | Hyb.LIT & 0xFFFFFF : 0x90A4A8B0;
-            final float ex = Math.max(p.left, Math.min(p.left + p.w, p.bx)),
-                ey = Math.max(p.top, Math.min(p.top + p.h, p.by));
-            if (Math.hypot(p.bx - ex, p.by - ey) > 1) WireArt.band(ex, ey, p.bx, p.by, 2, line);
-            Hyb.rect(p.bx - 2, p.by - 2, 4, 4, line);
+            final float ex = Math.max(p.left, Math.min(p.left + p.w, p.px)),
+                ey = Math.max(p.top, Math.min(p.top + p.h, p.py));
+            if (Math.hypot(p.px - ex, p.py - ey) > 1) WireArt.band(ex, ey, p.px, p.py, 2, line);
+            Hyb.rect(p.px - 2, p.py - 2, 4, 4, line);
         }
         GL11.glPushMatrix();
         GL11.glTranslatef(Math.round(p.left), Math.round(p.top), 0);
