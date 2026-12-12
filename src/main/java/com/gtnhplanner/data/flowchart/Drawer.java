@@ -220,6 +220,22 @@ public class Drawer extends GraphData {
         return Collections.unmodifiableList(takers);
     }
 
+    void remapPorts(final java.util.Map<UUID, PortLayout.Remap> layouts) {
+        if (layouts.isEmpty()) return;
+        final boolean lost = remap(links, kind.linksInputs(), layouts) | remap(takers, true, layouts);
+        if (lost) settleBuffer();
+    }
+
+    private static boolean remap(final List<Link> side, final boolean input,
+        final java.util.Map<UUID, PortLayout.Remap> layouts) {
+        side.replaceAll(l -> {
+            final int at = PortLayout.index(layouts, l.nodeId(), input, l.portIndex());
+            if (at == l.portIndex()) return l;
+            return at < 0 ? null : new Link(l.nodeId(), at).withWaypoints(l.waypoints());
+        });
+        return side.removeIf(Objects::isNull);
+    }
+
     /**
      * Links a port on the side it is: an output feeds the drawer, an input draws from it. A product given an input, or
      * a

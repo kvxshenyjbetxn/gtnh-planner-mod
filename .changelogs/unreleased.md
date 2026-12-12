@@ -6,8 +6,23 @@
 
 ## Fixed
 
-- Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
-- If Undo or Redo fails to restore a plan, you can retry the same step.
-- Some fluids on holograms no longer show the wrong picture.
+- Steam processing multiblocks show their recipe voltage limit and stop consuming steam when a recipe exceeds it.
+- Imported files and pasted plans identify buffer drawers that lost branch weights or a retained share. Open Details on the import notice to read each rule.
+- A damaged library slot is marked in My plans. Its original data is kept, and the other plans still open and save.
 - Pasting a selection keeps both sides of buffers, rate pins, machine settings, and complete groups.
+- Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
+- Thaumcraft recipes now use the research and aspect costs on the selected NEI page, including recipes that require no research.
+- If Undo or Redo fails to restore a plan, you can retry the same step.
+- The Multi Smelter uses its 128-tick, 4 EU/t smelting recipe and shows how much power its parallel smelts draw.
+- Pool imports keep private production lines separate. Share connects through the parent group, and Import keeps outside supply local. The import report identifies rules a Solve drawer cannot reproduce.
+- The LFTR sparge tower shows the average litres of recovered gas and each rolled byproduct.
+- Some fluids on holograms no longer show the wrong picture.
+- A broken optional recipe provider no longer hides another provider’s plan button or wipes a card’s ports when it refreshes.
 - Rate tags on wires in the world no longer pile up on each other where many wires run together.
+- The Chemical Plant accounts for replacement catalysts and the empty carriers it returns at the configured pipe and coil tiers.
+- A hologram card with a long name no longer stretches wide when you are not looking at it. The name gets shortened.
+- The minimap follows the selected machine and the overview settles after a section folds at the same speed across frame rates.
+- NEI recipe cards use displayed fluid amounts and chances and exclude retained Blood Magic orbs and Botania pool catalysts from rates.
+- Crafting grids return the containers their selected ingredients leave behind, including buckets. The return count accounts for containers already shown by NEI.
+- The line from a hologram card now ends right on the middle of its block instead of in the air next to it.
+- Fusion controllers use their own mark for startup limits, overclocks, and compact-reactor parallels.

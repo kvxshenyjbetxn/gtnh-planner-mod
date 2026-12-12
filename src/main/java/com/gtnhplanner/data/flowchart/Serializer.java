@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -21,6 +23,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.data.MachineProfile;
@@ -141,6 +144,7 @@ public final class Serializer {
         for (final Graph graph : plan.getGraphs()) {
             final JsonObject slotObj = new JsonObject();
             slotObj.addProperty("name", graph.getName());
+            if (graph.originalSlot != null) slotObj.addProperty("originalSlot", graph.originalSlot);
             if (graph.getLastOpen() > 0) slotObj.addProperty("lastOpen", graph.getLastOpen());
             if (graph.getEditedAt() > 0) slotObj.addProperty("editedAt", graph.getEditedAt());
             if (graph.getStats() != null) slotObj.add(
@@ -205,80 +209,119 @@ public final class Serializer {
         final JsonObject root = GSON.fromJson(json, JsonObject.class);
         final Plan plan = GSON.fromJson(root, Plan.class);
         if (root.has("graphs")) {
-            for (final JsonElement elem : root.getAsJsonArray("graphs")) {
-                final JsonObject obj = elem.getAsJsonObject();
-                final String name = obj.has("name") ? obj.get("name")
-                    .getAsString() : "";
-                // One unreadable chart costs that chart, not the save; the empty graph keeps slot
-                // numbering in place.
-                final String data = obj.get("data")
-                    .getAsString();
-                Graph graph;
-                try {
-                    graph = decode(data);
-                } catch (final RuntimeException e) {
-                    GtnhPlanner.LOG
-                        .error("Slot '{}' could not be read; its data is kept and read again later", name, e);
-                    graph = new Graph(name);
-                    graph.setUnreadable(data);
-                    if (obj.has("unreadableWorld")) graph.unreadableWorld = obj.get("unreadableWorld")
-                        .getAsString();
-                }
-                graph.setName(name);
-                if (obj.has("open")) graph.setOpen(
-                    obj.get("open")
-                        .getAsBoolean());
-                if (obj.has("lastOpen")) graph.setLastOpen(
-                    obj.get("lastOpen")
-                        .getAsLong());
-                if (obj.has("cloudKey")) graph.setCloudKey(
-                    obj.get("cloudKey")
-                        .getAsString());
-                if (obj.has("localId")) graph.setLocalId(
-                    obj.get("localId")
-                        .getAsString());
-                final Graph.CloudCopy cloudCopy = GSON.fromJson(obj.get("cloudCopy"), Graph.CloudCopy.class);
-                if (cloudCopy != null) graph.cloudCopy = cloudCopy;
-                readStrings(obj.get("legacyWorlds"), graph.legacyWorlds);
-                readStrings(obj.get("formerLocalIds"), graph.formerLocalIds);
-                if (obj.has("description")) graph.setDescription(
-                    obj.get("description")
-                        .getAsString());
-                if (obj.has("icon")) graph.setIcon(
-                    obj.get("icon")
-                        .getAsString());
-                // Set after the graph is built (building it and setting its name or description move editedAt). An
-                // older save has neither.
-                graph.setEditedAt(
-                    obj.has("editedAt") ? obj.get("editedAt")
-                        .getAsLong() : graph.getLastOpen());
-                graph.setStats(PlanStats.fromJson(obj.get("stats")));
-                graph.setCreatedAt(
-                    obj.has("createdAt") ? obj.get("createdAt")
-                        .getAsLong() : 0);
-                // What was read is the graph's encoding until it changes: the first save after loading encodes only
-                // what has been edited since, not every plan.
-                if (graph.getUnreadable() == null) KEPT.put(
-                    graph,
-                    new Kept(
-                        graph.version(),
-                        graph.getName(),
-                        graph.getZoom(),
-                        graph.getPanX(),
-                        graph.getPanY(),
-                        data));
+            for (final JsonElement entry : root.getAsJsonArray("graphs")) {
+                final int number = plan.getGraphs()
+                    .size() + 1;
                 plan.getGraphs()
-                    .add(graph);
+                    .add(new SlotReader(entry).read(number));
             }
         }
-
         return plan;
     }
 
-    private static void readStrings(@Nullable final JsonElement value, final java.util.Set<String> out) {
-        if (value instanceof JsonArray values) for (final JsonElement entry : values) {
-            if (entry.isJsonPrimitive() && entry.getAsJsonPrimitive()
-                .isString()) out.add(entry.getAsString());
+    /** Reads each field independently so a bad slot header can still yield its graph and usable metadata. */
+    private static final class SlotReader {
+
+        private final JsonElement original;
+        private final JsonObject fields;
+        private boolean damaged;
+
+        SlotReader(final JsonElement original) {
+            this.original = original;
+            fields = original instanceof JsonObject object ? object : new JsonObject();
+        }
+
+        private <T> T field(final String key, final T fallback, final Function<JsonElement, T> read) {
+            final JsonElement value = fields.get(key);
+            if (value == null) return fallback;
+            try {
+                final T result = read.apply(value);
+                if (result != null) return result;
+            } catch (final RuntimeException ignored) {
+                // The original entry will be saved with the usable fields.
+            }
+            damaged = true;
+            return fallback;
+        }
+
+        @Nullable
+        private String text(final String key) {
+            return field(
+                key,
+                null,
+                value -> value.isJsonPrimitive() && value.getAsJsonPrimitive()
+                    .isString() ? value.getAsString() : null);
+        }
+
+        private long time(final String key, final long fallback) {
+            return field(
+                key,
+                fallback,
+                value -> value.getAsJsonPrimitive()
+                    .getAsLong());
+        }
+
+        private void readStrings(final String key, final Set<String> out) {
+            final JsonArray entries = field(key, null, JsonElement::getAsJsonArray);
+            if (entries == null) return;
+            for (final JsonElement entry : entries) {
+                if (entry.isJsonPrimitive() && entry.getAsJsonPrimitive()
+                    .isString()) out.add(entry.getAsString());
+                else damaged = true;
+            }
+        }
+
+        Graph read(final int number) {
+            final String data = text("data");
+            String name = text("name");
+            if (name == null) name = "";
+            Graph graph;
+            if (data == null) {
+                damaged = true;
+                graph = new Graph();
+            } else {
+                try {
+                    graph = decode(data);
+                } catch (final RuntimeException e) {
+                    GtnhPlanner.LOG.error("Could not read graph in slot {} ({}), keeping its data", number, name, e);
+                    graph = new Graph();
+                    graph.setUnreadable(data);
+                    graph.unreadableWorld = text("unreadableWorld");
+                }
+            }
+            graph.setOpen(field("open", true, value -> {
+                final String flag = value.getAsJsonPrimitive()
+                    .getAsString();
+                if ("true".equalsIgnoreCase(flag)) return true;
+                return "false".equalsIgnoreCase(flag) ? Boolean.FALSE : null;
+            }));
+            graph.setLastOpen(time("lastOpen", 0));
+            graph.setCloudKey(text("cloudKey"));
+            graph.setLocalId(text("localId"));
+            graph.cloudCopy = field(
+                "cloudCopy",
+                Graph.CloudCopy.ORIGINAL,
+                value -> GSON.fromJson(value, Graph.CloudCopy.class));
+            readStrings("legacyWorlds", graph.legacyWorlds);
+            readStrings("formerLocalIds", graph.formerLocalIds);
+            final String description = text("description");
+            if (description != null) graph.setDescription(description);
+            graph.setIcon(text("icon"));
+            graph.setStats(field("stats", null, PlanStats::fromJson));
+            graph.setCreatedAt(time("createdAt", 0));
+            final long editedAt = time("editedAt", graph.getLastOpen());
+            graph.originalSlot = text("originalSlot");
+            if (damaged) {
+                // Keep JSON as text so even explicit null fields survive the normal save writer.
+                graph.originalSlot = original.toString();
+                GtnhPlanner.LOG.warn("Malformed library slot {} ({}), keeping the original entry", number, name);
+            }
+            graph.setName(graph.hasRecoveryData() && name.isBlank() ? "Slot " + number : name);
+            graph.setEditedAt(editedAt);
+            if (data != null && graph.getUnreadable() == null) KEPT.put(
+                graph,
+                new Kept(graph.version(), graph.getName(), graph.getZoom(), graph.getPanX(), graph.getPanY(), data));
+            return graph;
         }
     }
 
@@ -433,11 +476,17 @@ public final class Serializer {
                 .getAsFloat());
 
         final JsonArray nodesArray = root.getAsJsonArray("nodes");
-        for (final JsonElement elem : nodesArray) graph.addNode(jsonToNode(elem.getAsJsonObject()));
+        final Map<UUID, PortLayout.Remap> layouts = new java.util.HashMap<>();
+        for (final JsonElement elem : nodesArray) graph.addNode(jsonToNode(elem.getAsJsonObject(), layouts));
 
         final JsonArray edgesArray = root.getAsJsonArray("edges");
         final List<Edge> loadedEdges = new ArrayList<>(edgesArray.size());
-        for (final JsonElement elem : edgesArray) loadedEdges.add(jsonToEdge(elem.getAsJsonObject()));
+        for (final JsonElement elem : edgesArray) {
+            final Edge e = jsonToEdge(elem.getAsJsonObject());
+            e.sourceOutputIndex = PortLayout.index(layouts, e.sourceNodeId, false, e.sourceOutputIndex);
+            e.targetInputIndex = PortLayout.index(layouts, e.targetNodeId, true, e.targetInputIndex);
+            if (e.sourceOutputIndex >= 0 && e.targetInputIndex >= 0) loadedEdges.add(e);
+        }
         graph.addEdgesLoaded(loadedEdges);
 
         for (final JsonElement elem : root.getAsJsonArray("notes")) {
@@ -471,7 +520,10 @@ public final class Serializer {
             final List<Drawer> loadedDrawers = new ArrayList<>();
             for (final JsonElement elem : root.getAsJsonArray("drawers")) {
                 final Drawer drawer = readDrawer(elem);
-                if (drawer != null) loadedDrawers.add(drawer);
+                if (drawer != null) {
+                    drawer.remapPorts(layouts);
+                    loadedDrawers.add(drawer);
+                }
             }
             graph.addDrawersLoaded(loadedDrawers);
         }
@@ -563,8 +615,9 @@ public final class Serializer {
             obj.add("inputPicks", picks);
         }
 
-        obj.add("inputs", portListToJson(node.inputs));
-        obj.add("outputs", portListToJson(node.outputs));
+        if (node.genericSlots) obj.addProperty("genericSlots", true);
+        obj.add("inputs", portListToJson(node.inputs, node.genericSlots));
+        obj.add("outputs", portListToJson(node.outputs, node.genericSlots));
 
         if (node.machineConfig.hasAnyBoost()) {
             obj.add("machineConfig", machineConfigToJson(node.machineConfig));
@@ -578,6 +631,10 @@ public final class Serializer {
      */
     @Nonnull
     public static Node jsonToNode(final JsonObject obj) {
+        return jsonToNode(obj, new java.util.HashMap<>());
+    }
+
+    private static Node jsonToNode(final JsonObject obj, final Map<UUID, PortLayout.Remap> layouts) {
         final UUID id = UUID.fromString(
             obj.get("id")
                 .getAsString());
@@ -607,7 +664,12 @@ public final class Serializer {
                             .getAsString());
                 }
             }
-        } else node.initExtractor();
+        } else {
+            if (obj.get("extractorIndex") instanceof JsonPrimitive index && index.isNumber()) {
+                node.setExtractorIndex(Math.max(0, index.getAsInt()));
+            }
+            node.initExtractor();
+        }
         // Before the refresh, which sets each input to the item picked for it.
         if (obj.has("inputPicks") && obj.get("inputPicks")
             .isJsonObject()) {
@@ -623,7 +685,18 @@ public final class Serializer {
                 }
             }
         }
+        final boolean keyed = obj.has("genericSlots");
+        final PortLayout[] previous = { keyed ? PortLayout.read(obj) : null };
+        if (!keyed && !node.isPower()) node.captureLegacySlots = layout -> previous[0] = layout;
+        final JsonObject config = obj.getAsJsonObject("machineConfig");
+        final JsonObject settings = config == null ? null : config.getAsJsonObject("settings");
+        final String override = com.gtnhplanner.data.Settings.BURNABLE_OVERRIDE.key();
+        if (settings != null && settings.has(override)) node.machineConfig.settings.put(
+            override,
+            settings.get(override)
+                .getAsString());
         node.refresh();
+        node.captureLegacySlots = null;
 
         if (obj.has("machineCount")) {
             node.machineConfig.setMachineCount(
@@ -654,15 +727,27 @@ public final class Serializer {
         readRates(obj.get("inputTargets"), node.targetInputRates);
         readRates(obj.get("targets"), node.targetOutputRates);
 
-        if (obj.has("inputs")) {
+        if (!node.genericSlots && obj.has("inputs")) {
             applySavedPortChances(obj.getAsJsonArray("inputs"), node.inputs);
         }
-        if (obj.has("outputs")) {
+        if (!node.genericSlots && obj.has("outputs")) {
             applySavedPortChances(obj.getAsJsonArray("outputs"), node.outputs);
         }
 
         if (obj.has("machineConfig")) {
             jsonToMachineConfig(obj.getAsJsonObject("machineConfig"), node.machineConfig);
+        }
+        if (node.genericSlots && previous[0] != null) {
+            // Ingredient picks can change the containers this recipe returns.
+            previous[0].to(node)
+                .move(node.inputPicks, true);
+            node.applyPicks();
+            final PortLayout.Remap move = previous[0].to(node);
+            move.move(node.targetInputRates, true);
+            move.move(node.targetOutputRates, false);
+            move.move(node.machineConfig.inputConsumption, true);
+            move.move(node.machineConfig.outputProductivity, false);
+            layouts.put(id, move);
         }
         node.machineConfig.seedRouteDefaults();
         // The node was refreshed before its settings were read: what they decide comes now (a modelled
@@ -826,7 +911,7 @@ public final class Serializer {
     // ── Port helpers ──
 
     @Nonnull
-    private static JsonArray portListToJson(final List<Port<?>> ports) {
+    private static JsonArray portListToJson(final List<Port<?>> ports, final boolean keyed) {
         final JsonArray arr = new JsonArray();
         for (final Port<?> port : ports) {
             final JsonObject obj = new JsonObject();
@@ -835,6 +920,7 @@ public final class Serializer {
                 port.getType()
                     .getKey());
             obj.addProperty("chance", port.getChance());
+            if (keyed) obj.addProperty("key", PortLayout.key(port));
             arr.add(obj);
         }
         return arr;

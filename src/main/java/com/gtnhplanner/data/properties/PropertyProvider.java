@@ -6,12 +6,10 @@ import java.util.Map;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
-import net.minecraft.tileentity.TileEntityFurnace;
-
-import com.gtnhplanner.api.RecipePropertyAPI;
+import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.data.Settings;
+import com.gtnhplanner.data.flowchart.CraftingReturns;
 import com.gtnhplanner.data.flowchart.Node;
-import com.gtnhplanner.data.flowchart.Port;
 import com.gtnhplanner.nei.NEIPlanConfig;
 
 import codechicken.nei.NEIClientConfig;
@@ -22,38 +20,43 @@ public interface PropertyProvider {
 
     void register();
 
+    enum SlotRole {
+        INPUT,
+        OUTPUT,
+        DISPLAY
+    }
+
+    /** Extra slots describe different things on different pages. Explicit fuel overrides apply to ordinary extras. */
+    default SlotRole otherSlot(final Node node, final IRecipeHandler handler, final int index,
+        final PositionedStack slot) {
+        if (NEIClientConfig.getSetting(NEIPlanConfig.ConfigBurnableOverride.KEY)
+            .getIntValue(NEIPlanConfig.ConfigBurnableOverride.OFF) == NEIPlanConfig.ConfigBurnableOverride.ON)
+            return switch (node.machineConfig.getString(Settings.BURNABLE_OVERRIDE.key())) {
+            case "IN" -> SlotRole.INPUT;
+            case "OUT" -> SlotRole.OUTPUT;
+            default -> SlotRole.DISPLAY;
+            };
+        return handler instanceof codechicken.nei.recipe.FurnaceRecipeHandler ? SlotRole.DISPLAY : SlotRole.OUTPUT;
+    }
+
     default Map<RecipeProperty<?>, Object> extract(final Node node, final IRecipeHandler handler,
         final int recipeIndex) {
         final List<PositionedStack> ins = handler.getIngredientStacks(recipeIndex);
-        for (final PositionedStack ps : ins) {
-            if (ps != null && ps.item != null && ps.item.stackSize > 0) {
-                node.inputs.add(new Port<>(RecipePropertyAPI.ITEM, ps.item.copy(), 1.f));
-            }
-        }
-
         final PositionedStack result = handler.getResultStack(recipeIndex);
-        if (result != null && result.item != null) {
-            node.outputs.add(new Port<>(RecipePropertyAPI.ITEM, result.item.copy(), 1.f));
-        }
-
-        final List<PositionedStack> others = handler.getOtherStacks(recipeIndex);
-        for (final PositionedStack ps : others) {
-            if (ps != null && ps.item != null) {
-                if (NEIClientConfig.getSetting(NEIPlanConfig.ConfigBurnableOverride.KEY)
-                    .getIntValue(NEIPlanConfig.ConfigBurnableOverride.OFF) == NEIPlanConfig.ConfigBurnableOverride.ON) {
-                    if (node.machineConfig.getString(Settings.BURNABLE_OVERRIDE.key())
-                        .equals("IN")) {
-                        node.inputs.add(new Port<>(RecipePropertyAPI.ITEM, ps.item.copy(), 1.f));
-                    } else if (node.machineConfig.getString(Settings.BURNABLE_OVERRIDE.key())
-                        .equals("OUT")) {
-                            node.outputs.add(new Port<>(RecipePropertyAPI.ITEM, ps.item.copy(), 1.f));
-                        }
-                } else if (TileEntityFurnace.getItemBurnTime(ps.item) <= 0) {
-                    node.outputs.add(new Port<>(RecipePropertyAPI.ITEM, ps.item.copy(), 1.f));
-                }
+        final List<PositionedStack> extras = handler.getOtherStacks(recipeIndex);
+        node.genericSlots = true;
+        CraftingReturns.capture(node, handler, result, ins);
+        if (node.captureLegacySlots != null) node.captureLegacySlots.accept(NeiSlots.legacy(node, ins, result, extras));
+        if (ins != null) for (final PositionedStack slot : ins) NeiSlots.add(node.inputs, slot);
+        NeiSlots.add(node.outputs, result);
+        if (extras != null) for (final PositionedStack slot : extras) {
+            if (slot == null || slot.item == null) continue;
+            switch (otherSlot(node, handler, recipeIndex, slot)) {
+                case INPUT -> NeiSlots.add(node.inputs, slot);
+                case OUTPUT -> NeiSlots.add(node.outputs, slot);
+                case DISPLAY -> {}
             }
         }
-
         return Map.of();
     }
 
@@ -64,6 +67,32 @@ public interface PropertyProvider {
 
     default boolean canCraft(final IRecipeHandler handler, final int recipeIndex) {
         return true;
+    }
+
+    /** Index in registry order, also used when restoring the selected provider for a recipe card. */
+    static int firstCraftable(final List<PropertyProvider> candidates, final IRecipeHandler handler, final int index) {
+        for (int i = 0; i < candidates.size(); i++) {
+            final PropertyProvider candidate = candidates.get(i);
+            try {
+                if (candidate.canCraft(handler, index)) return i;
+            } catch (final RuntimeException | LinkageError failure) {
+                logFailure(candidate, handler, index, "check", failure);
+            }
+        }
+        return -1;
+    }
+
+    static void logFailure(final PropertyProvider provider, final IRecipeHandler handler, final int index,
+        final String action, final Throwable failure) {
+        GtnhPlanner.LOG.warn(
+            "Could not {} recipe {} on {} with {}",
+            action,
+            index,
+            handler.getClass()
+                .getName(),
+            provider.getClass()
+                .getName(),
+            failure);
     }
 
     @Nonnull

@@ -141,6 +141,17 @@ public class MachineConfig {
         if (count != null) settings.put(Settings.MACHINES.key(), count);
     }
 
+    /** Copy the complete configuration between a live card and its detached recipe reader. */
+    public void copyFrom(final MachineConfig other) {
+        profileId = other.profileId;
+        settings.clear();
+        settings.putAll(other.settings);
+        inputConsumption.clear();
+        inputConsumption.putAll(other.inputConsumption);
+        outputProductivity.clear();
+        outputProductivity.putAll(other.outputProductivity);
+    }
+
     public int getMachineCount() {
         return getInt(Settings.MACHINES.key());
     }

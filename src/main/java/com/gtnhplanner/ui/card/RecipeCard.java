@@ -1607,7 +1607,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             final net.minecraftforge.fluids.FluidStack steam = net.minecraftforge.fluids.FluidRegistry
                 .getFluidStack("steam", 1000);
             if (steam != null) Hyb.fluid(steam, CardLayout.iconX(false), y + CardLayout.ICON_Y, CardLayout.ICON, 0);
-            CardPaint.words(Fmt.compact(steamTotal()), " L/s", "Steam", Hyb.INK, false, y);
+            if (anyTierTooLow()) CardPaint.words("TIER!", "", "Steam", Hyb.RED_INK, false, y);
+            else CardPaint.words(Fmt.compact(steamTotal()), " L/s", "Steam", Hyb.INK, false, y);
             return;
         }
         euIcon(CardLayout.iconX(false), y + CardLayout.ICON_Y, CardLayout.ICON);
@@ -2142,14 +2143,23 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             }
             case AMPS -> Tip.of("Energy hatch amps")
                 .row("Amps", Fmt.compact(m.amps) + "A");
-            case POWER -> m.steam() ? Tip.of("Steam")
-                .row("Steam per machine", Fmt.compact(m.steamPerTick * 20) + " L/s")
-                .row("Steam for this card", Fmt.compact(steamTotal()) + " L/s")
-                .muted("Not wired in plans.")
-                : Tip.of("Power")
+            case POWER -> {
+                if (m.steam()) {
+                    final Tip tip = Tip.of("Steam")
+                        .row("Steam per machine", Fmt.compact(m.steamPerTick * 20) + " L/s")
+                        .row("Steam for this card", Fmt.compact(steamTotal()) + " L/s");
+                    for (final CardModel section : models)
+                        if (section.web != null && section.web.stalled()) {
+                            tip.note(section.web.stall(), Hyb.RED_INK);
+                            break;
+                        }
+                    yield tip.muted("Not wired in plans.");
+                }
+                yield Tip.of("Power")
                     .row("Draw per machine", Fmt.power(m.euPerTick) + " EU/t")
-                .row("Demand for this card", Fmt.power(session.power(m)) + " EU/t")
-                .muted("Not wired in plans.");
+                    .row("Demand for this card", Fmt.power(session.power(m)) + " EU/t")
+                    .muted("Not wired in plans.");
+            }
             case SETTINGS -> settingsTip();
             case CHIP -> chipTip();
             case MACHINES -> countTip(m);

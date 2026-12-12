@@ -35,6 +35,8 @@ import com.gtnhplanner.data.flowchart.balancer.SolveInput;
 import com.gtnhplanner.data.flowchart.balancer.SolveService;
 import com.gtnhplanner.data.flowchart.balancer.SolverMessage;
 import com.gtnhplanner.data.flowchart.balancer.UpToReadout;
+import com.gtnhplanner.importer.FfConverter;
+import com.gtnhplanner.importer.ImportReport;
 import com.gtnhplanner.nei.NodeLookupContext;
 import com.gtnhplanner.ui.card.CardDefaults;
 import com.gtnhplanner.ui.card.CardFace;
@@ -605,7 +607,7 @@ public final class BoardSession {
     }
 
     private void applyInputPick(final Node node, final int index, final String key) {
-        if (!node.pickInput(index, key)) return;
+        if (!graph.pickInput(node, index, key)) return;
         final Port<?> port = node.inputs.get(index);
         for (final Edge e : new ArrayList<>(graph.getEdges())) {
             if (!e.targetNodeId.equals(node.id) || e.targetInputIndex != index) continue;
@@ -1982,6 +1984,7 @@ public final class BoardSession {
             for (final Map.Entry<String, Object> e : host.machineConfig.settings.entrySet()) {
                 if (!RECIPE_SETTINGS.contains(e.getKey())) n.machineConfig.settings.put(e.getKey(), e.getValue());
             }
+            Node.afterRefresh.accept(n);
         }
     }
 
@@ -3395,7 +3398,7 @@ public final class BoardSession {
     }
 
     List<Notice> notices(final boolean library) {
-        final Notice saving = saveNotice();
+        final Notice saving = saveNotice(library);
         if (library) return saving == null ? List.of() : List.of(saving);
         final List<Notice> notices = showsTasks() ? List.of() : this.notices;
         if (flash != null && System.currentTimeMillis() > flashUntil) flash = null;
@@ -3417,12 +3420,17 @@ public final class BoardSession {
         Severity.ERROR,
         "Could not read plans.dat. Saving is disabled to protect the file.",
         List.of());
+    private static final Notice DAMAGED_SLOT = new Notice(
+        Severity.WARN,
+        "This plan's library entry was damaged. Its original data is kept in plans.dat.",
+        List.of());
 
     @Nullable
-    private static Notice saveNotice() {
+    private Notice saveNotice(final boolean library) {
         final Plan plan = Plan.player();
         if (plan != null && plan.isSaveBlocked()) return SAVE_BLOCKED;
-        return PlanAPI.saveFailed() ? SAVE_FAILED : null;
+        if (PlanAPI.saveFailed()) return SAVE_FAILED;
+        return !library && graph.hasRecoveryData() ? DAMAGED_SLOT : null;
     }
 
     private Notice flash;
@@ -3439,6 +3447,40 @@ public final class BoardSession {
         final int seconds) {
         flash = new Notice(severity, text, List.of(), label, action);
         flashUntil = System.currentTimeMillis() + seconds * 1000L;
+    }
+
+    /** Shows the import counts and lets the player read each discarded rule on the board. */
+    public void showImport(final String verb, final FfConverter.Result result) {
+        final ImportReport report = result.report();
+        final String summary = verb + " '"
+            + result.graph()
+                .getName()
+            + "': "
+            + report.summary();
+        final List<ImportReport.Entry> dropped = report.entries(ImportReport.Kind.DROPPED);
+        if (dropped.isEmpty()) {
+            flash(
+                report.entries(ImportReport.Kind.UNMATCHED)
+                    .isEmpty() ? Severity.INFO : Severity.WARN,
+                summary);
+        } else {
+            flash(
+                Severity.WARN,
+                summary + ", " + dropped.size() + " dropped",
+                "Details",
+                () -> importDetail(dropped, 0),
+                60);
+        }
+    }
+
+    private void importDetail(final List<ImportReport.Entry> entries, final int index) {
+        final ImportReport.Entry entry = entries.get(index);
+        final boolean last = index + 1 == entries.size();
+        final String text = (index + 1) + "/" + entries.size() + "  " + entry.subject() + ": " + entry.message();
+        flash(Severity.WARN, text, last ? "Done" : "Next", () -> {
+            if (last) flash = null;
+            else importDetail(entries, index + 1);
+        }, 300);
     }
 
     /**
@@ -3460,14 +3502,8 @@ public final class BoardSession {
             return;
         }
         try {
-            final com.gtnhplanner.importer.FfConverter.Result result = com.gtnhplanner.importer.game.FactoryFlowImport
-                .importAsSlot(text);
-            final com.gtnhplanner.importer.ImportReport report = result.report();
-            final int missing = report.entries(com.gtnhplanner.importer.ImportReport.Kind.UNMATCHED)
-                .size();
-            final String name = result.graph()
-                .getName();
-            flash(missing == 0 ? Severity.INFO : Severity.WARN, "Imported '" + name + "': " + report.summary());
+            final FfConverter.Result result = com.gtnhplanner.importer.game.FactoryFlowImport.importAsSlot(text);
+            showImport("Imported", result);
             Sfx.SWEEP.play();
         } catch (final RuntimeException e) {
             flash(Severity.WARN, "The clipboard does not hold a plan link or code");

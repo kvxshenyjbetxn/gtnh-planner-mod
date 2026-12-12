@@ -83,11 +83,31 @@ class HologramCardViewTest {
             false,
             0);
         final HoloCardView.Layout compact = HoloCardView.layout(h, false, false, W);
-        assertEquals(HoloCardView.W, compact.w);
+        assertEquals(HoloCardView.MAX_COMPACT, compact.w);
         for (final var t : compact.texts) {
             assertTrue(W.applyAsInt(t.s()) * t.scale() <= compact.w, t.s());
         }
         assertEquals("abc...", HoloCardView.fit("abcdefghij", 6 * 6, W));
+    }
+
+    @Test
+    void aVeryLongCustomTitleKeepsTheCompactCardNarrow() {
+        final Hologram h = custom(new FakeItems());
+        h.title = "1".repeat(60);
+        final HoloCardView.Layout compact = HoloCardView.layout(h, false, false, W);
+        assertEquals(HoloCardView.MAX_COMPACT, compact.w);
+        HoloCardView.Text title = null;
+        for (final HoloCardView.Text t : compact.texts) {
+            if (t.s()
+                .startsWith("1")) title = t;
+        }
+        assertNotNull(title);
+        assertTrue(
+            title.s()
+                .endsWith("..."),
+            title.s());
+        assertTrue(title.x() + W.applyAsInt(title.s()) * title.scale() <= compact.w);
+        assertEquals(HoloCardView.W, HoloCardView.layout(h, true, false, W).w);
     }
 
     @Test
