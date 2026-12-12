@@ -114,9 +114,6 @@ public final class FfPlanParser {
             else if (DRAWINGS.contains(kind)) textNotes.add(drawing(a, kind, boards));
             else notes.add("An annotation of an unknown kind left out.");
         }
-        if (pool && (root.has("productionGroups") || root.has("poolResourceRules")))
-            notes.add("Pool scopes (production groups and share/import rules) left out; every resource is one pool.");
-
         final JsonObject target = obj(root, "targetRate");
         final FfTarget targetRate = target == null ? null : target(target);
 
@@ -136,7 +133,8 @@ public final class FfPlanParser {
             ffBoards,
             boardOf,
             str(root, "description", ""),
-            icon(root));
+            icon(root),
+            pool ? poolScopes(root) : PoolScopes.EMPTY);
         return migrateTrashCans(plan);
     }
 
@@ -614,6 +612,9 @@ public final class FfPlanParser {
         final Set<String> trashRecipes = new HashSet<>();
         for (final FfRecipe r : plan.recipes()) if (r.isTrashCan()) trashRecipes.add(r.id());
         if (trashRecipes.isEmpty()) return plan;
+        final Map<String, String> memberships = new HashMap<>(
+            plan.scopes()
+                .memberships());
         final Map<String, FfRecipe> recipes = plan.recipesById();
         final Map<String, FfNode> nodes = new HashMap<>();
         for (final FfNode n : plan.nodes()) nodes.put(n.id(), n);
@@ -632,6 +633,7 @@ public final class FfPlanParser {
                 String drawerId = drawerByResource.get(key);
                 if (drawerId == null) {
                     drawerId = "trash-" + can.id() + "-" + drawerByResource.size();
+                    if (memberships.containsKey(can.id())) memberships.put(drawerId, memberships.get(can.id()));
                     String name = null;
                     final FfNode feeder = nodes.get(e.source());
                     final FfRecipe feederRecipe = feeder == null ? null : recipes.get(feeder.recipeId());
@@ -700,7 +702,13 @@ public final class FfPlanParser {
             plan.boards(),
             plan.boardOf(),
             plan.description(),
-            plan.icon());
+            plan.icon(),
+            new PoolScopes(
+                plan.scopes()
+                    .groups(),
+                memberships,
+                plan.scopes()
+                    .rootRules()));
     }
 
     private static String encode(final String id) {
@@ -715,6 +723,36 @@ public final class FfPlanParser {
     // endregion
 
     // region Lenient JSON
+
+    private static PoolScopes poolScopes(final JsonObject root) {
+        final Map<String, PoolScopes.Group> groups = new LinkedHashMap<>();
+        for (final JsonObject group : objects(root, "productionGroups")) {
+            final String id = str(group, "id", "");
+            if (!id.isEmpty()) groups.putIfAbsent(
+                id,
+                new PoolScopes.Group(
+                    id,
+                    str(group, "name", id),
+                    str(group, "parentId", ""),
+                    poolRules(group, "resourceRules")));
+        }
+        final Map<String, String> memberships = new HashMap<>();
+        for (final String field : List.of("nodes", "storages")) for (final JsonObject member : objects(root, field)) {
+            final String id = str(member, "id"), group = str(member, "productionGroupId");
+            if (id != null && groups.containsKey(group)) memberships.put(id, group);
+        }
+        return new PoolScopes(groups, memberships, poolRules(root, "poolResourceRules"));
+    }
+
+    private static Map<String, String> poolRules(final JsonObject scope, final String field) {
+        final Map<String, String> rules = new LinkedHashMap<>();
+        final JsonObject raw = obj(scope, field);
+        if (raw != null) for (final Map.Entry<String, JsonElement> rule : raw.entrySet()) {
+            final String value = asString(rule.getValue());
+            if (value != null) rules.put(FfIds.normalize(rule.getKey()), value);
+        }
+        return rules;
+    }
 
     private static double[] position(final JsonObject o) {
         final JsonObject p = obj(o, "position");
