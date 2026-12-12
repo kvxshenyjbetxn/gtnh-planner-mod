@@ -33,6 +33,13 @@ import codechicken.nei.recipe.TemplateRecipeHandler;
 
 public final class BloodMagicProvider implements PropertyProvider {
 
+    @Override
+    public SlotRole otherSlot(final Node node, final IRecipeHandler handler, final int index,
+        final codechicken.nei.PositionedStack slot) {
+        return handler instanceof NEIAlchemyRecipeHandler ? SlotRole.DISPLAY
+            : PropertyProvider.super.otherSlot(node, handler, index, slot);
+    }
+
     public static final RecipeProperty<Integer> LP_AMOUNT = SummaryProperty.builder("bloodmagic.lp_amount", 0)
         .build();
 
