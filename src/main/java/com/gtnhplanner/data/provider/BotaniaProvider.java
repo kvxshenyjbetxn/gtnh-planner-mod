@@ -33,6 +33,13 @@ import vazkii.botania.client.integration.nei.recipe.RecipeHandlerRunicAltar.Cach
 
 public class BotaniaProvider implements PropertyProvider {
 
+    @Override
+    public SlotRole otherSlot(final Node node, final IRecipeHandler handler, final int index,
+        final codechicken.nei.PositionedStack slot) {
+        return handler instanceof RecipeHandlerManaPool ? SlotRole.DISPLAY
+            : PropertyProvider.super.otherSlot(node, handler, index, slot);
+    }
+
     public static final RecipeProperty<Integer> MANA_COST = SummaryProperty.builder("botania.mana_cost", 0)
         .build();
 

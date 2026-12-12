@@ -38,6 +38,8 @@ public final class HoloCardView {
     public static final int W = CardLayout.W;
     /** The least width of a compact card. */
     public static final int MIN_COMPACT = 120;
+    /** The most width a compact card takes for its name; a longer name is shortened. */
+    public static final int MAX_COMPACT = 200;
 
     /** The height of the "Card gone" note along the foot of a card whose card is gone. */
     public static final int NOTE_H = 14;
@@ -228,7 +230,10 @@ public final class HoloCardView {
         final String nm = name == null ? "" : name;
         final int width = fit ? Math.max(
             Math.max(MIN_COMPACT, Math.min(W, minWidth)),
-            Math.min(W, left + Math.round(m.applyAsInt(nm) * NAME_SIZES[0]) + gap + right + CardLayout.HEAD_Y)) : W;
+            Math.min(
+                MAX_COMPACT,
+                left + Math.round(m.applyAsInt(nm) * NAME_SIZES[0]) + gap + right + CardLayout.HEAD_Y))
+            : W;
         l.w = width;
         if (icon != null) {
             l.head = new Icon(PAD, (CardLayout.HEADER - HEAD_ICON) / 2f, HEAD_ICON, icon);
