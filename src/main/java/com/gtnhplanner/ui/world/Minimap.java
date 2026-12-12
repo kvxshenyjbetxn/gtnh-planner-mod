@@ -13,6 +13,7 @@ import org.lwjgl.opengl.GL11;
 
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Plan;
+import com.gtnhplanner.ui.FrameMotion;
 import com.gtnhplanner.ui.PlannerSettings;
 import com.gtnhplanner.ui.theme.Fmt;
 import com.gtnhplanner.ui.theme.Hyb;
@@ -32,7 +33,8 @@ public final class Minimap {
     public static final Minimap INSTANCE = new Minimap();
 
     /** The world point the map is centred on, and whether the player moved it themselves since it last re-centred. */
-    private float centreX, centreY;
+    private double centreX, centreY;
+    private final FrameMotion follow = FrameMotion.minimap();
     private boolean placed;
     /** The card to ring and glide to (the linked machine under the crosshair), or null. */
     @Nullable
@@ -153,6 +155,7 @@ public final class Minimap {
      * {@code scissor} in window pixels, or one found from the drawing space when null.
      */
     private void drawAt(final int x0, final int y0, final int size, final float k, @Nullable final int[] scissor) {
+        follow.frame(System.nanoTime());
         final boolean circle = PlannerSettings.minimapCircle();
         final PlanSnapshot snap = PlanSnapshot.latest();
         GL11.glPushMatrix();
@@ -173,11 +176,11 @@ public final class Minimap {
         final float[] to = lit != null ? middle(lit)
             : focused != null ? new float[] { focused.x() + focused.w() / 2, focused.y() + focused.h() / 2 } : null;
         if (to != null && PlannerSettings.minimapFollows()) {
-            centreX += (to[0] - centreX) * 0.2f;
-            centreY += (to[1] - centreY) * 0.2f;
+            centreX = follow.toward(centreX, to[0]);
+            centreY = follow.toward(centreY, to[1]);
         }
         final float z = zoom() * k;
-        final float ox = x0 + size / 2f - centreX * z, oy = y0 + size / 2f - centreY * z;
+        final float ox = (float) (x0 + size / 2f - centreX * z), oy = (float) (y0 + size / 2f - centreY * z);
         clipBegin(x0, y0, size, circle, scissor);
         LABELS.clear();
         drawGroups(snap.groups(), ox, oy, z);

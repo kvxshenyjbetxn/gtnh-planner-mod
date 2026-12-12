@@ -20,6 +20,7 @@
 - Rate tags on wires in the world no longer pile up on each other where many wires run together.
 - The Chemical Plant accounts for replacement catalysts and the empty carriers it returns at the configured pipe and coil tiers.
 - A hologram card with a long name no longer stretches wide when you are not looking at it. The name gets shortened.
+- The minimap follows the selected machine and the overview settles after a section folds at the same speed across frame rates.
 - NEI recipe cards use displayed fluid amounts and chances and exclude retained Blood Magic orbs and Botania pool catalysts from rates.
 - Crafting grids return the containers their selected ingredients leave behind, including buckets. The return count accounts for containers already shown by NEI.
 - The line from a hologram card now ends right on the middle of its block instead of in the air next to it.
