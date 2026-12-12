@@ -19,6 +19,29 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
         return new PortLayout(keys(inputs), keys(outputs));
     }
 
+    static PortLayout of(final Node node) {
+        return new PortLayout(keys(node.inputs), keys(node.outputs));
+    }
+
+    void followOutputs(final Graph graph, final Node node) {
+        final List<String> now = keys(node.outputs);
+        if (outputs.equals(now)) return;
+        final int[] unchanged = new int[node.inputs.size()];
+        for (int i = 0; i < unchanged.length; i++) unchanged[i] = i;
+        final Remap move = new Remap(unchanged, indexes(outputs, now));
+        move.move(node.targetOutputRates, false);
+        move.move(node.machineConfig.outputProductivity, false);
+        for (final Edge edge : new ArrayList<>(graph.getEdges())) {
+            if (!node.id.equals(edge.sourceNodeId)) continue;
+            final int at = move.index(false, edge.sourceOutputIndex);
+            if (at < 0) graph.removeEdge(edge.id);
+            else edge.sourceOutputIndex = at;
+        }
+        final Map<UUID, Remap> layouts = Map.of(node.id, move);
+        for (final Drawer drawer : graph.getDrawers()) drawer.remapPorts(layouts);
+        graph.touch();
+    }
+
     static String key(final Port<?> p) {
         final Object value = p.own();
         final String key = p.keyOf(value);

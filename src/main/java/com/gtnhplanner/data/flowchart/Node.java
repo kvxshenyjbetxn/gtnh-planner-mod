@@ -293,6 +293,7 @@ public class Node {
             if (to != null && !port.keyOf(to)
                 .equals(port.key())) inputs.set(i, port.withAlternative(to));
         }
+        if (properties.get(CraftingReturns.GRID) instanceof final CraftingReturns grid) grid.update(this);
     }
 
     /**

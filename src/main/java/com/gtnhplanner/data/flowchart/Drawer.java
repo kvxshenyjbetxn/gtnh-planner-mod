@@ -230,6 +230,7 @@ public class Drawer extends GraphData {
         final java.util.Map<UUID, PortLayout.Remap> layouts) {
         side.replaceAll(l -> {
             final int at = PortLayout.index(layouts, l.nodeId(), input, l.portIndex());
+            if (at == l.portIndex()) return l;
             return at < 0 ? null : new Link(l.nodeId(), at).withWaypoints(l.waypoints());
         });
         return side.removeIf(Objects::isNull);

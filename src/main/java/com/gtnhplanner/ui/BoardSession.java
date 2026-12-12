@@ -607,7 +607,7 @@ public final class BoardSession {
     }
 
     private void applyInputPick(final Node node, final int index, final String key) {
-        if (!node.pickInput(index, key)) return;
+        if (!graph.pickInput(node, index, key)) return;
         final Port<?> port = node.inputs.get(index);
         for (final Edge e : new ArrayList<>(graph.getEdges())) {
             if (!e.targetNodeId.equals(node.id) || e.targetInputIndex != index) continue;

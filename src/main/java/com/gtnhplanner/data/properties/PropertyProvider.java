@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.data.Settings;
+import com.gtnhplanner.data.flowchart.CraftingReturns;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.nei.NEIPlanConfig;
 
@@ -44,6 +45,7 @@ public interface PropertyProvider {
         final PositionedStack result = handler.getResultStack(recipeIndex);
         final List<PositionedStack> extras = handler.getOtherStacks(recipeIndex);
         node.genericSlots = true;
+        CraftingReturns.capture(node, handler, result, ins);
         if (node.captureLegacySlots != null) node.captureLegacySlots.accept(NeiSlots.legacy(node, ins, result, extras));
         if (ins != null) for (final PositionedStack slot : ins) NeiSlots.add(node.inputs, slot);
         NeiSlots.add(node.outputs, result);

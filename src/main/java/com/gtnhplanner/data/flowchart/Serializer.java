@@ -738,13 +738,15 @@ public final class Serializer {
             jsonToMachineConfig(obj.getAsJsonObject("machineConfig"), node.machineConfig);
         }
         if (node.genericSlots && previous[0] != null) {
+            // Ingredient picks can change the containers this recipe returns.
+            previous[0].to(node)
+                .move(node.inputPicks, true);
+            node.applyPicks();
             final PortLayout.Remap move = previous[0].to(node);
             move.move(node.targetInputRates, true);
             move.move(node.targetOutputRates, false);
             move.move(node.machineConfig.inputConsumption, true);
             move.move(node.machineConfig.outputProductivity, false);
-            move.move(node.inputPicks, true);
-            node.applyPicks();
             layouts.put(id, move);
         }
         node.machineConfig.seedRouteDefaults();

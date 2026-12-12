@@ -612,6 +612,14 @@ public class Graph {
         return true;
     }
 
+    /** Change a grid ingredient and follow any container outputs that moved or disappeared. */
+    public boolean pickInput(final Node node, final int index, final String key) {
+        final PortLayout before = node.properties.containsKey(CraftingReturns.GRID) ? PortLayout.of(node) : null;
+        if (!node.pickInput(index, key)) return false;
+        if (before != null) before.followOutputs(this, node);
+        return true;
+    }
+
     /** The drawer holding a node port in the given direction, or null when the port has none. */
     @Nullable
     public Drawer drawerAt(final UUID nodeId, final int portIndex, final boolean input) {
