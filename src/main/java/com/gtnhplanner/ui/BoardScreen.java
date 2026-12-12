@@ -17,7 +17,7 @@ import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.data.flowchart.Plan;
-import com.gtnhplanner.nei.NEIPlanConfig;
+import com.gtnhplanner.nei.NEIPlanConfig.HistoryKey;
 import com.gtnhplanner.ui.canvas.BoardCanvas;
 import com.gtnhplanner.ui.card.CardModel;
 import com.gtnhplanner.ui.card.PortSlot;
@@ -32,7 +32,7 @@ import com.gtnhplanner.ui.theme.Hyb;
 import com.gtnhplanner.ui.theme.Icons;
 
 import codechicken.nei.LayoutManager;
-import codechicken.nei.NEIClientConfig;
+import codechicken.nei.NEIClientUtils;
 import codechicken.nei.guihook.GuiContainerManager;
 
 /**
@@ -786,7 +786,7 @@ public final class BoardScreen extends ModularScreen {
         }
         // The task board: only undo and redo of the board's keys, which act on the plan out of sight.
         if (session.showsTasks()) {
-            if (!textFocused(this) && undoKeys()) return true;
+            if (!textFocused(this) && undoKeys(keyCode)) return true;
             return super.onKeyPressed(typedChar, keyCode);
         }
         // Linking a machine from the world: Esc gives up and goes back to the world.
@@ -851,16 +851,20 @@ public final class BoardScreen extends ModularScreen {
                 else if (session.copySelection() && keyCode == org.lwjgl.input.Keyboard.KEY_X) session.deleteSelected();
                 return true;
             }
-            if (undoKeys()) return true;
+            if (undoKeys(keyCode)) return true;
         }
         return super.onKeyPressed(typedChar, keyCode);
     }
 
-    /** Undo and redo, as NEI's settings bind them: true when the key was one of them. */
-    private boolean undoKeys() {
-        final boolean undo = NEIClientConfig.isKeyHashDown(NEIPlanConfig.ConfigUndoKey.KEY);
-        if (!undo && !NEIClientConfig.isKeyHashDown(NEIPlanConfig.ConfigRedoKey.KEY)
-            && !NEIClientConfig.isKeyHashDown(NEIPlanConfig.ConfigRedoAltKey.KEY)) return false;
+    private boolean undoKeys(final int keyCode) {
+        if (keyCode <= 0 || LayoutManager.getInputFocused() != null) return false;
+        // Match the current press, even when Undo and Redo share a base key.
+        int key = keyCode;
+        if (NEIClientUtils.controlKey()) key |= NEIClientUtils.CTRL_HASH;
+        if (NEIClientUtils.shiftKey()) key |= NEIClientUtils.SHIFT_HASH;
+        if (NEIClientUtils.altKey()) key |= NEIClientUtils.ALT_HASH;
+        final boolean undo = HistoryKey.UNDO.matches(key);
+        if (!undo && !HistoryKey.REDO.matches(key) && !HistoryKey.REDO_ALT.matches(key)) return false;
         // ModularUI offers each key event twice (char and key paths); act once per event.
         final long event = org.lwjgl.input.Keyboard.getEventNanoseconds();
         if (event != lastKeyEvent) {

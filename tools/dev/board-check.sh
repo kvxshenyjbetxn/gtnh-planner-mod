@@ -58,14 +58,26 @@ sleep 2
 wired=$(board | js 'b.edges+" "+b.cards.length')
 [ "$wired" = "0 2" ] && pass "packager added, not wired" || fail "add: $wired"
 
-# 5. Undo takes the packager away again; redo brings it back.
+# 5. The plain key must leave the edit alone. Each shortcut moves exactly one step.
+$M call "key?code=44" >/dev/null
+sleep 0.5
+plain_z=$(board | js 'b.cards.length')
 $M call "key?code=44&mods=ctrl" >/dev/null
 sleep 1.5
-after_undo=$(board | js 'b.cards.length')
+after_undo=$(board | js 'b.cards.length+" "+b.cards[0].machines.toFixed(2)')
 $M call "key?code=44&mods=ctrl,shift" >/dev/null
 sleep 1.5
 after_redo=$(board | js 'b.cards.length')
-[ "$after_undo/$after_redo" = "1/2" ] && pass "undo and redo" || fail "undo/redo: $after_undo/$after_redo"
+[ "$plain_z/$after_undo/$after_redo" = "2/1 53.33/2" ] && pass "Z, Ctrl+Z and Ctrl+Shift+Z" || fail "plain/undo/redo: $plain_z/$after_undo/$after_redo"
+$M call "key?code=44&mods=ctrl" >/dev/null
+sleep 1
+$M call "key?code=21" >/dev/null
+sleep 0.5
+plain_y=$(board | js 'b.cards.length')
+$M call "key?code=21&mods=ctrl" >/dev/null
+sleep 1
+alt_redo=$(board | js 'b.cards.length')
+[ "$plain_y/$alt_redo" = "1/2" ] && pass "Y and Ctrl+Y" || fail "plain/alternate redo: $plain_y/$alt_redo"
 
 # 6. No solver errors on the board.
 errors=$(board | js 'b.notices.filter(n=>n.startsWith("ERROR")).length')

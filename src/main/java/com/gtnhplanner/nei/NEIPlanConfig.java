@@ -9,6 +9,8 @@ import com.gtnhplanner.Compat;
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.Tags;
 
+import codechicken.nei.KeyManager;
+import codechicken.nei.NEIClientConfig;
 import codechicken.nei.NEIClientUtils;
 import codechicken.nei.api.API;
 import codechicken.nei.api.IConfigureNEI;
@@ -41,24 +43,42 @@ public class NEIPlanConfig implements IConfigureNEI {
         public static int ON = 1;
     }
 
-    // Hash binds carry their modifiers in the stored int and compare exactly, so every accepted
-    // combination needs its own ident.
-    public static class ConfigUndoKey {
+    // Beta 1 stores the whole shortcut, including any custom modifiers. Later NEI versions register
+    // only the base key with Minecraft, so the board has to supply the modifiers itself.
+    private static final boolean BASE_KEYS = usesBaseKeys();
 
-        public static String KEY = "gtnhplanner.undo";
-        public static int defVal = Keyboard.KEY_Z + NEIClientUtils.CTRL_HASH;
+    private static boolean usesBaseKeys() {
+        try {
+            KeyManager.class.getMethod("getKeyCode", String.class);
+            return true;
+        } catch (final NoSuchMethodException ignored) {
+            return false;
+        }
     }
 
-    public static class ConfigRedoKey {
+    public enum HistoryKey {
 
-        public static String KEY = "gtnhplanner.redo";
-        public static int defVal = Keyboard.KEY_Z + NEIClientUtils.CTRL_HASH + NEIClientUtils.SHIFT_HASH;
-    }
+        UNDO("gtnhplanner.undo", Keyboard.KEY_Z, NEIClientUtils.CTRL_HASH),
+        REDO("gtnhplanner.redo", Keyboard.KEY_Z, NEIClientUtils.CTRL_HASH | NEIClientUtils.SHIFT_HASH),
+        REDO_ALT("gtnhplanner.redo_alt", Keyboard.KEY_Y, NEIClientUtils.CTRL_HASH);
 
-    public static class ConfigRedoAltKey {
+        private final String binding;
+        private final int defaultKey;
+        private final int modifiers;
 
-        public static String KEY = "gtnhplanner.redo_alt";
-        public static int defVal = Keyboard.KEY_Y + NEIClientUtils.CTRL_HASH;
+        HistoryKey(final String binding, final int defaultKey, final int modifiers) {
+            this.binding = binding;
+            this.defaultKey = defaultKey;
+            this.modifiers = modifiers;
+        }
+
+        public boolean matches(final int press) {
+            return matches(press, NEIClientConfig.getKeyBinding(binding), BASE_KEYS);
+        }
+
+        boolean matches(final int press, final int configured, final boolean baseKeys) {
+            return configured > 0 && press == (baseKeys ? configured | modifiers : configured);
+        }
     }
 
     private static final PlanOverlayHandler HANDLER = new PlanOverlayHandler();
@@ -95,9 +115,7 @@ public class NEIPlanConfig implements IConfigureNEI {
         final GeneratorRecipeHandler generators = new GeneratorRecipeHandler();
         API.registerRecipeHandler(generators);
         API.registerUsageHandler(generators);
-        API.addHashBind(ConfigUndoKey.KEY, ConfigUndoKey.defVal);
-        API.addHashBind(ConfigRedoKey.KEY, ConfigRedoKey.defVal);
-        API.addHashBind(ConfigRedoAltKey.KEY, ConfigRedoAltKey.defVal);
+        for (final HistoryKey key : HistoryKey.values()) API.addHashBind(key.binding, key.defaultKey | key.modifiers);
 
         API.addOption(new OptionIntegerField(ConfigItemColumns.KEY, ConfigItemColumns.min, ConfigItemColumns.max));
     }
