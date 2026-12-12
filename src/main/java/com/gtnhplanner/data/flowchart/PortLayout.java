@@ -1,0 +1,85 @@
+package com.gtnhplanner.data.flowchart;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+/** The original recipe resources behind saved port indexes, before individual ingredient picks. */
+public record PortLayout(List<String> inputs, List<String> outputs) {
+
+    public static PortLayout aggregated(final List<Port<?>> inputs, final List<Port<?>> outputs) {
+        Node.deduplicate(inputs, false);
+        Node.deduplicate(outputs, true);
+        return new PortLayout(keys(inputs), keys(outputs));
+    }
+
+    static String key(final Port<?> p) {
+        final Object value = p.own();
+        final String key = p.keyOf(value);
+        if (value instanceof net.minecraft.item.ItemStack s && s.hasTagCompound()) return key + s.getTagCompound();
+        if (value instanceof net.minecraftforge.fluids.FluidStack s && s.tag != null) return key + s.tag;
+        return key;
+    }
+
+    private static List<String> keys(final List<Port<?>> ports) {
+        final List<String> keys = new ArrayList<>();
+        for (final Port<?> p : ports) keys.add(key(p));
+        return keys;
+    }
+
+    static PortLayout read(final JsonObject obj) {
+        return new PortLayout(readKeys(obj.getAsJsonArray("inputs")), readKeys(obj.getAsJsonArray("outputs")));
+    }
+
+    private static List<String> readKeys(final JsonArray ports) {
+        final List<String> keys = new ArrayList<>();
+        for (final JsonElement port : ports) {
+            final JsonElement key = port.getAsJsonObject()
+                .get("key");
+            keys.add(key == null ? null : key.getAsString());
+        }
+        return keys;
+    }
+
+    Remap to(final Node n) {
+        return new Remap(indexes(inputs, keys(n.inputs)), indexes(outputs, keys(n.outputs)));
+    }
+
+    private static int[] indexes(final List<String> old, final List<String> now) {
+        final int[] moved = new int[old.size()];
+        for (int i = 0; i < old.size(); i++) {
+            final String key = old.get(i);
+            final int at = now.indexOf(key);
+            moved[i] = key != null && at == now.lastIndexOf(key) ? at : -1;
+        }
+        return moved;
+    }
+
+    record Remap(int[] inputs, int[] outputs) {
+
+        int index(final boolean input, final int old) {
+            final int[] side = input ? inputs : outputs;
+            return old >= 0 && old < side.length ? side[old] : -1;
+        }
+
+        <V> void move(final Map<Integer, V> values, final boolean input) {
+            final Map<Integer, V> old = new HashMap<>(values);
+            values.clear();
+            old.forEach((i, value) -> {
+                final int at = index(input, i);
+                if (at >= 0) values.put(at, value);
+            });
+        }
+    }
+
+    static int index(final Map<UUID, Remap> layouts, final UUID node, final boolean input, final int old) {
+        final Remap map = layouts.get(node);
+        return map == null ? old : map.index(input, old);
+    }
+}
