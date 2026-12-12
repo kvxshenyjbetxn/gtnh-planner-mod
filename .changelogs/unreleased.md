@@ -6,8 +6,13 @@
 
 ## Fixed
 
+- Imported files and pasted plans identify buffer drawers that lost branch weights or a retained share. Open Details on the import notice to read each rule.
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - The Multi Smelter uses its 128-tick, 4 EU/t smelting recipe and shows how much power its parallel smelts draw.
+- Pool imports keep private production lines separate. Share connects through the parent group, and Import keeps outside supply local. The import report identifies rules a Solve drawer cannot reproduce.
 - Some fluids on holograms no longer show the wrong picture.
 - Rate tags on wires in the world no longer pile up on each other where many wires run together.
+- A hologram card with a long name no longer stretches wide when you are not looking at it. The name gets shortened.
+- NEI recipe cards use displayed fluid amounts and chances and exclude retained Blood Magic orbs and Botania pool catalysts from rates.
+- The line from a hologram card now ends right on the middle of its block instead of in the air next to it.

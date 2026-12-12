@@ -1,0 +1,176 @@
+{
+  "name": "Scoped acid lines",
+  "poolMode": true,
+  "recipes": [
+    {
+      "id": "acid",
+      "name": "Chemical Reactor: Phosphoric Acid",
+      "kind": "gregtech_machine",
+      "category": "gregtech",
+      "machineType": "Chemical Reactor",
+      "minimumTier": "LV",
+      "durationTicks": 40,
+      "eut": 30,
+      "inputs": [
+        {
+          "kind": "item",
+          "id": "gregtech:gt.metaitem.01@2665",
+          "amount": 14
+        },
+        {
+          "kind": "fluid",
+          "id": "water",
+          "amount": 6000
+        }
+      ],
+      "outputs": [
+        {
+          "kind": "fluid",
+          "id": "phosphoricacid_gt5u",
+          "amount": 4000
+        }
+      ],
+      "machineHandlers": [
+        {
+          "id": "chemical-reactor",
+          "label": "Chemical Reactor",
+          "machineType": "Chemical Reactor",
+          "minimumTier": "LV",
+          "kind": "single"
+        }
+      ],
+      "source": {
+        "datasetVersionId": "local-2.9.0-beta-2",
+        "recipeMap": "Chemical Reactor",
+        "exporter": "gtnh-oracle",
+        "rawRecipeId": "gt.recipe.chemicalreactor:35b410e28a37e4d0"
+      },
+      "metadata": {
+        "recipeMapId": "gt.recipe.chemicalreactor",
+        "specialValue": 0
+      }
+    },
+    {
+      "id": "fill",
+      "name": "Canner: Phosphoric Acid Cell",
+      "kind": "gregtech_machine",
+      "category": "gregtech",
+      "machineType": "Canner",
+      "minimumTier": "ULV",
+      "durationTicks": 16,
+      "eut": 1,
+      "inputs": [
+        {
+          "kind": "item",
+          "id": "ic2:itemcellempty",
+          "amount": 1
+        },
+        {
+          "kind": "fluid",
+          "id": "phosphoricacid_gt5u",
+          "amount": 1000
+        }
+      ],
+      "outputs": [
+        {
+          "kind": "item",
+          "id": "gregtech:gt.metaitem.01@30689",
+          "amount": 1
+        }
+      ],
+      "machineHandlers": [
+        {
+          "id": "canning-machine",
+          "label": "Canning Machine",
+          "machineType": "Canning Machine",
+          "minimumTier": "LV",
+          "kind": "single"
+        }
+      ],
+      "source": {
+        "datasetVersionId": "local-2.9.0-beta-2",
+        "recipeMap": "Canner",
+        "exporter": "gtnh-oracle",
+        "rawRecipeId": "gt.recipe.canner:e09953ecba003d8b"
+      },
+      "metadata": {
+        "recipeMapId": "gt.recipe.canner",
+        "specialValue": 0
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "west-acid",
+      "recipeId": "acid",
+      "productionGroupId": "west",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "west-fill",
+      "recipeId": "fill",
+      "productionGroupId": "west",
+      "position": {
+        "x": 600,
+        "y": 0
+      }
+    },
+    {
+      "id": "east-acid",
+      "recipeId": "acid",
+      "productionGroupId": "east",
+      "position": {
+        "x": 0,
+        "y": 350
+      }
+    },
+    {
+      "id": "east-fill",
+      "recipeId": "fill",
+      "productionGroupId": "east",
+      "position": {
+        "x": 600,
+        "y": 350
+      }
+    }
+  ],
+  "productionGroups": [
+    {
+      "id": "works",
+      "name": "Production hall"
+    },
+    {
+      "id": "west",
+      "name": "West line",
+      "parentId": "works",
+      "resourceRules": {
+        "fluid:phosphoricacid_gt5u": "import"
+      }
+    },
+    {
+      "id": "east",
+      "name": "East line",
+      "parentId": "works"
+    }
+  ],
+  "storages": [
+    {
+      "id": "orders",
+      "kind": "fluid",
+      "resourceId": "phosphoricacid_gt5u",
+      "displayName": "Acid orders",
+      "productionGroupId": "west",
+      "poolSide": "drain",
+      "targetPerSecond": 4,
+      "poolTargetMode": "exact",
+      "position": {
+        "x": 360,
+        "y": 120
+      }
+    }
+  ],
+  "edges": []
+}

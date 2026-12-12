@@ -32,6 +32,11 @@ public final class HologramPlacement {
             h.z + 0.5 + f[2] + h.offsetZ };
     }
 
+    /** The middle of the hologram's block, where a card's line to it ends: never moved by the face or the offsets. */
+    public static double[] blockCentre(final Hologram h) {
+        return new double[] { h.x + 0.5, h.y + 0.5, h.z + 0.5 };
+    }
+
     /**
      * The face a click on a block's side puts a new hologram on: the side if it is a horizontal one, else the viewer's.
      */

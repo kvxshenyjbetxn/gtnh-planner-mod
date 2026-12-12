@@ -70,16 +70,7 @@ public final class PlanFileMenu {
             final String text = PlanFiles.read(file);
             final com.gtnhplanner.importer.FfConverter.Result result = com.gtnhplanner.importer.game.FactoryFlowImport
                 .importAsSlot(text);
-            final int missing = result.report()
-                .entries(com.gtnhplanner.importer.ImportReport.Kind.UNMATCHED)
-                .size();
-            session.flash(
-                missing == 0 ? Severity.INFO : Severity.WARN,
-                "Opened '" + result.graph()
-                    .getName()
-                    + "': "
-                    + result.report()
-                        .summary());
+            session.showImport("Opened", result);
             Sfx.SWEEP.play();
         } catch (final IOException | FfImportException e) {
             session

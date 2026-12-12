@@ -1,6 +1,7 @@
 package com.gtnhplanner.hologram;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +33,14 @@ class HologramPlacementTest {
         near(new double[] { 10.5, 65.35, -20.5 }, HologramPlacement.anchor(at(2, 0, 0, 0)));
         near(new double[] { 9.5, 65.35, -19.5 }, HologramPlacement.anchor(at(4, 0, 0, 0)));
         near(new double[] { 12.0, 66.35, -19.0 }, HologramPlacement.anchor(at(5, 0.5f, 1f, 0.5f)));
+    }
+
+    @Test
+    void theBlockCentreIsNeverMovedByFaceOrOffsets() {
+        near(new double[] { 10.5, 64.5, -19.5 }, HologramPlacement.blockCentre(at(-1, 0, 0, 0)));
+        final Hologram moved = at(5, 0.5f, 1f, 0.5f);
+        near(new double[] { 10.5, 64.5, -19.5 }, HologramPlacement.blockCentre(moved));
+        assertNotEquals(HologramPlacement.anchor(moved)[1], HologramPlacement.blockCentre(moved)[1], 1e-5);
     }
 
     @Test
