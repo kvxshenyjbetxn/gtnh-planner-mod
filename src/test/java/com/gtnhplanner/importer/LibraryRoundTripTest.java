@@ -63,7 +63,7 @@ class LibraryRoundTripTest {
             Web.Recipe.class);
         recipe.eut = 1500;
         recipe.durationTicks = 100;
-        for (final double limit : new double[] { 0, 5999.75, 6000, 6000.25 }) {
+        for (final double limit : new double[] { 0, 1499.75, 1500, 5999.75, 6000, 6000.25 }) {
             card.addProperty("powerInputMode", "eut");
             card.addProperty("powerEuT", limit);
             final FakeGame game = new FakeGame();
@@ -82,7 +82,25 @@ class LibraryRoundTripTest {
                 limit,
                 run.power()
                     .poolEuT());
-            assertEquals(limit == 0, run.stalled());
+            assertEquals(limit < recipe.eut, run.stalled());
+            if (limit < recipe.eut) {
+                assertEquals(0, run.machineParallels());
+                assertEquals(0, run.operationsPerSecond());
+                assertEquals(0, run.euT());
+                assertTrue(
+                    run.inputsPerSecond()
+                        .stream()
+                        .allMatch(rate -> rate == 0));
+                assertTrue(
+                    run.outputsPerSecond()
+                        .stream()
+                        .allMatch(rate -> rate == 0));
+            } else {
+                assertTrue(run.operationsPerSecond() > 0);
+                assertTrue(
+                    run.outputsPerSecond()
+                        .getFirst() > 0);
+            }
             assertEquals(
                 limit < 6000 ? 0 : 1,
                 run.overclock()
