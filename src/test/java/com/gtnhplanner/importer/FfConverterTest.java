@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -25,6 +26,9 @@ import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.Note;
 import com.gtnhplanner.data.flowchart.PinRule;
 import com.gtnhplanner.data.flowchart.Port;
+import com.gtnhplanner.data.flowchart.balancer.BalanceResult;
+import com.gtnhplanner.data.flowchart.balancer.Balancer;
+import com.gtnhplanner.data.flowchart.balancer.SolveInput;
 import com.gtnhplanner.importer.ImportReport.Kind;
 import com.gtnhplanner.library.PlanExport;
 
@@ -41,6 +45,170 @@ class FfConverterTest {
 
     private static FfConverter.Result fixture(final String name) {
         return convert(FakeGame.fixture(name), new FakeGame());
+    }
+
+    @Test
+    void privatePoolLinesOnlyShareWithAnExplicitBridge() {
+        final JsonObject file = new Gson().fromJson(FakeGame.fixture("scoped-pool.json"), JsonObject.class);
+        file.remove("storages");
+        final JsonObject west = file.getAsJsonArray("productionGroups")
+            .get(1)
+            .getAsJsonObject();
+        final JsonObject east = file.getAsJsonArray("productionGroups")
+            .get(2)
+            .getAsJsonObject();
+        west.remove("resourceRules");
+        final Graph local = convert(file.toString(), new FakeGame()).graph();
+        assertEquals(2, local.edges.size());
+        for (final Edge edge : local.edges.values())
+            assertEquals(local.nodes.get(edge.sourceNodeId).y, local.nodes.get(edge.targetNodeId).y);
+
+        final JsonObject share = new JsonObject();
+        share.addProperty("fluid:phosphoricacid_gt5u", "share");
+        west.add("resourceRules", share);
+        east.add("resourceRules", share);
+        final FakeGame game = new FakeGame();
+        final FfConverter.Result imported = convert(file.toString(), game);
+        final Graph joined = imported.graph();
+        assertEquals(4, joined.edges.size());
+        assertTrue(
+            imported.report()
+                .entries(Kind.DROPPED)
+                .isEmpty());
+        assertEquals(
+            2L,
+            joined.edges.values()
+                .stream()
+                .filter(e -> joined.nodes.get(e.sourceNodeId).y != joined.nodes.get(e.targetNodeId).y)
+                .count());
+        final List<Node> canners = nodes(joined, "Canner");
+        assertEquals(2, canners.size());
+        for (final Node n : canners) n.targetInputRates.put(game.port(n, false, "phosphoricacid_gt5u"), 1000.0);
+        final BalanceResult solved = Balancer.solve(SolveInput.of(joined));
+        assertTrue(solved instanceof BalanceResult.Solved);
+        final Map<UUID, Double> flows = ((BalanceResult.Solved) solved).auto().edgeFlowsPerSecond;
+        for (final Node n : canners) {
+            final double received = joined.edges.values()
+                .stream()
+                .filter(e -> e.targetNodeId.equals(n.id))
+                .mapToDouble(e -> flows.getOrDefault(e.id, 0.0))
+                .sum();
+            assertEquals(1000.0, received, 1e-5);
+        }
+    }
+
+    @Test
+    void aPrivateImportSuppliesOnlyItsGroupAndIdentifiesAnUnsupportedDrawerRoute() {
+        final FfConverter.Result imported = fixture("scoped-pool.json");
+        assertEquals(2, imported.graph().edges.size());
+        final List<ImportReport.Entry> dropped = imported.report()
+            .entries(Kind.DROPPED);
+        assertEquals(1, dropped.size());
+        assertEquals(
+            "West line / fluid:phosphoricacid_gt5u / Acid orders (orders)",
+            dropped.get(0)
+                .subject());
+        assertTrue(
+            dropped.get(0)
+                .message()
+                .contains("Import could feed the drain directly"));
+        final Drawer supply = imported.graph().drawers.values()
+            .stream()
+            .filter(d -> d.getKind() == Drawer.Kind.SOURCE)
+            .findFirst()
+            .orElseThrow();
+        assertEquals(
+            1,
+            supply.getLinks()
+                .size());
+        final Node local = imported.graph().nodes.get(
+            supply.getLinks()
+                .get(0)
+                .nodeId());
+        assertEquals(
+            imported.graph()
+                .getNodes()
+                .stream()
+                .mapToInt(n -> n.y)
+                .min()
+                .getAsInt(),
+            local.y);
+    }
+
+    @Test
+    void oneSidedPoolsReachTheirParentAndUnusedRulesNameTheirDrawer() {
+        final JsonObject file = new Gson().fromJson(FakeGame.fixture("scoped-pool.json"), JsonObject.class);
+        final JsonObject west = file.getAsJsonArray("productionGroups")
+            .get(1)
+            .getAsJsonObject();
+        final JsonObject rules = new JsonObject();
+        rules.addProperty("fluid:unused", "share");
+        west.add("resourceRules", rules);
+        final JsonObject idle = file.getAsJsonArray("storages")
+            .get(0)
+            .getAsJsonObject();
+        idle.addProperty("resourceId", "unused");
+        idle.remove("poolSide");
+        idle.remove("targetPerSecond");
+        // Leave one maker in the west and one user in the east. Neither group can match the acid locally.
+        final com.google.gson.JsonArray nodes = file.getAsJsonArray("nodes");
+        final com.google.gson.JsonArray crossGroup = new com.google.gson.JsonArray();
+        crossGroup.add(nodes.get(0));
+        crossGroup.add(nodes.get(3));
+        file.add("nodes", crossGroup);
+        final FfConverter.Result imported = convert(file.toString(), new FakeGame());
+        assertEquals(1, imported.graph().edges.size());
+        assertTrue(
+            imported.report()
+                .entries(Kind.DROPPED)
+                .stream()
+                .anyMatch(
+                    e -> e.subject()
+                        .equals("West line / fluid:unused / Acid orders (orders)")
+                        && e.message()
+                            .contains("Share has no matching port")));
+    }
+
+    @Test
+    void importNamesDiscardedBufferShares() {
+        final String plan = FakeGame.fixture("ratio-buffers.json");
+        final FfConverter.Result imported = convert(plan, new FakeGame());
+        assertEquals(4, imported.graph().nodes.size());
+        assertEquals(2, imported.graph().drawers.size());
+        final List<ImportReport.Entry> lost = imported.report()
+            .entries(Kind.DROPPED);
+        assertEquals(2, lost.size());
+        assertEquals(
+            "Acid junction (split)",
+            lost.get(0)
+                .subject());
+        assertTrue(
+            lost.get(0)
+                .message()
+                .contains("output weights 3:1 (west, east)"));
+        assertEquals(
+            "Cell reserve (bank)",
+            lost.get(1)
+                .subject());
+        assertTrue(
+            lost.get(1)
+                .message()
+                .contains("25% retained"));
+
+        // Ordinary buffers ignore stale weights. A single positive branch on either side needs no split.
+        final String ordinary = plan.replaceFirst("\"ratio\"", "\"strict\"")
+            .replace("\"ratioExportPercent\": 25", "\"ratioExportPercent\": 0");
+        assertTrue(
+            convert(ordinary, new FakeGame()).report()
+                .entries(Kind.DROPPED)
+                .isEmpty());
+        final String blockedInput = ordinary.replace("\"id\": \"store\"", "\"ratioInputWeight\": 0, \"id\": \"store\"");
+        assertTrue(
+            convert(blockedInput, new FakeGame()).report()
+                .entries(Kind.DROPPED)
+                .get(0)
+                .message()
+                .contains("input weights 0 (west)"));
     }
 
     private static List<Node> nodes(final Graph g, final String machine) {
