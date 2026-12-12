@@ -1,6 +1,7 @@
 package com.gtnhplanner.machines.web;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import javax.annotation.Nullable;
@@ -44,11 +45,23 @@ public final class NodeMath {
         final double parallel) {
         final Web.Recipe effective = RecipeRules.applyHandler(recipe, node);
         final Overclock.Stats stats = Overclock.stats(recipe, node);
+        final String steamStall = PowerReport.steamStall(effective.machineType, recipe.eut);
+        if (steamStall != null) return new Result(
+            effective,
+            stats,
+            0,
+            0,
+            Collections.nCopies(effective.inputs.size(), 0.0),
+            Collections.nCopies(effective.outputs.size(), 1.0),
+            Collections.nCopies(effective.outputs.size(), 0.0),
+            0,
+            null,
+            steamStall);
         final Web.RuntimeVariant runtime = RuntimeCalculation.select(effective, node);
         final double machineParallels = runtime != null && runtime.parallel != null ? runtime.parallel
             : MachineEffects.parallelMultiplier(effective, node);
         final List<Web.Resource> runtimeOutputs = RuntimeCalculation.outputs(effective, node);
-        final PowerReport.Report power = PowerReport.has(recipe) ? PowerReport.report(recipe, node) : null;
+        final PowerReport.Report power = PowerReport.has(effective) ? PowerReport.report(recipe, node) : null;
         final String stall = power != null && power.stalled() ? PowerReport.describeStall(power) : null;
         final double rate = machineCount * parallel * machineParallels * 20 / stats.durationTicks();
 

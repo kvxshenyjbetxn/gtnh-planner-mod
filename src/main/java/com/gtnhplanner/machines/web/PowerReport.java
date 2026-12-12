@@ -156,6 +156,25 @@ public final class PowerReport {
     public record Steam(double drawSteamPerTick, double singleDrawSteamPerTick, double parallels, boolean isMultiblock,
         boolean highPressure) {}
 
+    /** MTESteamMultiBlockBase supplies V[getTierRecipes()] with no tier skips on either pressure build. */
+    @Nullable
+    static String steamStall(final String machine, final double recipeEut) {
+        if (machine == null) return null;
+        final String tier = switch (machine) {
+            case "Steam Grinder", "Steam Squasher", "Steam Separator", "Steam Purifier", "Steam Presser", "Steam Blender", "Steam Fuser", "Steam Hearth" -> "LV";
+            case "Steam Water Pump" -> "ULV";
+            default -> null;
+        };
+        if (tier == null || recipeEut <= Tiers.maxEuT(tier)) return null;
+        return machine + " supports recipes up to "
+            + tier
+            + " ("
+            + Js.str(Tiers.maxEuT(tier))
+            + " EU/t). This recipe needs "
+            + Js.str(recipeEut)
+            + " EU/t.";
+    }
+
     /**
      * getNodeSteamReport: a singleblock burns 2 L per EU (a bronze machine the recipe's EU at twice the duration, a
      * high pressure one twice the EU); a steam multiblock 1 L per EU of recipe EU x 1.25 x its pressure tier per
@@ -165,7 +184,7 @@ public final class PowerReport {
     public static Steam steam(final Web.Recipe recipe, final Web.Node node) {
         if (recipe.machineType == null) return null;
         final Web.Handler handler = RecipeRules.selectedHandler(recipe, node);
-        if (!RecipeRules.isSteamHandler(handler)) return null;
+        if (!RecipeRules.isSteamHandler(handler) || steamStall(handler.machineType, recipe.eut) != null) return null;
         final double baseEut = Math.abs(recipe.eut) > 0 ? Math.abs(recipe.eut)
             : RecipeRules.isSmeltingRecipeMap(recipe) ? RecipeRules.GT_FURNACE_RECIPE_EUT : 0;
         if (!(baseEut > 0) || recipe.durationTicks <= 0) return null;

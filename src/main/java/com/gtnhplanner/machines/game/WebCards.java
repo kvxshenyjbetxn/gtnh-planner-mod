@@ -18,6 +18,7 @@ import com.gtnhplanner.data.flowchart.Port;
 import com.gtnhplanner.data.provider.GTKeys;
 import com.gtnhplanner.data.provider.GTProvider;
 import com.gtnhplanner.importer.game.GameIds;
+import com.gtnhplanner.machines.web.Fusion;
 import com.gtnhplanner.machines.web.HandlerData;
 import com.gtnhplanner.machines.web.MachineTable;
 import com.gtnhplanner.machines.web.RecipeRules;
@@ -261,6 +262,7 @@ public final class WebCards {
             final String item = GameIds.itemId(machine);
             for (final HandlerData.Template t : entry.handlers) {
                 if (t.items == null || !t.items.contains(item)) continue;
+                if (Fusion.machine(t.id) != null) return t.id;
                 for (final Web.Handler h : handlers) if (h.id.equals(t.id)) return h.id;
                 final String family = RecipeRules.familyLabel(t.label);
                 for (final Web.Handler h : handlers) if (h.label.equals(family)) return h.id;

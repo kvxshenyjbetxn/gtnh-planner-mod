@@ -48,6 +48,12 @@ public final class Fusion {
         for (final Machine m : all) {
             BY_NAME.put(m.name.toLowerCase(Locale.ROOT), m);
             BY_NAME.put(slug(m.name), m);
+            // Current handler IDs and labels use Mk-I instead of Mark I and omit the Prototype suffix.
+            final String label = m.name.replace("Mark ", "Mk-")
+                .replace("MK ", "Mk-")
+                .replace(" Prototype", "");
+            BY_NAME.put(label.toLowerCase(Locale.ROOT), m);
+            BY_NAME.put(slug(label), m);
         }
     }
 
@@ -153,11 +159,13 @@ public final class Fusion {
 
     /** normalizeFusionHandler: a reactor runs as a multiblock at its own tier, its parallels a fixed setting. */
     public static Web.Handler normalizeHandler(final Web.Handler handler, final Web.Recipe recipe) {
-        final Machine machine = machine(handler.machineType);
+        final Machine byId = machine(handler.id);
+        final Machine machine = byId != null ? byId : machine(handler.machineType);
         if (machine == null || !isRecipe(recipe)) return handler;
         final Double startup = startupEu(recipe);
         final int parallels = startup == null ? 1 : parallels(machine.mark, machine.compact, startup);
         final Web.Handler h = handler.copy();
+        if (machine(h.machineType) != machine) h.machineType = machine.name;
         h.kind = "multiblock";
         h.minimumTier = machine.tier;
         h.maximumTier = null;

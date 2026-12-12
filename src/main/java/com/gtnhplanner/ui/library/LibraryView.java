@@ -342,7 +342,8 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
         // The first line of its description, when it has one.
         final String blurb = g.getDescription()
             .split("\\R", 2)[0].trim();
-        if (!blurb.isEmpty()) Hyb.text(Hyb.fit(blurb, x + w - 6 - (x + 34)), x + 34, y + 27, Hyb.MUTED);
+        if (g.hasRecoveryData()) Hyb.text(Hyb.fit("Damaged slot · original kept", w - 40), x + 34, y + 27, Hyb.GOLD);
+        else if (!blurb.isEmpty()) Hyb.text(Hyb.fit(blurb, x + w - 6 - (x + 34)), x + 34, y + 27, Hyb.MUTED);
         final String when = g.getLastOpen() > 0 ? "last open " + agoMs(g.getLastOpen()) : "not opened yet";
         Hyb.text(when, x + 6, y + TILE_H - 13, Hyb.MUTED);
         hits.add(new Hit(Kind.MY_TILE, x, y, x + w, y + TILE_H, slot));

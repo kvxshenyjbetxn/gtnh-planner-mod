@@ -140,8 +140,18 @@ public final class RecipeRules {
 
     /** getSelectedMachineHandler: the node's pick, else the map's primary machine. */
     public static Web.Handler selectedHandler(final Web.Recipe recipe, final Web.Node node) {
-        final List<Web.Handler> handlers = machineHandlers(recipe);
+        return selectedHandler(recipe, node, machineHandlers(recipe));
+    }
+
+    private static Web.Handler selectedHandler(final Web.Recipe recipe, final Web.Node node,
+        final List<Web.Handler> handlers) {
         for (final Web.Handler h : handlers) if (h.id.equals(node.machineHandlerId)) return h;
+        // A saved reactor can be below this recipe's startup limit. Keep its identity so the power report blocks it.
+        final Fusion.Machine selected = Fusion.machine(node.machineHandlerId);
+        if (selected != null && Fusion.isRecipe(recipe) && recipe.machineHandlers != null) {
+            for (final Web.Handler h : recipe.machineHandlers)
+                if (Fusion.machine(h.id) == selected) return Fusion.normalizeHandler(h, recipe);
+        }
         return handlers.get(0);
     }
 
@@ -153,11 +163,7 @@ public final class RecipeRules {
     public static Web.Recipe applyHandler(final Web.Recipe recipe, final Web.Node node) {
         if (recipe.power != null) return recipe;
         final List<Web.Handler> handlers = machineHandlers(recipe);
-        Web.Handler handler = handlers.get(0);
-        for (final Web.Handler h : handlers) if (h.id.equals(node.machineHandlerId)) {
-            handler = h;
-            break;
-        }
+        final Web.Handler handler = selectedHandler(recipe, node, handlers);
         final List<Web.Control> controls = handler.machineConfigControls != null ? handler.machineConfigControls
             : recipe.machineConfigControls;
         final boolean seedsFromBase = MachineTable.seedsFromBase(handler.machineType);
@@ -165,11 +171,14 @@ public final class RecipeRules {
         final String minimumTier = behaviour != null && behaviour.recipeTierFromBase ? recipe.minimumTier
             : handler.minimumTier;
         final Integer cycle = machineCycleTicks(handler.machineType);
-        final Double handlerDurationTicks = cycle != null ? Double.valueOf(cycle)
-            : seedsFromBase ? steamSingleblockDurationTicks(recipe, handler)
-                : handler.durationTicks != null ? handler.durationTicks
-                    : steamSingleblockDurationTicks(recipe, handler);
-        final Double handlerEut = seedsFromBase ? null : handler.eut;
+        final boolean multiSmelting = "multi-smelter".equals(handler.id) && isSmeltingRecipeMap(recipe);
+        final Double handlerDurationTicks = multiSmelting ? Double.valueOf(GT_FURNACE_RECIPE_TICKS)
+            : cycle != null ? Double.valueOf(cycle)
+                : seedsFromBase ? steamSingleblockDurationTicks(recipe, handler)
+                    : handler.durationTicks != null ? handler.durationTicks
+                        : steamSingleblockDurationTicks(recipe, handler);
+        final Double handlerEut = multiSmelting ? Double.valueOf(GT_FURNACE_RECIPE_EUT)
+            : seedsFromBase ? null : handler.eut;
         final boolean tgs = TGS_MACHINE_TYPE.equals(handler.machineType);
         final double eut = tgs ? tgsEuPerTick(1)
             : isSteamHandler(handler) ? 0 : handlerEut != null ? handlerEut : recipe.eut;
