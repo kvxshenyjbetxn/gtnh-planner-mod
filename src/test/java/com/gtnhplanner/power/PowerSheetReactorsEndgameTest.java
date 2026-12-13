@@ -24,10 +24,10 @@ import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.Port;
 import com.gtnhplanner.data.flowchart.Serializer;
 import com.gtnhplanner.harness.ForgeTest;
+import com.gtnhplanner.harness.ForgeWorld;
 import com.gtnhplanner.harness.GtnhFlowLoader;
 import com.gtnhplanner.importer.FfImport;
 import com.gtnhplanner.importer.game.GameNodeMaker;
-import com.gtnhplanner.library.ExportWorld;
 import com.gtnhplanner.library.PlanExport;
 import com.gtnhplanner.power.PowerModel.Flow;
 import com.gtnhplanner.power.PowerModel.Unit;
@@ -206,7 +206,7 @@ class PowerSheetReactorsEndgameTest {
         ForgeTest.run(Lftr.class);
     }
 
-    public static class Lftr implements Runnable, BiConsumer<String, Double>, PlanExport.World {
+    public static class Lftr implements Runnable, BiConsumer<String, Double> {
 
         static {
             GtnhFlowLoader.ensureDefaultMachineProfile();
@@ -217,36 +217,12 @@ class PowerSheetReactorsEndgameTest {
                 "molten.lithiumtetrafluoroberyllatelftb")) FluidRegistry.registerFluid(new Fluid(fluid));
         }
 
-        @Override
-        public PlanExport.Res port(Port<?> port) {
-            return ExportWorld.world(id -> 1.0)
-                .port(port);
-        }
-
-        @Override
-        public PlanExport.Res resource(String key) {
-            throw new AssertionError("No drawers on this card");
-        }
-
-        @Override
-        public String machine(Node node) {
-            return node.machineName;
-        }
-
-        @Override
-        public double machines(Node node) {
-            return 1;
-        }
-
-        @Override
-        public String tier(Node node) {
-            return "NONE";
-        }
+        private final ForgeWorld world = new ForgeWorld();
 
         private JsonObject export(String fuel) {
             final Graph graph = new Graph("LFTR");
             graph.addNode(Node.power("lftr", Map.of("fuel", fuel), 0, 0));
-            return PlanExport.project(graph, "LFTR", this);
+            return PlanExport.project(graph, "LFTR", world);
         }
 
         private static JsonObject recipe(JsonObject plan) {
@@ -336,7 +312,7 @@ class PowerSheetReactorsEndgameTest {
                         .filter(p -> p.getValue() instanceof Energy)
                         .map(Port::amount)
                         .toList());
-                checkPower(PlanExport.project(graph, "LFTR", this), fuel, 524288);
+                checkPower(PlanExport.project(graph, "LFTR", world), fuel, 524288);
             }
         }
     }

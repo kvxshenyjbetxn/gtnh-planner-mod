@@ -5,24 +5,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import net.minecraft.init.Items;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import org.junit.jupiter.api.Test;
 
-import com.gtnewhorizons.aspectrecipeindex.ModItems;
-import com.gtnewhorizons.aspectrecipeindex.common.items.ItemAspect;
+import com.google.gson.JsonObject;
 import com.gtnewhorizons.aspectrecipeindex.nei.InfusionRecipeHandler;
 import com.gtnewhorizons.aspectrecipeindex.nei.ResearchInfo;
 import com.gtnewhorizons.aspectrecipeindex.nei.arcaneworkbench.ShapedArcaneRecipeHandler;
 import com.gtnhplanner.api.RecipePropertyAPI;
+import com.gtnhplanner.data.flowchart.Drawer;
 import com.gtnhplanner.data.flowchart.Edge;
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Node;
@@ -30,8 +28,15 @@ import com.gtnhplanner.data.flowchart.Port;
 import com.gtnhplanner.data.flowchart.Serializer;
 import com.gtnhplanner.data.flowchart.balancer.Balancer;
 import com.gtnhplanner.data.flowchart.balancer.SolveInput;
+import com.gtnhplanner.data.properties.AspectFixture;
 import com.gtnhplanner.harness.ForgeTest;
+import com.gtnhplanner.harness.ForgeWorld;
 import com.gtnhplanner.harness.GtnhFlowLoader;
+import com.gtnhplanner.importer.FfImport;
+import com.gtnhplanner.importer.NodeMaker;
+import com.gtnhplanner.importer.RecipeIndex;
+import com.gtnhplanner.importer.game.GameNodeMaker;
+import com.gtnhplanner.library.PlanExport;
 import com.gtnhplanner.nei.RecipeRefs;
 import com.gtnhplanner.power.CustomRate;
 import com.gtnhplanner.ui.Resources;
@@ -49,6 +54,58 @@ class ThaumcraftProviderTest {
     @Test
     void selectedVisAndInfusionInputsSurviveRefreshAndReload() {
         ForgeTest.run(Rows.class);
+    }
+
+    @Test
+    void onlySingleAspectCostsInheritOldPinsAndMultipliers() {
+        ForgeTest.run(Migration.class);
+    }
+
+    @Test
+    void sharedPlanRestoresSeparateAspectRatesWireAndDrawer() {
+        ForgeTest.run(SharedPlan.class);
+    }
+
+    public static class SharedPlan implements Runnable, NodeMaker {
+
+        private final GameNodeMaker game = new GameNodeMaker();
+
+        @Override
+        public void run() {
+            new Rows().sharedPlan(this);
+        }
+
+        // Replace only the NEI search and machine picker. Rebuild fresh ports from the cached row.
+        @Override
+        public Node make(RecipeIndex.GameRecipe recipe, Machine machine) {
+            return new Rows().read((TemplateRecipeHandler) recipe.handler(), recipe.index());
+        }
+
+        @Override
+        public void applySettings(Node node, Map<String, Object> settings) {}
+
+        @Override
+        public PortInfo describe(Port<?> port) {
+            return game.describe(port);
+        }
+
+        @Override
+        public Node makeCustomRate(Map<String, String> settings) {
+            return game.makeCustomRate(settings);
+        }
+
+        @Override
+        public String resourceKey(String kind, String id) {
+            return game.resourceKey(kind, id);
+        }
+    }
+
+    public static class Migration implements Runnable {
+
+        @Override
+        public void run() {
+            new Rows().migration();
+        }
     }
 
     public static class Rows implements Runnable {
@@ -90,16 +147,103 @@ class ThaumcraftProviderTest {
 
             class Row extends InfusionCachedRecipe {
 
-                Row() {
+                Row(Aspect... costs) {
                     super(0, true);
                     ingredients.add(new PositionedStack(new ItemStack(Items.stick), 0, 0));
                     result = new PositionedStack(new ItemStack(Items.iron_ingot), 0, 0);
                     aspects = new AspectList();
-                    for (Aspect a : List
-                        .of(Aspect.AIR, Aspect.EARTH, Aspect.FIRE, Aspect.WATER, Aspect.ORDER, Aspect.ENTROPY))
-                        aspects.add(a, 8);
+                    for (Aspect a : costs) aspects.add(a, 8);
                     addAspectsToIngredients();
                     addIfValid();
+                }
+            }
+        }
+
+        private void sharedPlan(NodeMaker maker) {
+            GtnhFlowLoader.ensureDefaultMachineProfile();
+            AspectFixture.register();
+            final Infusion altar = new Infusion();
+            altar.new Row(Aspect.AIR, Aspect.EARTH, Aspect.FIRE, Aspect.WATER);
+            final Node node = read(altar, 0);
+            final var keys = node.inputs.stream()
+                .map(Port::key)
+                .toList();
+            node.targetInputRates.put(keys.indexOf("aspect:aer"), 2.0);
+            node.targetInputRates.put(keys.indexOf("aspect:terra"), 3.0);
+            final Graph graph = new Graph("aspects");
+            graph.addNode(node);
+            final Node fire = Node
+                .power(CustomRate.ID, Map.of(CustomRate.RESOURCE, "aspect:ignis", CustomRate.RATE, "8"), 0, 0);
+            graph.addNode(fire);
+            graph.addEdge(new Edge(UUID.randomUUID(), fire.id, node.id, 0, keys.indexOf("aspect:ignis")));
+            final Drawer drawer = new Drawer(Drawer.Kind.SOURCE, "aspect:aqua");
+            drawer.addLink(new Drawer.Link(node.id, keys.indexOf("aspect:aqua")));
+            graph.addDrawer(drawer);
+            final ForgeWorld world = new ForgeWorld();
+            for (final String key : keys) {
+                final var res = world.resource(key);
+                assertEquals(key, maker.resourceKey(res.kind(), res.id()));
+            }
+            final var saved = PlanExport.project(graph, "aspects", world);
+            final var recipe = new RecipeIndex.GameRecipe(altar, 0, "infusion", List.of(), List.of(), null, null, null);
+            final Graph loaded = FfImport.importFromText(saved.toString(), r -> RecipeIndex.Lookup.exact(recipe), maker)
+                .graph();
+            assertEquals(1, loaded.edges.size());
+            final Edge wire = loaded.getEdges()
+                .iterator()
+                .next();
+            final Node card = loaded.nodes.get(wire.targetNodeId);
+            assertEquals(
+                "aspect:ignis",
+                card.inputs.get(wire.targetInputIndex)
+                    .key());
+            assertEquals(
+                "aspect:ignis",
+                loaded.nodes.get(wire.sourceNodeId).outputs.get(wire.sourceOutputIndex)
+                    .key());
+            assertEquals(
+                Map.of("aspect:aer", 2.0, "aspect:terra", 3.0),
+                card.targetInputRates.entrySet()
+                    .stream()
+                    .collect(
+                        Collectors.toMap(
+                            e -> card.inputs.get(e.getKey())
+                                .key(),
+                            Map.Entry::getValue)));
+            assertEquals(
+                1,
+                loaded.getDrawers()
+                    .size());
+            final Drawer restored = loaded.getDrawers()
+                .iterator()
+                .next();
+            assertEquals("aspect:aqua", restored.getResourceKey());
+            assertEquals(List.of(new Drawer.Link(card.id, keys.indexOf("aspect:aqua"))), restored.getLinks());
+        }
+
+        private void migration() {
+            GtnhFlowLoader.ensureDefaultMachineProfile();
+            AspectFixture.register();
+            final Infusion altar = new Infusion();
+            altar.new Row(Aspect.FIRE);
+            altar.new Row(Aspect.FIRE, Aspect.AIR);
+            for (int i = 0; i < 2; i++) {
+                final Node node = read(altar, i);
+                node.targetInputRates.put(1, 12.0);
+                node.machineConfig.inputConsumption.put(1, 0.5f);
+                if (node.inputs.size() > 2) node.inputs.remove(2);
+                final JsonObject saved = Serializer.nodeToJson(node);
+                final var inputs = saved.getAsJsonArray("inputs");
+                final ItemStack first = (ItemStack) node.inputs.get(1)
+                    .getValue();
+                inputs.get(1)
+                    .getAsJsonObject()
+                    .addProperty("key", "item:aspectrecipeindex:aspect:1" + first.getTagCompound());
+                for (boolean keyed : List.of(true, false)) {
+                    if (!keyed) saved.remove("genericSlots");
+                    final Node loaded = Serializer.jsonToNode(saved);
+                    assertEquals(i == 0 ? Map.of(1, 12.0) : Map.of(), loaded.targetInputRates);
+                    assertEquals(i == 0 ? Map.of(1, 0.5f) : Map.of(), loaded.machineConfig.inputConsumption);
                 }
             }
         }
@@ -107,7 +251,7 @@ class ThaumcraftProviderTest {
         @Override
         public void run() {
             GtnhFlowLoader.ensureDefaultMachineProfile();
-            registerAspectItem();
+            AspectFixture.register();
             final Worktable table = new Worktable();
             table.new Row(1);
             table.new Row(2);
@@ -131,7 +275,7 @@ class ThaumcraftProviderTest {
                         .key());
             }
             final Infusion altar = new Infusion();
-            altar.new Row();
+            altar.new Row(Aspect.AIR, Aspect.EARTH, Aspect.FIRE, Aspect.WATER, Aspect.ORDER, Aspect.ENTROPY);
             final Node node = read(altar, 0);
             final Node old = new Node(UUID.randomUUID(), 0, 0);
             old.machineName = "old infusion";
@@ -221,7 +365,8 @@ class ThaumcraftProviderTest {
             node.recipeId = Recipe.RecipeId.of(
                 null,
                 handler.getClass()
-                    .getName() + index,
+                    .getName() + index
+                    + node.id,
                 List.of());
             RecipeRefs.addFallback(id -> id.equals(node.recipeId) ? RecipeHandlerRef.of(handler, index) : null);
             node.initExtractor();
@@ -237,25 +382,5 @@ class ThaumcraftProviderTest {
                 .collect(Collectors.toMap(Resources::key, Port::getAmount));
         }
 
-        private static void registerAspectItem() {
-            // ARI normally asks the current player whether they have discovered the aspect.
-            ModItems.itemAspect = new ItemAspect() {
-
-                @Override
-                public String getItemStackDisplayName(ItemStack stack) {
-                    return ItemAspect.getAspect(stack)
-                        .getName();
-                }
-            };
-            // With no active mod container Forge would prefix every name with minecraft.
-            try {
-                final var add = Item.itemRegistry.getClass()
-                    .getDeclaredMethod("add", int.class, String.class, Object.class, BitSet.class);
-                add.setAccessible(true);
-                add.invoke(Item.itemRegistry, 10000, "aspectrecipeindex:aspect", ModItems.itemAspect, new BitSet());
-            } catch (ReflectiveOperationException failure) {
-                throw new AssertionError(failure);
-            }
-        }
     }
 }

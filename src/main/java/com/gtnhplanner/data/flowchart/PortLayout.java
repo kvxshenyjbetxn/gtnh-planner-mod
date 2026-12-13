@@ -72,7 +72,28 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
     }
 
     Remap to(final Node n) {
-        return new Remap(indexes(inputs, keys(n.inputs)), indexes(outputs, keys(n.outputs)));
+        final List<String> now = keys(n.inputs);
+        final int[] moved = indexes(inputs, now);
+        // Older keyed saves kept the first token's NBT even for a combined cost. Its tag
+        // identifies the old input only if the recipe still has just one aspect.
+        int single = -1;
+        for (int i = 0; i < now.size(); i++) {
+            if (!now.get(i)
+                .startsWith("aspect:")) continue;
+            if (single >= 0) {
+                single = -1;
+                break;
+            }
+            single = i;
+        }
+        if (single >= 0 && !inputs.contains(now.get(single))
+            && n.inputs.get(single)
+                .own() instanceof net.minecraft.item.ItemStack stack) {
+            final String old = "item:aspectrecipeindex:aspect:" + stack.getItemDamage() + stack.getTagCompound();
+            final int at = inputs.indexOf(old);
+            if (at >= 0 && at == inputs.lastIndexOf(old)) moved[at] = single;
+        }
+        return new Remap(moved, indexes(outputs, keys(n.outputs)));
     }
 
     private static int[] indexes(final List<String> old, final List<String> now) {

@@ -22,9 +22,12 @@ import com.gtnhplanner.data.flowchart.Edge;
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.Port;
+import com.gtnhplanner.data.flowchart.PortLayout;
 import com.gtnhplanner.data.flowchart.Serializer;
 import com.gtnhplanner.harness.ForgeTest;
+import com.gtnhplanner.harness.ForgeWorld;
 import com.gtnhplanner.harness.GtnhFlowLoader;
+import com.gtnhplanner.library.PlanExport;
 import com.gtnhplanner.nei.RecipeRefs;
 
 import codechicken.nei.PositionedStack;
@@ -43,8 +46,94 @@ class NeiSlotsTest {
     }
 
     @Test
+    void mergedLongCountsAndExportedChancesUseFullLitres() {
+        ForgeTest.run(Amounts.class);
+    }
+
+    public static class Amounts implements Runnable {
+
+        @Override
+        public void run() {
+            GtnhFlowLoader.ensureDefaultMachineProfile();
+            final Displays display = new Displays();
+            StackInfo.stackStringifyHandlers.add(display);
+            try {
+                display.tag.setString("neiFluidName", "water");
+                final PositionedStack slot = new PositionedStack(new ItemStack(Items.paper), 0, 0);
+                final Node node = new Node(UUID.randomUUID(), 0, 0);
+                node.machineName = "test";
+                display.tag.setLong("Count", 250);
+                slot.setChance(5000);
+                NeiSlots.add(node.outputs, slot);
+                final var output = PlanExport.card(node, "water", new ForgeWorld(), 1)
+                    .recipe()
+                    .getAsJsonArray("outputs")
+                    .get(0)
+                    .getAsJsonObject();
+                assertEquals(
+                    250,
+                    output.get("amount")
+                        .getAsDouble());
+                assertEquals(
+                    0.5,
+                    output.get("chance")
+                        .getAsDouble());
+                for (int chance : List.of(10000, 5000)) {
+                    final List<Port<?>> inputs = new ArrayList<>();
+                    display.tag.setLong("Count", 3000000000L);
+                    slot.setChance(chance);
+                    NeiSlots.add(inputs, slot);
+                    display.tag.setLong("Count", 1000000000L);
+                    slot.setChance(10000);
+                    NeiSlots.add(inputs, slot);
+                    PortLayout.aggregated(inputs, new ArrayList<>());
+                    assertEquals(1, inputs.size());
+                    final Port<?> merged = inputs.get(0);
+                    assertEquals(4000000000L, merged.amount());
+                    assertEquals(Integer.MAX_VALUE, merged.getAmount());
+                    assertEquals(chance == 10000 ? 1.0 : 0.625, merged.getChance());
+                }
+            } finally {
+                StackInfo.stackStringifyHandlers.remove(display);
+            }
+        }
+    }
+
+    @Test
     void anOldDisplayLosesAmbiguousAttachmentsAndKeepsTheNeighbor() {
         ForgeTest.run(Reload.class);
+    }
+
+    @Test
+    void legacyWorktableExtrasFoldWithTheIngredientsWhenForcedToInputs() {
+        ForgeTest.run(Worktable.class);
+    }
+
+    public static class Worktable implements Runnable {
+
+        @Override
+        public void run() {
+            AspectFixture.register();
+            final var terra = new PositionedStack(AspectItems.stack("aspect:terra"), 0, 0);
+            final var fire = new PositionedStack(AspectItems.stack("aspect:ignis"), 0, 0);
+            final var air = new PositionedStack(AspectItems.stack("aspect:aer"), 0, 0);
+            final var stick = new PositionedStack(new ItemStack(Items.stick), 0, 0);
+            final var paper = new PositionedStack(new ItemStack(Items.paper), 0, 0);
+            final List<String> expected = List
+                .of("item:minecraft:stick:0", "item:aspectrecipeindex:aspect:1", "item:minecraft:paper:0");
+            assertEquals(
+                expected,
+                NeiSlots.legacy(List.of(stick), null, List.of(terra, fire, air, paper), "IN")
+                    .inputs());
+            assertEquals(
+                expected,
+                NeiSlots.legacy(List.of(stick, terra), null, List.of(fire, air, paper), "IN")
+                    .inputs());
+            assertEquals(
+                List.of("aspect:ignis"),
+                NeiSlots.legacy(List.of(), null, List.of(fire), "IN")
+                    .inputs());
+        }
     }
 
     public static class Reload extends TemplateRecipeHandler implements Runnable {
