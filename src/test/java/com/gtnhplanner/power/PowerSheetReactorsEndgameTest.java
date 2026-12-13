@@ -7,14 +7,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 
-import org.junit.jupiter.api.Disabled;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import com.google.gson.JsonObject;
+import com.gtnhplanner.data.flowchart.Graph;
+import com.gtnhplanner.data.flowchart.Node;
+import com.gtnhplanner.data.flowchart.Port;
+import com.gtnhplanner.data.flowchart.Serializer;
+import com.gtnhplanner.harness.ForgeTest;
+import com.gtnhplanner.harness.GtnhFlowLoader;
+import com.gtnhplanner.importer.FfImport;
+import com.gtnhplanner.importer.game.GameNodeMaker;
+import com.gtnhplanner.library.ExportWorld;
+import com.gtnhplanner.library.PlanExport;
 import com.gtnhplanner.power.PowerModel.Flow;
 import com.gtnhplanner.power.PowerModel.Unit;
 import com.gtnhplanner.power.sources.Reactors;
@@ -181,19 +195,150 @@ class PowerSheetReactorsEndgameTest {
             0);
         // A 1-in-300 chance every tick of 1-10 L.
         assertCloseTo(0.36667, find(model.outputs(), "Uranium-233").perSecond(), 5);
-        // Not ported yet: the website's buildPowerRecipe (power-recipe.ts) checks here that the synthesized recipe
-        // carries the same euPerTick and a power output of euPerTick x 20 per second:
-        // expect(recipe?.power?.euPerTick).toBe(euPerTick);
-        // expect(recipe?.outputs.find((slot) => slot.kind === "power")?.amount).toBe(euPerTick * 20);
+        @SuppressWarnings("unchecked")
+        final BiConsumer<String, Double> check = ForgeTest.fixture(Lftr.class, BiConsumer.class);
+        check.accept(fuel, euPerTick);
     }
 
     @Test
-    @Disabled("tests the website's plan-load resynthesis (resynthesizePowerRecipes in power-recipe.ts), not ported yet")
     @DisplayName("repairs saved LFTR Fuel 3 power and its output port on load")
     void lftrRepairsSavedPowerOnLoad() {
-        // The website builds the LFTR Fuel 3 recipe, overwrites its power with Fuel 1's (32,768 EU/t, 655,360 EU/s
-        // out), and checks that resynthesizePowerRecipes restores 524,288 EU/t and 10,485,760 EU/s, keeps the
-        // inputs and keeps the node's fuel setting. Port it with power-recipe.ts.
+        ForgeTest.run(Lftr.class);
+    }
+
+    public static class Lftr implements Runnable, BiConsumer<String, Double>, PlanExport.World {
+
+        static {
+            GtnhFlowLoader.ensureDefaultMachineProfile();
+            for (String fluid : List.of(
+                "molten.lftrfuel1",
+                "molten.lftrfuel2",
+                "molten.lftrfuel3",
+                "molten.lithiumtetrafluoroberyllatelftb")) FluidRegistry.registerFluid(new Fluid(fluid));
+        }
+
+        @Override
+        public PlanExport.Res port(Port<?> port) {
+            return ExportWorld.world(id -> 1.0)
+                .port(port);
+        }
+
+        @Override
+        public PlanExport.Res resource(String key) {
+            throw new AssertionError("No drawers on this card");
+        }
+
+        @Override
+        public String machine(Node node) {
+            return node.machineName;
+        }
+
+        @Override
+        public double machines(Node node) {
+            return 1;
+        }
+
+        @Override
+        public String tier(Node node) {
+            return "NONE";
+        }
+
+        private JsonObject export(String fuel) {
+            final Graph graph = new Graph("LFTR");
+            graph.addNode(Node.power("lftr", Map.of("fuel", fuel), 0, 0));
+            return PlanExport.project(graph, "LFTR", this);
+        }
+
+        private static JsonObject recipe(JsonObject plan) {
+            return plan.getAsJsonArray("recipes")
+                .get(0)
+                .getAsJsonObject();
+        }
+
+        private static JsonObject eu(JsonObject recipe) {
+            final JsonObject output = recipe.getAsJsonArray("outputs")
+                .get(0)
+                .getAsJsonObject();
+            assertEquals(
+                "power",
+                output.get("kind")
+                    .getAsString());
+            return output;
+        }
+
+        private static void checkPower(JsonObject plan, String fuel, double perTick) {
+            final JsonObject recipe = recipe(plan);
+            final JsonObject power = recipe.getAsJsonObject("power");
+            assertEquals(
+                "lftr",
+                power.get("sourceId")
+                    .getAsString());
+            assertEquals(
+                fuel,
+                plan.getAsJsonArray("nodes")
+                    .get(0)
+                    .getAsJsonObject()
+                    .getAsJsonObject("machineConfigTiers")
+                    .get("fuel")
+                    .getAsString());
+            assertEquals(
+                perTick,
+                power.get("euPerTick")
+                    .getAsDouble());
+            assertEquals(
+                perTick * 20,
+                eu(recipe).get("amount")
+                    .getAsDouble());
+        }
+
+        @Override
+        public void accept(String fuel, Double perTick) {
+            checkPower(export(fuel), fuel, perTick);
+        }
+
+        @Override
+        public void run() {
+            final String fuel = "LFTR Fuel 3";
+            final JsonObject valid = export(fuel);
+            checkPower(valid, fuel, 524288);
+            final JsonObject stale = new com.google.gson.Gson().fromJson(valid.toString(), JsonObject.class);
+            recipe(stale).getAsJsonObject("power")
+                .addProperty("euPerTick", 32768);
+            eu(recipe(stale)).addProperty("amount", 655360);
+            checkPower(stale, fuel, 32768);
+            final Graph imported = FfImport
+                .importFromText(
+                    stale.toString(),
+                    recipe -> { throw new AssertionError("A generator needs no NEI lookup"); },
+                    new GameNodeMaker())
+                .graph();
+            for (Graph graph : List.of(imported, Serializer.decode(Serializer.encode(imported)))) {
+                assertEquals(1, graph.nodes.size());
+                final Node node = graph.getNodes()
+                    .iterator()
+                    .next();
+                assertEquals("lftr", node.powerSource);
+                assertEquals(fuel, node.powerSettings.get("fuel"));
+                assertEquals(524288, node.powerModel.euPerTick());
+                assertEquals(
+                    List.of("fluid:molten.lftrfuel3", "fluid:molten.lithiumtetrafluoroberyllatelftb"),
+                    node.inputs.stream()
+                        .map(Port::key)
+                        .toList());
+                assertEquals(
+                    List.of(1.0, 2.0),
+                    node.inputs.stream()
+                        .map(Port::amount)
+                        .toList());
+                assertEquals(
+                    List.of(10485760.0),
+                    node.outputs.stream()
+                        .filter(p -> p.getValue() instanceof Energy)
+                        .map(Port::amount)
+                        .toList());
+                checkPower(PlanExport.project(graph, "LFTR", this), fuel, 524288);
+            }
+        }
     }
 
     @Test
