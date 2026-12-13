@@ -99,8 +99,8 @@ public final class ChatShare {
     @Nullable
     public static String send(final Graph graph) {
         final Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld == null || mc.thePlayer == null) return "Join a world to share a plan in chat";
-        if (!NEIClientConfig.hasSMPCounterPart()) return "This server can't pass plans through chat";
+        if (mc.theWorld == null || mc.thePlayer == null) return com.gtnhplanner.ui.BoardText.tr("share.join");
+        if (!NEIClientConfig.hasSMPCounterPart()) return com.gtnhplanner.ui.BoardText.tr("share.server");
         final String name = nameOf(graph);
         final String data = Serializer.encodeShared(graph);
         final ItemStack paper = paper(name);
@@ -109,11 +109,11 @@ public final class ChatShare {
                 .toNBT();
             payload.setString(DATA_KEY, data);
             payload.setString(NAME_KEY, name);
-            if (bytes(payload) > MAX_PAYLOAD_BYTES) return "This plan is too big for chat: copy its code instead";
+            if (bytes(payload) > MAX_PAYLOAD_BYTES) return com.gtnhplanner.ui.BoardText.tr("share.big");
             NEIClientUtils.sendChatItemLink(payload);
             return null;
         }
-        if (data.length() > MAX_ITEM_PLAN_CHARS) return "This plan is too big for chat: copy its code instead";
+        if (data.length() > MAX_ITEM_PLAN_CHARS) return com.gtnhplanner.ui.BoardText.tr("share.big");
         paper.getTagCompound()
             .setString(DATA_KEY, data);
         try {
@@ -122,7 +122,7 @@ public final class ChatShare {
             return null;
         } catch (final ReflectiveOperationException e) {
             GtnhPlanner.LOG.warn("[compat] this NEI cannot link items in chat", e);
-            return "This NEI can't pass plans through chat";
+            return com.gtnhplanner.ui.BoardText.tr("share.nei");
         }
     }
 
@@ -178,7 +178,7 @@ public final class ChatShare {
     @Nullable
     public static String open(final String key) {
         final Shared shared = SHARED.get(key);
-        if (shared == null) return "That plan is gone: ask for it again";
+        if (shared == null) return com.gtnhplanner.ui.BoardText.tr("share.gone");
         final Plan plans = Plan.getInstance();
         final int already = indexOf(plans, shared.opened);
         if (already >= 0) {
@@ -191,7 +191,7 @@ public final class ChatShare {
             graph = Serializer.decode(shared.data);
         } catch (final RuntimeException e) {
             GtnhPlanner.LOG.warn("Could not read a plan shared in chat", e);
-            return "That plan could not be read";
+            return com.gtnhplanner.ui.BoardText.tr("share.read");
         }
         if (graph.getName() == null || graph.getName()
             .isBlank()) graph.setName(shared.name);

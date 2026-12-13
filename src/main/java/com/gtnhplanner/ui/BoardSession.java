@@ -1,5 +1,7 @@
 package com.gtnhplanner.ui;
 
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -1318,6 +1320,23 @@ public final class BoardSession {
         focusCard(node);
     }
 
+    /** Match a saved link by the plan and card it opens, including old local and website ids. */
+    public Tasks.Link canonicalLink(Tasks.Link link, Graph holder) {
+        final Graph on = planOf(link, holder);
+        return new Tasks.Link(
+            on != null ? on.planId() : link.plan(),
+            com.gtnhplanner.cloud.map.PlanIds.uuid(link.node())
+                .toString());
+    }
+
+    /** Compare against the card currently drawn. Keep saved section links intact for a later split. */
+    public Tasks.Link machineLink(Tasks.Link link, Graph holder) {
+        final Tasks.Link resolved = canonicalLink(link, holder);
+        if (!graph.planId()
+            .equals(resolved.plan())) return resolved;
+        return new Tasks.Link(resolved.plan(), hostOf(UUID.fromString(resolved.node())).toString());
+    }
+
     /** The task boards' statuses by card, as last worked out, and when it was last checked for being out of date. */
     private Map<Tasks.Link, Tasks.Status> dots = Map.of();
     private long dotsStamp = Long.MIN_VALUE, dotsChecked;
@@ -1342,16 +1361,8 @@ public final class BoardSession {
                     TaskEdits.statusByLink(g, own);
                     for (final Map.Entry<Tasks.Link, Tasks.Status> e : own.entrySet()) {
                         // By the plan's own id and the card's game id, whichever way the link spelled them.
-                        final Graph on = planOf(e.getKey(), g);
                         next.merge(
-                            new Tasks.Link(
-                                on != null ? on.planId()
-                                    : e.getKey()
-                                        .plan(),
-                                com.gtnhplanner.cloud.map.PlanIds.uuid(
-                                    e.getKey()
-                                        .node())
-                                    .toString()),
+                            canonicalLink(e.getKey(), g),
                             e.getValue(),
                             (x, y) -> TaskEdits.urgency(x) >= TaskEdits.urgency(y) ? x : y);
                     }
@@ -1800,28 +1811,21 @@ public final class BoardSession {
         seenVersion = Long.MIN_VALUE;
     }
 
-    /** A card's power as the board's switches say: average or peak. */
-    /**
-     * A machine line's draw, its recipes' together (one card, or a shared machine's sections): averaged, what each
-     * draws at its machines; at peak, the hungriest recipe's draw on every machine the card has.
-     */
-    double power(final List<CardModel> recipes) {
-        if (recipes.size() == 1) return power(recipes.get(0));
-        double sum = 0, built = 0, most = 0;
-        for (final CardModel c : recipes) {
-            sum += c.euPerTick * c.machines;
-            built += c.machines;
-            most = Math.max(most, c.euPerTick);
-        }
-        return peakPower ? most * RailTotals.peakMachines(built, setCount(recipes.get(0).node)) : sum;
+    /** Use the same section totals for the rail, detailed card and zoomed-out card. */
+    public double power(final List<CardModel> recipes) {
+        return power(recipes, peakPower);
+    }
+
+    public double power(final List<CardModel> recipes, final boolean peak) {
+        if (recipes.isEmpty()) return 0;
+        final CardModel card = recipes.get(0);
+        if (recipes.size() == 1 && com.gtnhplanner.machines.game.CropCards.isCrop(card.node))
+            return com.gtnhplanner.machines.game.CropCards.drawEut(card.node, card.machines);
+        return RailTotals.power(recipes, peak ? setCount(card.node) : 0, peak, c -> c.euPerTick, c -> c.machines);
     }
 
     public double power(final CardModel card) {
-        // A crop: its harvesters draw as whole machines (a farm bills its full draw), however few crops it holds.
-        if (com.gtnhplanner.machines.game.CropCards.isCrop(card.node))
-            return com.gtnhplanner.machines.game.CropCards.drawEut(card.node, card.machines);
-        return card.euPerTick
-            * (peakPower ? RailTotals.peakMachines(card.machines, setCount(card.node)) : card.machines);
+        return power(List.of(card));
     }
 
     // endregion
@@ -2824,6 +2828,7 @@ public final class BoardSession {
         // the side that makes it.
         final Map<String, String> same = new HashMap<>();
         for (final Edge e : graph.getEdges()) {
+            if (!graph.compatibleAspects(e)) continue;
             final CardModel from = cards.get(e.sourceNodeId), to = cards.get(e.targetNodeId);
             if (from == null || to == null) continue;
             final String made = keyAt(from.outputs, e.sourceOutputIndex), used = keyAt(to.inputs, e.targetInputIndex);
@@ -2854,7 +2859,6 @@ public final class BoardSession {
                 if (key.equals(p.key())) looks.putIfAbsent(key, new Look(p.name(), p.item(), p.fluid()));
                 if (!p.wired()) openIn.add(key);
             }
-            eu += power(card);
             if (card.power == null) euAverage += averagePower(card);
             euMade += card.madeEuPerTick();
         }
@@ -2886,6 +2890,8 @@ public final class BoardSession {
             // An Up to card lists what runs: its read-out's (a shared machine's is its whole pool's).
             final UpToReadout readout = rule == PinRule.UP_TO ? upTo(card.node.id) : null;
             final double runs = readout != null ? Math.max(0, readout.reached()) : built;
+            final double draw = power(recipes);
+            eu += draw;
             machines.add(
                 new MachineLine(
                     card.node.id,
@@ -2898,7 +2904,7 @@ public final class BoardSession {
                     card.amps,
                     card.multiblock,
                     card.gregtech,
-                    power(recipes),
+                    draw,
                     tooLow,
                     made,
                     rule,
@@ -3470,7 +3476,7 @@ public final class BoardSession {
             flash(
                 Severity.WARN,
                 summary + ", " + dropped.size() + " dropped",
-                "Details",
+                tr("share.details"),
                 () -> importDetail(dropped, 0),
                 60);
         }
@@ -3480,7 +3486,7 @@ public final class BoardSession {
         final ImportReport.Entry entry = entries.get(index);
         final boolean last = index + 1 == entries.size();
         final String text = (index + 1) + "/" + entries.size() + "  " + entry.subject() + ": " + entry.message();
-        flash(Severity.WARN, text, last ? "Done" : "Next", () -> {
+        flash(Severity.WARN, text, last ? tr("share.done") : tr("share.next"), () -> {
             if (last) flash = null;
             else importDetail(entries, index + 1);
         }, 300);
@@ -3521,8 +3527,10 @@ public final class BoardSession {
         PlanAPI.copyToClipboard(slots().get(index));
         flash(
             Severity.INFO,
-            "Copied '" + slots().get(index)
-                .getName() + "' to the clipboard");
+            tr(
+                "share.copied",
+                slots().get(index)
+                    .getName()));
     }
 
     /** Shares a slot's plan in the game's chat, as a line everyone on the server can open. */
@@ -3535,7 +3543,7 @@ public final class BoardSession {
             Sfx.DENY.play();
             return;
         }
-        flash(Severity.INFO, "Shared '" + graph.getName() + "' in chat");
+        flash(Severity.INFO, tr("share.sent", graph.getName()));
     }
 
     /**
@@ -3575,7 +3583,7 @@ public final class BoardSession {
                 .toJson(planJson());
         } catch (final RuntimeException e) {
             GtnhPlanner.LOG.warn("Could not write the plan out", e);
-            flash(Severity.WARN, "Couldn't write the plan out");
+            flash(Severity.WARN, tr("share.write_error"));
             Sfx.DENY.play();
             return;
         }
@@ -3590,11 +3598,23 @@ public final class BoardSession {
             java.nio.file.Files.write(file.toPath(), json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (final java.io.IOException e) {
             GtnhPlanner.LOG.warn("Could not save the plan file", e);
-            flash(Severity.WARN, "Couldn't save the plan file");
+            flash(Severity.WARN, tr("share.save_error"));
             Sfx.DENY.play();
             return;
         }
-        flash(Severity.INFO, "Saved gtnhplanner/exports/" + file.getName());
+        exportNotice(tr("share.saved", "gtnhplanner/exports/" + file.getName()));
+    }
+
+    public void exportNotice(String success) {
+        final var losses = com.gtnhplanner.library.PlanExport
+            .aspectLosses(graph, com.gtnhplanner.library.ExportWorld.world(id -> null));
+        if (losses.isEmpty()) flash(Severity.INFO, success);
+        else flash(
+            Severity.WARN,
+            tr("share.loss", success, losses.size()),
+            tr("share.details"),
+            () -> importDetail(losses, 0),
+            60);
     }
 
     /** A plan's name as a file name: what no file system takes left out, never empty. */
@@ -3647,11 +3667,7 @@ public final class BoardSession {
             for (final Note note : result.notes()) {
                 if (note.message() == SolverMessage.NO_PIN) {
                     nothingToSolveFor = !cards.isEmpty();
-                    if (nothingToSolveFor) out.add(
-                        new Notice(
-                            Severity.INFO,
-                            "Nothing to calculate yet: set a rate on a drawer, or set a machine count",
-                            List.of()));
+                    if (nothingToSolveFor) out.add(new Notice(Severity.INFO, tr("solve.no_pin"), List.of()));
                 }
             }
             // Old Build's rings: a dead loop's cards starve each other, a clog lock's clog each other on a surplus.
@@ -3665,7 +3681,8 @@ public final class BoardSession {
             for (final DrawerReadout.Shortfall s : shortfalls()) {
                 final DrawerModel d = drawerModels.get(s.drawer());
                 final boolean supply = d != null && d.kind == Drawer.Kind.SOURCE;
-                final String label = "The " + (d == null ? "" : d.label + " ") + (supply ? "supply" : "drawer");
+                final String label = d == null ? tr("solve.drawer")
+                    : supply ? tr("solve.supply", d.label) : tr("solve.named_drawer", d.label);
                 final List<UUID> focus = new ArrayList<>();
                 focus.add(s.drawer());
                 focus.addAll(s.limitingNodes());
@@ -3674,32 +3691,19 @@ public final class BoardSession {
                     : d.rate(s.reachable(), rateUnit);
                 final String target = d == null ? Fmt.rate(s.target(), rateUnit, false) : d.rate(s.target(), rateUnit);
                 // Plain sentences: what the drawer asks for, and what the plan does instead.
-                final String asks = s.rule() == Drawer.Rule.EXACTLY ? "exactly " : "";
+                final String asks = s.rule() == Drawer.Rule.EXACTLY ? tr("solve.exact", target) : target;
                 final String text;
                 // Short of its rate: what it gets, then what holds it back (the cards at their counts, the drawers).
-                if (s.reachable() < s.target()) text = label + " gets "
-                    + reach
-                    + " of "
-                    + target
-                    + "."
-                    + CardFace.holders(
-                        s.limitingNodes(),
-                        s.limitingDrawers(),
-                        id -> cards.get(id) == null ? "machine" : cards.get(id).machineName,
-                        this::rule,
-                        id -> upTo(id) == null ? null : upTo(id).reason(),
-                        id -> drawerModels.get(id) == null ? "other" : drawerModels.get(id).label);
-                else if (s.reachable() > s.target()) text = label + " allows at most "
-                    + target
-                    + ", but the plan "
-                    + (supply ? "needs " : "makes ")
-                    + reach;
-                else text = label + (supply ? " should give " : " wants ")
-                    + asks
-                    + target
-                    + ", but the plan can only "
-                    + (supply ? "use " : "make ")
-                    + reach;
+                if (s.reachable() < s.target()) text = tr("solve.shortfall", label, reach, target) + CardFace.holders(
+                    s.limitingNodes(),
+                    s.limitingDrawers(),
+                    id -> cards.get(id) == null ? tr("solve.machine") : cards.get(id).machineName,
+                    this::rule,
+                    id -> upTo(id) == null ? null : upTo(id).reason(),
+                    id -> drawerModels.get(id) == null ? tr("solve.other") : drawerModels.get(id).label);
+                else if (s.reachable() > s.target())
+                    text = supply ? tr("solve.needs", label, target, reach) : tr("solve.makes", label, target, reach);
+                else text = supply ? tr("solve.use", label, asks, reach) : tr("solve.make", label, asks, reach);
                 out.add(new Notice(Severity.WARN, text, focus));
             }
             for (final Note note : result.notes()) {
@@ -3708,22 +3712,12 @@ public final class BoardSession {
                 // about what the player meant, not a problem with the plan, so it is not shown.
                 final SolverMessage m = note.message();
                 if (m == SolverMessage.OVERSHOOTS_TARGET) out.add(overshoot(note, cards));
-                else if (m == SolverMessage.DRAWER_NOT_CONNECTED) out.add(
-                    new Notice(
-                        Severity.WARN,
-                        "The " + note.args()[0] + " drawer has a rate, but nothing is wired to it",
-                        idsIn(note)));
-                else if (m == SolverMessage.DRAWER_WIRED_IGNORED) out.add(
-                    new Notice(
-                        Severity.WARN,
-                        "The " + note.args()[0] + " drawer's rate does nothing: the ports it's on are wired",
-                        idsIn(note)));
+                else if (m == SolverMessage.DRAWER_NOT_CONNECTED)
+                    out.add(new Notice(Severity.WARN, tr("solve.unconnected", note.args()[0]), idsIn(note)));
+                else if (m == SolverMessage.DRAWER_WIRED_IGNORED)
+                    out.add(new Notice(Severity.WARN, tr("solve.wired", note.args()[0]), idsIn(note)));
                 else if (m == SolverMessage.CHOICE_NO_LONGER_FITS || m == SolverMessage.CHOICE_NEEDS_MORE_GATES)
-                    out.add(
-                        new Notice(
-                            Severity.WARN,
-                            "Your saved choice no longer fits this plan, so the planner's own answer is shown",
-                            List.of()));
+                    out.add(new Notice(Severity.WARN, tr("solve.choice"), List.of()));
                 else if (note.severity() == Severity.ERROR && m != SolverMessage.EMPTY_GRAPH) out.add(failure(note));
             }
         } else if (lastResult != null && lastResult.errorNote() != null) {
@@ -3746,14 +3740,7 @@ public final class BoardSession {
         final double target = a[3] instanceof final Number n ? n.doubleValue() : 0;
         return new Notice(
             Severity.WARN,
-            "The " + named(note).args()[0]
-                + " makes "
-                + Fmt.rate(made, rateUnit, fluid)
-                + " of "
-                + what
-                + ", more than its "
-                + Fmt.rate(target, rateUnit, fluid)
-                + " target, because another of its outputs needs more",
+            tr("solve.overshoot", named(note).args()[0], Fmt.rate(made, rateUnit, fluid), what, Fmt.rate(target, rateUnit, fluid)),
             idsIn(note));
     }
 
@@ -3777,25 +3764,16 @@ public final class BoardSession {
                 if (!names.contains(name)) names.add(name);
                 ids.addAll(idsIn(pin));
             }
-            return new Notice(
-                Severity.ERROR,
-                "The pinned counts on " + String.join(" and ", names) + " can't all be met at once: unpin one",
-                ids);
+            return new Notice(Severity.ERROR, tr("solve.conflict", String.join(", ", names)), ids);
         }
         if (note.containsMessage(SolverMessage.MACHINES_CANNOT_RUN))
-            return new Notice(Severity.ERROR, "Some machines can't run with these rates and pinned counts", List.of());
+            return new Notice(Severity.ERROR, tr("solve.cannot_run"), List.of());
         if (note.containsMessage(SolverMessage.SOLVER_UNSATISFIABLE)
             || note.containsMessage(SolverMessage.SOLVER_NO_SOLUTION)
             || note.containsMessage(SolverMessage.SOLVER_BUDGET)
             || note.containsMessage(SolverMessage.STAGE_FAILED))
-            return new Notice(
-                Severity.ERROR,
-                "There's no way to meet all these rates and pinned counts: change a rate or unpin a count",
-                List.of());
-        return new Notice(
-            Severity.ERROR,
-            "The planner couldn't solve this plan (the details are in the log)",
-            List.of());
+            return new Notice(Severity.ERROR, tr("solve.impossible"), List.of());
+        return new Notice(Severity.ERROR, tr("solve.failed"), List.of());
     }
 
     private String lastFailureLogged = "";

@@ -231,6 +231,7 @@ public record SolveInput(BalanceMode mode, @Nullable ChoiceKey choice, List<Mach
         }
         final List<EdgeIn> edges = new ArrayList<>(graph.edges.size());
         for (final Edge edge : graph.getEdges()) {
+            if (!graph.compatibleAspects(edge)) continue;
             edges.add(
                 new EdgeIn(
                     edge.id,

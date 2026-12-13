@@ -32,6 +32,19 @@ final class RailTotals {
         return Math.max(Math.ceil(running - 1e-9), set);
     }
 
+    /** A shared pool builds once. At peak each built machine can run its hungriest section. */
+    static <T> double power(List<T> sections, double set, boolean peak, ToDoubleFunction<T> draw,
+        ToDoubleFunction<T> machines) {
+        double sum = 0, built = 0, most = 0;
+        for (T section : sections) {
+            final double eu = draw.applyAsDouble(section), running = machines.applyAsDouble(section);
+            sum += eu * running;
+            built += running;
+            most = Math.max(most, eu);
+        }
+        return peak ? most * peakMachines(built, set) : sum;
+    }
+
     /** The three lists of resource lines. */
     record Lines<L> (List<L> inputs, List<L> outputs, List<L> internal) {}
 

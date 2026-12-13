@@ -49,11 +49,20 @@ public record GroupSummary(int machines, double euPerTick, List<Flow> inputs, Li
                 .get(id);
             if (card == null || com.gtnhplanner.power.CustomRate.is(card.node)) continue;
             // A shared machine is one machine, however many recipes are on it.
-            if (hosts.add(session.hostOf(id)) && (card.machines > 0 || card.pinned)
-                && !com.gtnhplanner.power.FluidTank.is(card.node))
-                machines += (int) Math
-                    .ceil(com.gtnhplanner.machines.game.CropCards.builds(card.node, card.machines) - 1e-9);
-            eu += session.power(card);
+            if (hosts.add(session.hostOf(id))) {
+                final List<CardModel> sections = session.sectionsOf(id)
+                    .stream()
+                    .map(session::model)
+                    .filter(java.util.Objects::nonNull)
+                    .toList();
+                eu += session.power(sections);
+                if (!com.gtnhplanner.power.FluidTank.is(card.node)) {
+                    double builds = 0;
+                    for (CardModel section : sections)
+                        builds += com.gtnhplanner.machines.game.CropCards.builds(section.node, section.machines);
+                    machines += (int) Math.ceil(builds - 1e-9);
+                }
+            }
             for (final CardModel.PortView p : card.inputs) add(session, net, looks, p, p.perSecond());
             for (final CardModel.PortView p : card.outputs) add(session, net, looks, p, -p.perSecond());
         }

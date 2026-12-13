@@ -33,7 +33,7 @@ final class SnapshotMaker {
             if (m == null || card.layout() == null) continue;
             final List<UUID> ids = session.sectionsOf(card.nodeId);
             final List<PlanSnapshot.Flow> ins = new ArrayList<>(), outs = new ArrayList<>();
-            double machines = 0, builds = 0, eu = 0, made = 0;
+            double machines = 0, builds = 0, made = 0;
             final List<CardModel> models = new ArrayList<>();
             for (final UUID id : ids) {
                 final CardModel s = session.model(id);
@@ -41,7 +41,6 @@ final class SnapshotMaker {
                 models.add(s);
                 machines += s.machines;
                 builds += com.gtnhplanner.machines.game.CropCards.builds(s.node, s.machines);
-                eu += session.power(s);
                 made += s.madeEuPerTick();
                 for (final CardModel.PortView p : s.inputs) ins.add(flow(p, card.why(id, false, p.index())));
                 for (final CardModel.PortView p : s.outputs) outs.add(flow(p, card.why(id, true, p.index())));
@@ -75,7 +74,7 @@ final class SnapshotMaker {
                     session.rule(n) != com.gtnhplanner.data.flowchart.PinRule.ANY,
                     ins,
                     outs,
-                    eu,
+                    session.power(models),
                     made,
                     copyLinks(n.worldLinks),
                     m.gregtech && m.tier != null ? m.tier : "",

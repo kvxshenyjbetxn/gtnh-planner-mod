@@ -117,9 +117,9 @@ class NeiSlotsTest {
         @Override
         public void run() {
             AspectFixture.register();
-            final var terra = new PositionedStack(AspectItems.stack("aspect:terra"), 0, 0);
-            final var fire = new PositionedStack(AspectItems.stack("aspect:ignis"), 0, 0);
-            final var air = new PositionedStack(AspectItems.stack("aspect:aer"), 0, 0);
+            final var terra = new PositionedStack(AspectItems.stack("aspect:essentia:terra"), 0, 0);
+            final var fire = new PositionedStack(AspectItems.stack("aspect:essentia:ignis"), 0, 0);
+            final var air = new PositionedStack(AspectItems.stack("aspect:essentia:aer"), 0, 0);
             final var stick = new PositionedStack(new ItemStack(Items.stick), 0, 0);
             final var paper = new PositionedStack(new ItemStack(Items.paper), 0, 0);
             final List<String> expected = List

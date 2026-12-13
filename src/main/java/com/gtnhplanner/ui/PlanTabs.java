@@ -1,5 +1,7 @@
 package com.gtnhplanner.ui;
 
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -467,16 +469,22 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         final int sx = getArea().x + Math.max(0, t.x()), sy = getArea().y + getArea().height + 2;
         if (t.slot() < 0) {
             final List<PickList.Entry> rows = new ArrayList<>();
-            rows.add(new PickList.Entry(null, "New plan", "", Hyb.INK, false, session::addSlot));
-            rows.add(
-                new PickList.Entry(null, "New task board", "a plan of tasks", Hyb.INK, false, session::addTaskBoard));
-            rows.add(new PickList.Entry(null, "Open a plan...", "My plans", Hyb.INK, false, session::openMyPlans));
-            rows.add(new PickList.Entry(null, "Paste plan", "a plan link or code", Hyb.INK, false, session::pastePlan));
+            rows.add(new PickList.Entry(null, tr("tabs.new"), "", Hyb.INK, false, session::addSlot));
             rows.add(
                 new PickList.Entry(
                     null,
-                    "Open plan file...",
-                    "saved plans and pictures",
+                    tr("tabs.tasks"),
+                    tr("tabs.tasks_tip"),
+                    Hyb.INK,
+                    false,
+                    session::addTaskBoard));
+            rows.add(new PickList.Entry(null, tr("tabs.open"), tr("tabs.mine"), Hyb.INK, false, session::openMyPlans));
+            rows.add(new PickList.Entry(null, tr("tabs.paste"), tr("tabs.code"), Hyb.INK, false, session::pastePlan));
+            rows.add(
+                new PickList.Entry(
+                    null,
+                    tr("tabs.file"),
+                    tr("tabs.pictures"),
                     Hyb.INK,
                     false,
                     () -> com.gtnhplanner.ui.popup.PlanFileMenu.open(session, getPanel(), sx, sy)));
@@ -501,11 +509,11 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         final List<PickList.Entry> rows = new ArrayList<>();
         rows.add(
             PickList.Entry.of(
-                "Rename",
+                tr("tabs.rename"),
                 () -> Popup.open(
                     getPanel(),
                     TextPopup.create(
-                        "Plan name",
+                        tr("tabs.name"),
                         g.getName(),
                         name -> session.renameSlot(slot, name),
                         BoardSession.NAME_MAX),
@@ -513,7 +521,7 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                     sy)));
         rows.add(
             PickList.Entry.of(
-                "Edit description",
+                tr("tabs.edit"),
                 () -> Popup.open(
                     getPanel(),
                     com.gtnhplanner.ui.popup.DescriptionPopup
@@ -523,29 +531,29 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         rows.add(
             new PickList.Entry(
                 null,
-                "Copy plan code",
-                "to paste or share",
+                tr("share.copy"),
+                tr("tabs.copy_tip"),
                 Hyb.INK,
                 false,
                 () -> session.copyPlan(slot)));
-        rows.add(PickList.Entry.of("Make a copy", () -> session.copySlot(slot)));
+        rows.add(PickList.Entry.of(tr("tabs.copy"), () -> session.copySlot(slot)));
         rows.add(
-            new PickList.Entry(null, "Close tab", "kept in My plans", Hyb.INK, false, () -> session.closeSlot(slot)));
+            new PickList.Entry(null, tr("tabs.close"), tr("tabs.keep"), Hyb.INK, false, () -> session.closeSlot(slot)));
         if (Plan.getInstance()
             .openSlots()
             .size() > 1)
             rows.add(
                 new PickList.Entry(
                     null,
-                    "Close other tabs",
-                    "kept in My plans",
+                    tr("tabs.others"),
+                    tr("tabs.keep"),
                     Hyb.INK,
                     false,
                     () -> session.closeOtherSlots(slot)));
         rows.add(
             new PickList.Entry(
                 null,
-                "Delete plan",
+                tr("tabs.delete"),
                 "",
                 Hyb.RED_INK,
                 false,
@@ -559,12 +567,12 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         if (!isHovering() || draggingBar || onBar() || pressed >= 0) return null;
         final Tab t = tabAtMouse();
         if (t == null) return null;
-        if (t.slot() < 0) return List.of("New plan, or open an existing one");
-        if (onClose(t)) return List.of("Close tab (the plan is kept in My plans)");
+        if (t.slot() < 0) return List.of(tr("tabs.add_tip"));
+        if (onClose(t)) return List.of(tr("tabs.close_tip"));
         return List.of(
             session.slots()
                 .get(t.slot())
                 .getName(),
-            "§7Middle-click to close, right-click for more");
+            tr("tabs.actions"));
     }
 }

@@ -59,6 +59,22 @@ public final class FfCards {
         /** The first port of a side holding a resource of the kind and any of the ids; -1 when none does. */
         public int find(final Node node, final boolean output, final String kind, final List<String> ids) {
             final List<PortInfo> infos = describe(node, output);
+            if (ids.stream()
+                .anyMatch(FfIds::aspect)) {
+                int match = -1;
+                for (int i = 0; i < infos.size(); i++) {
+                    final PortInfo info = infos.get(i);
+                    if (!kind.equals(info.kind()) || info.ids()
+                        .isEmpty()) continue;
+                    final String actual = info.ids()
+                        .getFirst();
+                    if (!ids.stream()
+                        .allMatch(id -> FfIds.aspectMatches(id, actual))) continue;
+                    if (match >= 0) return -1;
+                    match = i;
+                }
+                return match;
+            }
             for (int i = 0; i < infos.size(); i++) {
                 final PortInfo info = infos.get(i);
                 if (info.kind()
@@ -91,6 +107,7 @@ public final class FfCards {
             String why = match.detail();
             if (why.isEmpty()) why = lookup.note() != null ? lookup.note() : "no recipe like it in game";
             report.add(Kind.UNMATCHED, name, why);
+            reportAspects(recipe, name, report, ports, null);
             return null;
         }
         final RecipeIndex.GameRecipe game = match.recipe();
@@ -105,6 +122,7 @@ public final class FfCards {
         final Node node = maker.make(game, mapped.machine());
         if (node == null) {
             report.add(Kind.UNMATCHED, name, "the game could not build a card for it");
+            reportAspects(recipe, name, report, ports, null);
             return null;
         }
         node.x = x;
@@ -124,10 +142,26 @@ public final class FfCards {
         node.setMachineCountExact(mapped.exact());
         for (final String note : mapped.notes()) report.add(Kind.CONVERTED, name, note);
         pickInputs(ctx, ports, node, recipe, overrides, name);
+        reportAspects(recipe, name, report, ports, node);
         // The card's target (FF's targetOutput) is no rate here: FfConverter seeds it only into a Solve plan nothing
         // else sets.
         portRates(ports, node, recipe, overrides, card, section, name, report);
         return node;
+    }
+
+    private static void reportAspects(FfRecipe recipe, String name, ImportReport report, Ports ports,
+        @Nullable Node node) {
+        for (boolean output : new boolean[] { false, true }) {
+            for (FfSlot slot : output ? recipe.outputs() : recipe.inputs()) {
+                if (!FfIds.aspect(slot.id())) continue;
+                if (node == null || ports.find(node, output, slot.kind(), List.of(slot.id())) < 0) report.add(
+                    Kind.DROPPED,
+                    name,
+                    "cannot restore " + (output ? "output " : "input ")
+                        + slot.id()
+                        + " with its aspect and delivery channel");
+            }
+        }
     }
 
     /**
@@ -143,7 +177,10 @@ public final class FfCards {
             if (h == null || h.section() != section) continue;
             final int at = portOf(ports, node, recipe, overrides, h);
             if (at < 0) {
-                report.add(Kind.WIRE, name, "its rate names " + h.resourceId() + ", which it has no port for");
+                report.add(
+                    FfIds.aspect(h.resourceId()) ? Kind.DROPPED : Kind.WIRE,
+                    name,
+                    "its rate names " + h.resourceId() + ", which it has no port for");
                 continue;
             }
             (h.output() ? node.targetOutputRates : node.targetInputRates).put(at, rate.getValue());

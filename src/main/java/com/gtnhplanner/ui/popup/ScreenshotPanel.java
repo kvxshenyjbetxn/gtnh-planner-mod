@@ -171,7 +171,7 @@ public final class ScreenshotPanel extends Widget<ScreenshotPanel> implements In
             file -> {
                 keeping = false;
                 said("Saved as " + file.getName(), true);
-                session.flash(Severity.INFO, "Saved the picture in screenshots: " + file.getName());
+                session.exportNotice(com.gtnhplanner.ui.BoardText.tr("share.saved", "screenshots/" + file.getName()));
             },
             why -> {
                 keeping = false;
@@ -211,6 +211,7 @@ public final class ScreenshotPanel extends Widget<ScreenshotPanel> implements In
         PlanPicture.copy(picture, session.pictureJson(), () -> {
             keeping = false;
             said("Copied: paste it anywhere", true);
+            session.exportNotice(com.gtnhplanner.ui.BoardText.tr("share.picture_copied"));
         }, why -> {
             keeping = false;
             said("Couldn't copy it: " + why, false);

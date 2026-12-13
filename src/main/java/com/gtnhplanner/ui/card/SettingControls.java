@@ -1,5 +1,8 @@
 package com.gtnhplanner.ui.card;
 
+import static com.gtnhplanner.ui.BoardText.setting;
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -107,8 +110,8 @@ public final class SettingControls {
         // What the recipe decides of the machine, read-only: the Dangote Distillus runs in its recipe's mode.
         final String mode = m.web == null ? null
             : com.gtnhplanner.machines.web.DangoteDistillus.mode(m.web.effectiveRecipe());
-        if (mode != null)
-            out.add(new Control("reading:mode", "SETTINGS", "Mode", mode, null, false, true, Type.READING, false));
+        if (mode != null) out.add(
+            new Control("reading:mode", "SETTINGS", tr("machine.mode"), mode, null, false, true, Type.READING, false));
         for (final com.gtnhplanner.machines.game.MachineModels.Setting s : com.gtnhplanner.machines.game.MachineModels
             .settings(m.node)) {
             final String group = crop ? com.gtnhplanner.machines.game.CropCards.group(s.key()) : "SETTINGS";
@@ -122,7 +125,7 @@ public final class SettingControls {
                     new Control(
                         "reading:slots",
                         group,
-                        "Upgrade slots",
+                        tr("machine.slots"),
                         com.gtnhplanner.machines.game.CropCards.slots(m.node),
                         null,
                         false,
@@ -133,8 +136,8 @@ public final class SettingControls {
                 new Control(
                     MACHINE_PREFIX + s.key(),
                     group,
-                    s.label(),
-                    s.value(),
+                    setting(s.key(), s.label()),
+                    s.number() ? s.value() : setting(s.key() + "." + RecipeCard.currentOption(s), s.value()),
                     s.icon(),
                     s.warn(),
                     // A number with nowhere to go (a farm unit with no slot left, overclocks below ZPM) is greyed.
@@ -154,8 +157,8 @@ public final class SettingControls {
                     new Control(
                         "machine_heat",
                         group,
-                        "Coil",
-                        coil == null ? "None" : RecipeCard.shortCoilName(coil.name()),
+                        tr("machine.coil"),
+                        coil == null ? tr("machine.no_coil") : RecipeCard.shortCoilName(coil.name()),
                         coil == null ? null : coil.stack(),
                         coilTooCold(m),
                         true,
@@ -169,11 +172,21 @@ public final class SettingControls {
                         : d.options != null && !d.options.isEmpty() ? Type.CHOICE : null;
                 if (type == null) continue;
                 final String value = switch (type) {
-                    case TOGGLE -> CardDefaults.boolSetting(cfg, d.key) ? "On" : "Off";
+                    case TOGGLE -> CardDefaults.boolSetting(cfg, d.key) ? tr("machine.on") : tr("machine.off");
                     case NUMBER -> Integer.toString(CardDefaults.intSetting(cfg, d.key));
                     default -> CardDefaults.stringSetting(cfg, d.key);
                 };
-                out.add(new Control(d.key, group, d.label, value, null, false, true, type, false));
+                out.add(
+                    new Control(
+                        d.key,
+                        group,
+                        net.minecraft.util.StatCollector.translateToLocal("gtnhplanner.settings." + d.key),
+                        value,
+                        null,
+                        false,
+                        true,
+                        type,
+                        false));
             }
         }
         return out;

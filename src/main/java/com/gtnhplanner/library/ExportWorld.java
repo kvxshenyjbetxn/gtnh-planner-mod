@@ -62,7 +62,7 @@ public final class ExportWorld {
         public PlanExport.Res port(final Port<?> port) {
             final Object v = port.getValue();
             if (v instanceof final ItemStack item && item.getItem() != null) {
-                return new PlanExport.Res("item", FactoryFlowImport.idOf(item), item.getDisplayName());
+                return new PlanExport.Res("item", FactoryFlowImport.idOf(item), port.getDisplayName());
             }
             if (v instanceof final FluidStack fluid && fluid.getFluid() != null) {
                 return new PlanExport.Res("fluid", FactoryFlowImport.idOf(fluid), fluid.getLocalizedName());
@@ -78,7 +78,7 @@ public final class ExportWorld {
                 return f == null ? null : new PlanExport.Res("fluid", FactoryFlowImport.idOf(f), f.getLocalizedName());
             }
             final ItemStack i = Resources.item(key);
-            return i == null ? null : new PlanExport.Res("item", FactoryFlowImport.idOf(i), i.getDisplayName());
+            return i == null ? null : new PlanExport.Res("item", FactoryFlowImport.idOf(i), Resources.name(key));
         }
 
         @Override

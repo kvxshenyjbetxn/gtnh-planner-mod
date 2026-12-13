@@ -574,4 +574,17 @@ public final class Hyb {
         if (room <= 0) return "";
         return font().trimStringToWidth(s, room) + dots;
     }
+
+    /** Shorten at a word boundary whenever the first word fits. */
+    public static String fitWords(final String s, final int maxWidth) {
+        if (width(s) <= maxWidth) return s;
+        String out = "";
+        for (final String w : s.split(" ")) {
+            if (w.isEmpty()) continue;
+            final String next = out.isEmpty() ? w : out + " " + w;
+            if (width(next + "...") > maxWidth) break;
+            out = next;
+        }
+        return out.isEmpty() ? fit(s, maxWidth) : out + "...";
+    }
 }

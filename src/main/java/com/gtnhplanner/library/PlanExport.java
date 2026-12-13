@@ -24,6 +24,7 @@ import com.gtnhplanner.data.flowchart.Waypoints;
 import com.gtnhplanner.data.properties.RecipeProperty;
 import com.gtnhplanner.importer.FfPlan;
 import com.gtnhplanner.importer.FfSettings;
+import com.gtnhplanner.importer.ImportReport;
 import com.gtnhplanner.machines.web.Web;
 import com.gtnhplanner.power.CustomRate;
 import com.gtnhplanner.power.Energy;
@@ -199,6 +200,49 @@ public final class PlanExport {
     @Nullable
     public static Res resource(final Drawer d, final World world) {
         return Energy.KEY.equals(d.getResourceKey()) ? EU : world.resource(d.getResourceKey());
+    }
+
+    /** Interchange only. A native plan code keeps the saved keys even without ARI installed. */
+    public static List<ImportReport.Entry> aspectLosses(Graph graph, World world) {
+        final ImportReport report = new ImportReport();
+        for (Drawer drawer : graph.getDrawers()) {
+            final String key = drawer.getResourceKey();
+            if (!key.startsWith("aspect:")) continue;
+            if (resource(drawer, world) == null || drawer.held()
+                .isEmpty()) {
+                report.add(
+                    ImportReport.Kind.DROPPED,
+                    key,
+                    "cannot restore " + drawer.getKind()
+                        + " drawer "
+                        + drawer.effectiveRule()
+                        + " "
+                        + drawer.getRate()
+                        + "/s "
+                        + (drawer.held()
+                            .isEmpty() ? "without a wire" : "without its aspect display item"));
+            }
+        }
+        for (Node node : graph.getNodes()) {
+            final String held = CustomRate.is(node) ? CustomRate.resource(node) : null;
+            if (held != null && held.startsWith("aspect:") && world.resource(held) == null) {
+                report.add(
+                    ImportReport.Kind.DROPPED,
+                    node.machineName,
+                    "cannot restore " + held + " at " + CustomRate.rate(node) + "/s without its aspect display item");
+                continue;
+            }
+            for (List<Port<?>> side : List.of(node.inputs, node.outputs)) {
+                for (Port<?> port : side) {
+                    final String key = port.key();
+                    if (key.startsWith("aspect:") && world.port(port) == null) report.add(
+                        ImportReport.Kind.DROPPED,
+                        node.machineName,
+                        "cannot restore " + (side == node.inputs ? "input " : "output ") + key + " or its rate");
+                }
+            }
+        }
+        return report.entries();
     }
 
     public static JsonObject project(final Graph g, final String name, final World world) {

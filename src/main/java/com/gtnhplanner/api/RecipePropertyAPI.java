@@ -33,7 +33,7 @@ public final class RecipePropertyAPI {
         .build();
 
     public static final ResourceProperty<ItemStack> ITEM = ResourceProperty.builder("item", new ItemStack(Blocks.dirt))
-        .displayFormatter(ItemStack::getDisplayName)
+        .displayFormatter(AspectItems::displayName)
         .amountFormatter(GuiHelper::formatRate)
         .amountExtractor(stack -> stack.stackSize)
         .amountUpdater((stack, newAmount) -> stack.stackSize = newAmount)
