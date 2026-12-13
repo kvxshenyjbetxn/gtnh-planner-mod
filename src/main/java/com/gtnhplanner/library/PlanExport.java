@@ -775,7 +775,7 @@ public final class PlanExport {
                 o.addProperty("amount", Math.max(1, p.getAmount()));
                 if (!outputs && p.getAmount() <= 0) o.addProperty("consumed", false);
             }
-            if (outputs && p.getChance() > 0 && p.getChance() < 1) o.addProperty("chance", p.getChance());
+            if (outputs && p.getChance() >= 0 && p.getChance() < 1) o.addProperty("chance", p.getChance());
             out.add(o);
         }
         return out;

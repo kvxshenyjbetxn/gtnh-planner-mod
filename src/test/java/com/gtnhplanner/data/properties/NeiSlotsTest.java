@@ -63,21 +63,24 @@ class NeiSlotsTest {
                 final Node node = new Node(UUID.randomUUID(), 0, 0);
                 node.machineName = "test";
                 display.tag.setLong("Count", 250);
-                slot.setChance(5000);
-                NeiSlots.add(node.outputs, slot);
-                final var output = PlanExport.card(node, "water", new ForgeWorld(), 1)
-                    .recipe()
-                    .getAsJsonArray("outputs")
-                    .get(0)
-                    .getAsJsonObject();
-                assertEquals(
-                    250,
-                    output.get("amount")
-                        .getAsDouble());
-                assertEquals(
-                    0.5,
-                    output.get("chance")
-                        .getAsDouble());
+                for (int chance : List.of(0, 5000)) {
+                    slot.setChance(chance);
+                    node.outputs.clear();
+                    NeiSlots.add(node.outputs, slot);
+                    final var output = PlanExport.card(node, "water", new ForgeWorld(), 1)
+                        .recipe()
+                        .getAsJsonArray("outputs")
+                        .get(0)
+                        .getAsJsonObject();
+                    assertEquals(
+                        250,
+                        output.get("amount")
+                            .getAsDouble());
+                    assertEquals(
+                        chance / 10000.0,
+                        output.get("chance")
+                            .getAsDouble());
+                }
                 for (int chance : List.of(10000, 5000)) {
                     final List<Port<?>> inputs = new ArrayList<>();
                     display.tag.setLong("Count", 3000000000L);

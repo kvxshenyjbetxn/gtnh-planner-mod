@@ -62,6 +62,19 @@ class ThaumcraftProviderTest {
     }
 
     @Test
+    void legacySuppliesAndDrawersNeedOneSharedAspect() {
+        ForgeTest.run(LegacySupplies.class);
+    }
+
+    public static class LegacySupplies implements Runnable {
+
+        @Override
+        public void run() {
+            new Rows().legacySupplies();
+        }
+    }
+
+    @Test
     void sharedPlanRestoresSeparateAspectRatesWireAndDrawer() {
         ForgeTest.run(SharedPlan.class);
     }
@@ -219,6 +232,71 @@ class ThaumcraftProviderTest {
                 .next();
             assertEquals("aspect:aqua", restored.getResourceKey());
             assertEquals(List.of(new Drawer.Link(card.id, keys.indexOf("aspect:aqua"))), restored.getLinks());
+        }
+
+        private void legacySupplies() {
+            GtnhFlowLoader.ensureDefaultMachineProfile();
+            AspectFixture.register();
+            final Infusion altar = new Infusion();
+            altar.new Row(Aspect.FIRE);
+            altar.new Row(Aspect.AIR);
+            final String bare = "item:aspectrecipeindex:aspect:1";
+            for (String via : List.of("wire", "drawer", "buffer")) {
+                for (boolean conflict : List.of(false, true)) {
+                    final Graph graph = new Graph("old aspects");
+                    final Node supply = Node
+                        .power(CustomRate.ID, Map.of(CustomRate.RESOURCE, bare, CustomRate.RATE, "8"), 0, 0);
+                    final Drawer drawer = new Drawer(Drawer.Kind.SOURCE, bare);
+                    if (!via.equals("drawer")) graph.addNode(supply);
+                    if (via.equals("buffer")) drawer.addPort(new Drawer.Link(supply.id, 0), false);
+                    for (Node target : List.of(read(altar, 0), read(altar, conflict ? 1 : 0))) {
+                        graph.addNode(target);
+                        if (via.equals("wire")) graph.addEdge(new Edge(UUID.randomUUID(), supply.id, target.id, 0, 1));
+                        else drawer.addPort(new Drawer.Link(target.id, 1), true);
+                    }
+                    if (!via.equals("wire")) graph.addDrawer(drawer);
+                    final JsonObject saved = Serializer.toJson(graph);
+                    for (final var elem : saved.getAsJsonArray("nodes")) {
+                        final var data = elem.getAsJsonObject();
+                        if (data.has("power")) continue;
+                        final Node original = graph.nodes.get(
+                            UUID.fromString(
+                                data.get("id")
+                                    .getAsString()));
+                        final ItemStack token = (ItemStack) original.inputs.get(1)
+                            .getValue();
+                        data.getAsJsonArray("inputs")
+                            .get(1)
+                            .getAsJsonObject()
+                            .addProperty("key", bare + token.getTagCompound());
+                    }
+                    for (boolean keyed : List.of(true, false)) {
+                        if (!keyed) for (final var elem : saved.getAsJsonArray("nodes")) elem.getAsJsonObject()
+                            .remove("genericSlots");
+                        final Graph loaded = Serializer.fromJson(saved);
+                        for (Graph plan : List.of(loaded, Serializer.decode(Serializer.encode(loaded)))) {
+                            assertEquals(!conflict && via.equals("wire") ? 2 : 0, plan.edges.size());
+                            if (!via.equals("drawer")) {
+                                final Node source = plan.nodes.get(supply.id);
+                                assertEquals(8.0, CustomRate.rate(source));
+                                assertEquals(
+                                    conflict ? List.of() : List.of("aspect:ignis"),
+                                    source.outputs.stream()
+                                        .map(Port::key)
+                                        .toList());
+                            }
+                            if (!via.equals("wire")) {
+                                final Drawer restored = plan.getDrawer(drawer.getId());
+                                assertEquals(
+                                    conflict ? 0 : via.equals("buffer") ? 3 : 2,
+                                    restored.held()
+                                        .size());
+                                if (!conflict) assertEquals("aspect:ignis", restored.getResourceKey());
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         private void migration() {
