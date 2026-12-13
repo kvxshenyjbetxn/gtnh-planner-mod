@@ -3834,7 +3834,7 @@ public final class BoardSession {
             for (final Object o : list) out.add(namedArg(o));
             return out;
         }
-        if (arg instanceof final String s && (s.startsWith("item:") || s.startsWith("fluid:"))) return Resources.name(s);
+        if (arg instanceof final String s && (s.startsWith("item:") || s.startsWith("fluid:") || s.startsWith("aspect:"))) return Resources.name(s);
         return arg;
     }
 

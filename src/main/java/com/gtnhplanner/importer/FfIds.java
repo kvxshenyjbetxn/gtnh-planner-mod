@@ -17,6 +17,10 @@ public final class FfIds {
 
     private static final String CIRCUIT = "gregtech:gt.integrated_circuit";
 
+    // ARI's tokens all have the same registry name and damage. Shared plans name the
+    // aspect in the item id so recipe slots, pins, drawers and wires use the same handle.
+    public static final String ASPECT_PREFIX = "aspectrecipeindex:aspect:";
+
     private FfIds() {}
 
     /** Lowercased, trimmed, with a {@code @0} meta dropped (FF never writes it). */
@@ -89,6 +93,7 @@ public final class FfIds {
     public static String toKey(final String kind, final String id) {
         final String n = normalize(id);
         if ("fluid".equals(kind)) return "fluid:" + n;
+        if (n.startsWith(ASPECT_PREFIX)) return "aspect:" + n.substring(ASPECT_PREFIX.length());
         final int at = metaAt(n);
         return at < 0 ? "item:" + n + ":0" : "item:" + n.substring(0, at) + ":" + n.substring(at + 1);
     }

@@ -13,7 +13,8 @@
 - A damaged library slot is marked in My plans. Its original data is kept, and the other plans still open and save.
 - Pasting a selection keeps both sides of buffers, rate pins, machine settings, and complete groups.
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
-- Thaumcraft recipes now use the research and aspect costs on the selected NEI page, including recipes that require no research.
+- Arcane Worktables now use vis instead of making it. Infusion keeps each aspect separate. Both use the costs and research on the selected NEI page.
+- Shared plans keep each aspect’s wires, drawers and pinned rates separate. Older saves keep pins for a single aspect and drop pins that covered several aspects together.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - The Multi Smelter uses its 128-tick, 4 EU/t smelting recipe and shows how much power its parallel smelts draw.
 - Imported machines keep their exact EU/t budget through a save or export. If one craft needs more power than the budget allows, the machine uses and makes nothing.
@@ -25,7 +26,8 @@
 - The Chemical Plant accounts for replacement catalysts and the empty carriers it returns at the configured pipe and coil tiers.
 - A hologram card with a long name no longer stretches wide when you are not looking at it. The name gets shortened.
 - The minimap follows the selected machine and the overview settles after a section folds at the same speed across frame rates.
-- NEI recipe cards use displayed fluid amounts and chances and exclude retained Blood Magic orbs and Botania pool catalysts from rates.
+- NEI recipe cards count fluid displays in litres across GTNH 2.9. Filled buckets stay items. Blood Magic orbs and Botania pool catalysts stay out of the rates.
+- Large fluid amounts add up without overflowing. Exported plans keep the chance of each fluid output.
 - Crafting grids return the containers their selected ingredients leave behind, including buckets. The return count accounts for containers already shown by NEI.
 - The line from a hologram card now ends right on the middle of its block instead of in the air next to it.
 - Fusion controllers use their own mark for startup limits, overclocks, and compact-reactor parallels.

@@ -765,20 +765,17 @@ public final class PlanExport {
                     continue;
                 }
             }
+            final JsonObject o = resource(r);
             if (!Double.isNaN(p.getExactAmount())) {
-                // A generator's exact rate per second (its craft is a second); EU rides as a byproduct, as on the site.
-                final JsonObject o = resource(r);
+                // Generator rates and NEI fluid quantities may exceed the stack's precision.
                 o.addProperty("amount", p.amount());
                 if (r == EU) o.addProperty("byproduct", true);
-                out.add(o);
-                continue;
+            } else {
+                // The site wants a positive amount even for a retained catalyst.
+                o.addProperty("amount", Math.max(1, p.getAmount()));
+                if (!outputs && p.getAmount() <= 0) o.addProperty("consumed", false);
             }
-            // The site wants an amount above nothing; a port that is not used up (a catalyst) still counts one.
-            final int amount = Math.max(1, p.getAmount());
-            final JsonObject o = resource(r);
-            o.addProperty("amount", amount);
-            if (outputs && p.getChance() > 0 && p.getChance() < 1) o.addProperty("chance", p.getChance());
-            if (!outputs && p.getAmount() <= 0) o.addProperty("consumed", false);
+            if (outputs && p.getChance() >= 0 && p.getChance() < 1) o.addProperty("chance", p.getChance());
             out.add(o);
         }
         return out;

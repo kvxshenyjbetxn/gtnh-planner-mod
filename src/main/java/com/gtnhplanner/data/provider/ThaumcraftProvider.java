@@ -10,6 +10,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.item.ItemStack;
 
 import com.gtnewhorizons.aspectrecipeindex.common.items.ItemAspect;
 import com.gtnewhorizons.aspectrecipeindex.nei.AlchemyRecipeHandler;
@@ -29,6 +30,8 @@ import com.gtnhplanner.data.RecipeHandlerAccess;
 import com.gtnhplanner.data.Settings;
 import com.gtnhplanner.data.effect.Effects;
 import com.gtnhplanner.data.flowchart.Node;
+import com.gtnhplanner.data.flowchart.Port;
+import com.gtnhplanner.data.properties.AspectItems;
 import com.gtnhplanner.data.properties.PropertyProvider;
 import com.gtnhplanner.data.properties.RecipeProperty;
 import com.gtnhplanner.data.properties.SummaryProperty;
@@ -113,24 +116,38 @@ public class ThaumcraftProvider implements PropertyProvider {
     public boolean canCraft(final IRecipeHandler handler, final int recipeIndex) {
         final Entry entry = selected(handler, recipeIndex);
         return entry != null && entry.research.stream()
-            .allMatch(
-                key -> ThaumcraftApiHelper.isResearchComplete(
-                    Minecraft.getMinecraft()
-                        .getSession()
-                        .getUsername(),
-                    key));
+            .allMatch(this::researched);
+    }
+
+    boolean researched(final String key) {
+        return ThaumcraftApiHelper.isResearchComplete(
+            Minecraft.getMinecraft()
+                .getSession()
+                .getUsername(),
+            key);
     }
 
     @Override
     @Nonnull
     public Map<RecipeProperty<?>, Object> extract(final Node node, final IRecipeHandler handler,
         final int recipeIndex) {
-        final Map<RecipeProperty<?>, Object> props = new HashMap<>(
-            PropertyProvider.super.extract(node, handler, recipeIndex));
         final Entry entry = selected(handler, recipeIndex);
-        if (entry == null) return props;
+        if (entry == null) return PropertyProvider.super.extract(node, handler, recipeIndex);
+        // Workbench shows the cost in extras, infusion among the ingredients. Neither is another material.
+        extractSlots(node, handler, recipeIndex, AspectItems::isToken);
+        final Map<RecipeProperty<?>, Object> props = new HashMap<>();
+        int total = 0;
+        for (final Aspect aspect : entry.aspects.getAspects()) {
+            if (aspect == null) continue;
+            final int amount = entry.aspects.getAmount(aspect);
+            if (amount <= 0) continue;
+            final ItemStack token = new ItemStack(com.gtnewhorizons.aspectrecipeindex.ModItems.itemAspect, amount, 1);
+            ItemAspect.setAspect(token, aspect);
+            node.inputs.add(new Port<>(RecipePropertyAPI.ITEM, token, 1));
+            total += amount;
+        }
         props.put(VIS_COST, aspectListToPrimals(entry.aspects));
-        props.put(TOTAL_VIS, sumVis(entry.aspects));
+        props.put(TOTAL_VIS, total);
         props.put(RESEARCH_KEY, String.join(", ", entry.research));
         if (entry.components >= 0) props.put(NUM_COMPONENTS, entry.components);
         if (entry.instability > 0) props.put(INSTABILITY, entry.instability);
@@ -184,7 +201,7 @@ public class ThaumcraftProvider implements PropertyProvider {
             int items = 0;
             for (final var slot : ingredients) {
                 if (slot != null && slot.item != null
-                    && !(slot.item.getItem() instanceof ItemAspect && ItemAspect.getAspect(slot.item) != null)) items++;
+                    && !AspectItems.isToken(slot.item)) items++;
             }
             // The central item is present on the page, but is not a surrounding component.
             return items == 0 ? null : new Entry(aspects, keys, items - 1, INFUSION_INSTABILITY.getInt(row));
@@ -192,15 +209,6 @@ public class ThaumcraftProvider implements PropertyProvider {
             GtnhPlanner.LOG.debug("Cannot read ARI recipe {} on {}", index, handler.getOverlayIdentifier(), e);
             return null;
         }
-    }
-
-    private static int sumVis(final @Nullable AspectList aspects) {
-        if (aspects == null) return 0;
-        int total = 0;
-        for (final Aspect a : aspects.getAspects()) {
-            if (a != null) total += aspects.getAmount(a);
-        }
-        return total;
     }
 
     @Nonnull

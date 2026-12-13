@@ -527,6 +527,7 @@ public final class Serializer {
             }
             graph.addDrawersLoaded(loadedDrawers);
         }
+        LegacyAspects.restore(graph);
 
         // Absent from saves written before task boards existed; those load with none.
         Tasks.read(root, graph);

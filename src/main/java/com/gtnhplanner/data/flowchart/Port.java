@@ -149,17 +149,13 @@ public class Port<T> {
     }
 
     public void merge(final Port<?> other) {
-        // Exact amounts add up too (a crop listing one item twice), else the second's would be lost.
-        final double exact = Double.isNaN(exactAmount) && Double.isNaN(other.exactAmount) ? Double.NaN
-            : amount() + other.amount();
-        final int newAmount = getAmount() + other.getAmount();
-        // An amount-weighted average is undefined when there is no amount to weight by, and the NaN
-        // chance it would leave here reaches the balancer as a NaN coefficient, where it poisons a
-        // whole solve instead of failing anywhere near this line.
-        if (newAmount != 0) {
-            this.chance = (this.getAmount() * this.chance + other.getAmount() * other.chance) / newAmount;
-        }
-        type.setAmount(value, newAmount);
-        exactAmount = exact;
+        // A fluid display can hold more than a Forge stack. Weight chances by the actual
+        // amounts, keeping the old chance for a pair of zero-cost ingredients.
+        final double a = amount(), b = other.amount(), total = a + b;
+        if (total != 0) chance = (float) ((a * chance + b * other.chance) / total);
+        final long display = (long) getAmount() + other.getAmount();
+        final int capped = Math.clamp(display, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        if (display != capped || !Double.isNaN(exactAmount) || !Double.isNaN(other.exactAmount)) exactAmount = total;
+        type.setAmount(value, capped);
     }
 }

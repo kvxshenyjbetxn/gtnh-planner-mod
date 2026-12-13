@@ -2,7 +2,6 @@ package com.gtnhplanner.ui.card;
 
 import java.util.List;
 
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import com.gtnhplanner.data.MachineConfig;
@@ -141,8 +140,7 @@ public final class CardDefaults {
 
     /** "item:modid:name:meta", how a chosen machine is remembered in the node's machine name. */
     public static String itemKey(final ItemStack stack) {
-        final Object name = Item.itemRegistry.getNameForObject(stack.getItem());
-        return "item:" + name + ":" + stack.getItemDamage();
+        return com.gtnhplanner.api.RecipePropertyAPI.itemKey(stack);
     }
 
     public static boolean matches(final ItemStack stack, final String key) {
