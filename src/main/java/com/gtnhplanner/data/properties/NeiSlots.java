@@ -25,10 +25,10 @@ final class NeiSlots {
     static void add(final List<Port<?>> into, final PositionedStack slot) {
         if (slot == null || slot.item == null) return;
         final float chance = slot.getChance() / (float) PositionedStack.CHANCE_FULL;
-        // This serialized display type and its Count span the supported NEI versions.
+        // The 2.9 betas used GT's display marker. Later NEI writes its own and a long Count.
         // getFluid alone also recognizes filled containers, which remain items in a recipe.
         final NBTTagCompound tag = StackInfo.itemStackToNBT(slot.item);
-        if (tag != null && tag.hasKey("gtFluidName")) {
+        if (tag != null && (tag.hasKey("gtFluidName") || tag.hasKey("neiFluidName"))) {
             final FluidStack fluid = StackInfo.getFluid(slot.item);
             final long litres = tag.getLong("Count");
             if (fluid == null || litres <= 0) return;
