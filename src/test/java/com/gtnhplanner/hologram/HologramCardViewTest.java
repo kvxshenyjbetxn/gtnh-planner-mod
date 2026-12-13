@@ -182,8 +182,8 @@ class HologramCardViewTest {
             // The title's own width plus its left margin match the gap to the count (8 px) on its right, mirrored.
             final float left = title.x(),
                 right = count.x() - 8 - (title.x() + W.applyAsInt("Smelting") * title.scale());
-            // Shut, the first recipe icon takes the left (6 + 20 + 6); open, the card's own margin (8).
-            final int edge = open ? 8 : 32;
+            // No header icon either way: the card's own margin (8).
+            final int edge = 8;
             assertTrue(left >= edge, "open=" + open);
             assertEquals(left - edge, right, 1.0f, "open=" + open);
         }

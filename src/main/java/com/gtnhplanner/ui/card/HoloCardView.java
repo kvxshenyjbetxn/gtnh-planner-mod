@@ -533,7 +533,7 @@ public final class HoloCardView {
         final boolean full = open && !(first == null && !named && !title.isEmpty());
         final Layout l = new Layout(full);
         if (!full) {
-            final boolean bare = title.isEmpty() && first == null && tier.isEmpty() && countText.isEmpty();
+            final boolean bare = title.isEmpty() && tier.isEmpty() && countText.isEmpty();
             final List<Body> rows = new ArrayList<>();
             int inW = 0, outW = 0, more = 0;
             for (final Hologram.Recipe r : h.recipes) {
@@ -552,18 +552,31 @@ public final class HoloCardView {
             }
             final int gap = inW > 0 && outW > 0 ? 2 * MINI_SIDE_GAP + rows.get(0).arrow : 0;
             final int content = inW + gap + outW;
-            head(l, bare ? "Hologram" : title, first, tier, countText, true, true, content + 2 * PAD, m);
+            // No item in the header: one output says little when a hologram makes several.
+            head(
+                l,
+                bare && rows.isEmpty() ? "Hologram" : title,
+                null,
+                tier,
+                countText,
+                true,
+                true,
+                content + 2 * PAD,
+                m);
             if (rows.isEmpty()) return l;
-            l.hairs.add(new Hair(1, CardLayout.HEADER, l.w - 2));
+            // No title, tier or count: no header row, the recipes start at the top.
+            if (!bare) l.hairs.add(new Hair(1, CardLayout.HEADER, l.w - 2));
             final int inRight = Math.round((l.w - content) / 2f) + inW;
-            int y = CardLayout.HEADER + 5;
+            int y = bare ? PAD : CardLayout.HEADER + 5;
+            boolean firstRow = true;
             for (final Body row : rows) {
-                if (y > CardLayout.HEADER + 5) {
+                if (!firstRow) {
                     l.hairs.add(new Hair(PAD, y + 3, l.w - 2 * PAD));
                     y += 7;
                 }
                 placeRow(l, row, y, inRight, inRight + gap, m);
                 y += row.height;
+                firstRow = false;
             }
             if (more > 0) {
                 final String label = "+" + more + " more recipes";
