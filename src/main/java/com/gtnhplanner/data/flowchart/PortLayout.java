@@ -45,6 +45,7 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
     static String key(final Port<?> p) {
         final Object value = p.own();
         final String key = p.keyOf(value);
+        if (key.startsWith("aspect:")) return key;
         if (value instanceof net.minecraft.item.ItemStack s && s.hasTagCompound()) return key + s.getTagCompound();
         if (value instanceof net.minecraftforge.fluids.FluidStack s && s.tag != null) return key + s.tag;
         return key;

@@ -12,7 +12,7 @@
 - A damaged library slot is marked in My plans. Its original data is kept, and the other plans still open and save.
 - Pasting a selection keeps both sides of buffers, rate pins, machine settings, and complete groups.
 - Undoing Arrange, switching tabs, or closing the board while cards glide now keeps the correct layout and steering dots.
-- Thaumcraft recipes now use the research and aspect costs on the selected NEI page, including recipes that require no research.
+- Arcane Worktables now use vis instead of making it. Infusion keeps each aspect separate. Both use the costs and research on the selected NEI page.
 - If Undo or Redo fails to restore a plan, you can retry the same step.
 - The Multi Smelter uses its 128-tick, 4 EU/t smelting recipe and shows how much power its parallel smelts draw.
 - Imported machines keep their exact EU/t budget through a save or export. If one craft needs more power than the budget allows, the machine uses and makes nothing.

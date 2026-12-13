@@ -64,7 +64,7 @@ public final class Resources {
 
     @Nullable
     public static ItemStack item(final String key) {
-        if (!key.startsWith("item:")) return null;
+        if (!key.startsWith("item:")) return com.gtnhplanner.data.properties.AspectItems.stack(key);
         final int lastColon = key.lastIndexOf(':');
         if (lastColon <= "item:".length()) return null;
         final Object item = Item.itemRegistry.getObject(key.substring("item:".length(), lastColon));

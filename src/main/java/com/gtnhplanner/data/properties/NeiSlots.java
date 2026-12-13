@@ -44,14 +44,25 @@ final class NeiSlots {
     static PortLayout legacy(final Node n, final List<PositionedStack> ins, final PositionedStack result,
         final List<PositionedStack> extras) {
         final List<Port<?>> inputs = new ArrayList<>(), outputs = new ArrayList<>();
-        if (ins != null)
-            for (final PositionedStack slot : ins) if (slot != null && slot.item != null && slot.item.stackSize > 0)
-                inputs.add(new Port<>(RecipePropertyAPI.ITEM, slot.item.copy(), 1));
+        boolean aspectSeen = false;
+        if (ins != null) for (final PositionedStack slot : ins) {
+            if (slot == null || slot.item == null || slot.item.stackSize <= 0) continue;
+            final var stack = slot.item.copy();
+            // Old unkeyed saves folded every aspect into one input. Keep its place without assigning
+            // a wire or pin meant for the combined cost to the first aspect on today's page.
+            if (AspectItems.isToken(stack)) {
+                if (aspectSeen) continue;
+                aspectSeen = true;
+                stack.setTagCompound(null);
+            }
+            inputs.add(new Port<>(RecipePropertyAPI.ITEM, stack, 1));
+        }
         if (result != null && result.item != null)
             outputs.add(new Port<>(RecipePropertyAPI.ITEM, result.item.copy(), 1));
+        if (extras == null || extras.isEmpty()) return PortLayout.aggregated(inputs, outputs);
         final boolean override = NEIClientConfig.getSetting(NEIPlanConfig.ConfigBurnableOverride.KEY)
             .getIntValue(NEIPlanConfig.ConfigBurnableOverride.OFF) == NEIPlanConfig.ConfigBurnableOverride.ON;
-        if (extras != null) for (final PositionedStack slot : extras) {
+        for (final PositionedStack slot : extras) {
             if (slot == null || slot.item == null) continue;
             final String side = override ? n.machineConfig.getString(Settings.BURNABLE_OVERRIDE.key())
                 : TileEntityFurnace.getItemBurnTime(slot.item) <= 0 ? "OUT" : "OFF";

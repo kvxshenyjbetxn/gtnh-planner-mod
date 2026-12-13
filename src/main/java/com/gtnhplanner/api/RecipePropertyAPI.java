@@ -17,6 +17,7 @@ import com.gtnhplanner.Compat;
 import com.gtnhplanner.client.GuiHelper;
 import com.gtnhplanner.client.IngredientColors;
 import com.gtnhplanner.client.PlannerColors;
+import com.gtnhplanner.data.properties.AspectItems;
 import com.gtnhplanner.data.properties.PropertyProvider;
 import com.gtnhplanner.data.properties.RecipeProperty;
 import com.gtnhplanner.data.properties.ResourceProperty;
@@ -43,10 +44,7 @@ public final class RecipePropertyAPI {
         .hashCodeExtractor(
             s -> 31 * s.getItem()
                 .hashCode() + s.getItemDamage())
-        .keyExtractor(
-            stack -> "item:" + net.minecraft.item.Item.itemRegistry.getNameForObject(stack.getItem())
-                + ":"
-                + stack.getItemDamage())
+        .keyExtractor(RecipePropertyAPI::itemKey)
         .copier(ItemStack::copy)
         .displayStackProvider(stack -> stack)
         .colorProvider(IngredientColors::itemColor)
@@ -110,8 +108,20 @@ public final class RecipePropertyAPI {
         .arrowColor(0xFF000000 | Energy.AMBER)
         .build();
 
+    public static String itemKey(final ItemStack stack) {
+        final String aspect = AspectItems.key(stack);
+        return aspect != null ? aspect
+            : "item:" + net.minecraft.item.Item.itemRegistry.getNameForObject(stack.getItem())
+                + ":"
+                + stack.getItemDamage();
+    }
+
     private static boolean itemsMatch(final ItemStack a, final ItemStack b) {
         if (a.getItem() == null || b.getItem() == null) return false;
+        if (AspectItems.isToken(a) || AspectItems.isToken(b)) {
+            final String key = AspectItems.key(a);
+            return key != null && key.equals(AspectItems.key(b));
+        }
         if (a.isItemEqual(b)) return true;
         final int[] idsA = OreDictionary.getOreIDs(a);
         final int[] idsB = OreDictionary.getOreIDs(b);
