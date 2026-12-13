@@ -84,7 +84,7 @@ public final class Resources {
         final ItemStack item = item(key);
         if (item != null) {
             try {
-                return item.getDisplayName();
+                return com.gtnhplanner.data.properties.AspectItems.displayName(item);
             } catch (final RuntimeException e) {
                 return key;
             }

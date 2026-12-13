@@ -675,6 +675,10 @@ public class Graph {
         return edges.values();
     }
 
+    public boolean compatibleAspects(Edge edge) {
+        return LegacyAspects.compatible(this, edge);
+    }
+
     public void addEdge(final Edge edge) {
         // A source-port/target-port pair carries at most one edge: re-wiring it replaces the
         // existing edge instead of stacking a duplicate.

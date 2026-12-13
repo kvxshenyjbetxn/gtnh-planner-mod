@@ -46,15 +46,7 @@ public final class TaskLook {
      * must be.
      */
     public static String fitWords(final String s, final int maxWidth) {
-        if (Hyb.width(s) <= maxWidth) return s;
-        String out = "";
-        for (final String w : s.split(" ")) {
-            if (w.isEmpty()) continue;
-            final String next = out.isEmpty() ? w : out + " " + w;
-            if (Hyb.width(next + "...") > maxWidth) break;
-            out = next;
-        }
-        return out.isEmpty() ? Hyb.fit(s, maxWidth) : out + "...";
+        return Hyb.fitWords(s, maxWidth);
     }
 
     /** A disc {@code d} across, in whole steps of the space it is drawn in. */

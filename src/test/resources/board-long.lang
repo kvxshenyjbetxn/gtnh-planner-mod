@@ -1,0 +1,21 @@
+# Deliberately wider than English for the 330 px board.
+gtnhplanner.board.bar.share=Share the current production plan with other players
+gtnhplanner.board.bar.share_tip=Share a copy of the current production plan with another player
+gtnhplanner.board.bar.plans=Browse all my saved production plans
+gtnhplanner.board.share.copy=Copy this entire production plan to the clipboard
+gtnhplanner.board.share.chat=Share a copy with other players in game chat
+gtnhplanner.board.share.export=Export the current production plan to a file
+gtnhplanner.board.share.picture=Take a picture of this production plan
+gtnhplanner.board.share.sent=Shared a copy of the production plan '%s' with other players
+gtnhplanner.board.setting.coil=Heating coil installed in this machine
+gtnhplanner.board.machine.empty=This machine has no additional settings that you can adjust here
+gtnhplanner.board.machine.formulas=How this machine's production is calculated
+gtnhplanner.board.solve.unconnected=The %s drawer already has a rate set, but it has no wires connecting it to a machine
+gtnhplanner.board.solve.no_pin=There is nothing to calculate yet. Set a rate on a drawer or choose how many machines should run.
+gtnhplanner.board.solve.shortfall=Of %3$s requested, %1$s receives only %2$s.
+gtnhplanner.board.machine.hatch=Total amperage that the energy hatches connected to this machine can supply
+gtnhplanner.board.count.empty=Leave this field empty to allow the planner to decide how many machines should run
+gtnhplanner.board.power.next=Next improvement in machine performance
+gtnhplanner.board.power.none=Adding more energy hatch amperage will not improve the recipe further
+gtnhplanner.board.machine.demand=Total demand of all the machines required for this recipe
+gtnhplanner.board.power.shared=Across all recipes that share the installed machines on this production card.

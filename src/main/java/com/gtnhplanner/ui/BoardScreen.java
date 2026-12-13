@@ -1,5 +1,7 @@
 package com.gtnhplanner.ui;
 
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -24,6 +26,7 @@ import com.gtnhplanner.ui.card.PortSlot;
 import com.gtnhplanner.ui.card.RecipeCard;
 import com.gtnhplanner.ui.drawer.DrawerCard;
 import com.gtnhplanner.ui.library.LibraryView;
+import com.gtnhplanner.ui.popup.PickList;
 import com.gtnhplanner.ui.popup.Popup;
 import com.gtnhplanner.ui.popup.Tip;
 import com.gtnhplanner.ui.power.PowerPicker;
@@ -103,28 +106,21 @@ public final class BoardScreen extends ModularScreen {
             picker.setEnabled(true);
         };
         session.setPowerPickerOpener(openPicker);
-        toolbar.key(
-            0,
-            named(parts, "nonrecipe", boltKey("Non-recipe machines: generators, turbines, boilers, reactors", () -> {
-                // The key opens the picker and closes it again.
-                if (picker.isEnabled()) {
-                    com.gtnhplanner.ui.sound.Sfx.CLOSE.play();
-                    picker.setEnabled(false);
-                } else openPicker.run();
-            })),
-            Hyb.width(BOLT_LABEL) + 22,
-            18);
+        toolbar.key(0, named(parts, "nonrecipe", boltKey(tr("bar.machines"), () -> {
+            // The key opens the picker and closes it again.
+            if (picker.isEnabled()) {
+                com.gtnhplanner.ui.sound.Sfx.CLOSE.play();
+                picker.setEnabled(false);
+            } else openPicker.run();
+        })), Hyb.width(boltLabel()) + 22, 18);
         toolbar.key(
             1,
-            named(parts, "undo", iconKey(Picture.UNDO, session::canUndo, "Undo (Ctrl+Z)", session::undo)),
+            named(parts, "undo", iconKey(Picture.UNDO, session::canUndo, tr("bar.undo"), session::undo)),
             18,
             18);
         toolbar.key(
             1,
-            named(
-                parts,
-                "redo",
-                iconKey(Picture.REDO, session::canRedo, "Redo (Ctrl+Shift+Z or Ctrl+Y)", session::redo)),
+            named(parts, "redo", iconKey(Picture.REDO, session::canRedo, tr("bar.redo"), session::redo)),
             18,
             18);
         toolbar.key(
@@ -132,22 +128,17 @@ public final class BoardScreen extends ModularScreen {
             named(
                 parts,
                 "arrange",
-                key(
-                    canvas::arrangeLabel,
-                    () -> true,
-                    "Auto-arrange the plan (press again to stop)",
-                    fit("Arrange"),
-                    canvas::arrange)),
-            () -> canvas.arranging() ? fit("Arranging 100%", "Stopping") : fit("Arrange"),
-            () -> canvas.arranging() ? tight("Stopping", "100%") : tight("Arrange"));
+                key(canvas::arrangeLabel, () -> true, tr("bar.arrange_tip"), fit(tr("bar.arrange")), canvas::arrange)),
+            () -> canvas.arranging() ? fit(tr("bar.arranging", "100%"), tr("bar.stopping")) : fit(tr("bar.arrange")),
+            () -> canvas.arranging() ? tight(tr("bar.stopping"), "100%") : tight(tr("bar.arrange")));
         toolbar.key(
             2,
             named(
                 parts,
                 "fit",
-                key(() -> "Fit", () -> true, "Zoom to fit the whole plan", fit("Fit"), canvas::frameAll)),
-            fit("Fit"),
-            tight("Fit"));
+                key(() -> tr("bar.fit"), () -> true, tr("bar.fit_tip"), fit(tr("bar.fit")), canvas::frameAll)),
+            fit(tr("bar.fit")),
+            tight(tr("bar.fit")));
         toolbar.key(
             3,
             named(
@@ -156,7 +147,7 @@ public final class BoardScreen extends ModularScreen {
                 key(
                     session::rateKeyLabel,
                     () -> true,
-                    "Rate unit: per tick, second, minute or hour, or EU for the energy each item cost",
+                    tr("bar.unit"),
                     fit("/t", "/s", "/min", "/hr", "EU"),
                     () -> session.stepRateKey(1),
                     session::stepRateKey)),
@@ -168,46 +159,64 @@ public final class BoardScreen extends ModularScreen {
                 parts,
                 "power",
                 key(
-                    () -> session.powerKey() == BoardSession.PowerKey.EU ? "EU/t" : "Amps",
+                    () -> session.powerKey() == BoardSession.PowerKey.EU ? "EU/t" : tr("bar.amps"),
                     () -> true,
-                    "Show power as EU/t, or as amps at each machine's tier",
-                    fit("EU/t", "Amps"),
+                    tr("bar.power"),
+                    fit("EU/t", tr("bar.amps")),
                     session::togglePowerKey,
                     step -> session.togglePowerKey())),
-            fit("EU/t", "Amps"),
-            tight("EU/t", "Amps"));
-        // Peak or average power is the overview's own key, on its machines' heading. At the far right, a group of its
-        // own: the annotations key opens the empty board's menu under it (sticky note, box, arrow), what it adds
-        // landing
-        // in the middle of the view.
-        toolbar.key(
-            4,
-            named(parts, "annotate", iconKey(Picture.PENCIL, () -> true, "Add a sticky note, box or arrow", () -> {
-                final IWidget key = parts.get("annotate");
-                canvas.openBoardMenuAt(key.getArea().x, key.getArea().y + key.getArea().height + 2);
-            })),
-            18,
-            18);
+            fit("EU/t", tr("bar.amps")),
+            tight("EU/t", tr("bar.amps")));
+        toolbar.key(3, named(parts, "glance", iconKey(Picture.CARD, () -> true, BoardText.tr("glance.help"), () -> {
+            final IWidget button = parts.get("glance");
+            final List<PickList.Entry> modes = new ArrayList<>();
+            final String[] labels = { BoardText.tr("glance.count"), BoardText.tr("glance.peak"),
+                BoardText.tr("glance.average") };
+            for (int i = 0; i < labels.length; i++) {
+                final int mode = i;
+                modes.add(
+                    new PickList.Entry(
+                        null,
+                        labels[i],
+                        "",
+                        Hyb.INK,
+                        (PlannerSettings.glancePower() ? session.peakPower() ? 1 : 2 : 0) == i,
+                        () -> {
+                            if (mode != 0 && session.peakPower() != (mode == 1)) session.togglePeakPower();
+                            PlannerSettings.setGlancePower(mode != 0);
+                        }));
+            }
+            Popup.open(
+                panel,
+                PickList.popup("gtnhplanner_glance", BoardText.tr("glance.label"), modes, false, 120),
+                button.getArea().x,
+                button.getArea().y + button.getArea().height + 2);
+        })), 18, 18);
+        // The annotations key opens the empty board's menu, adding at the middle of the view.
+        toolbar.key(4, named(parts, "annotate", iconKey(Picture.PENCIL, () -> true, tr("bar.annotate"), () -> {
+            final IWidget key = parts.get("annotate");
+            canvas.openBoardMenuAt(key.getArea().x, key.getArea().y + key.getArea().height + 2);
+        })), 18, 18);
         // Plans (the library on My plans), then Share (the copies). Short of room the two show only their pictures,
         // as settings and help do (TopBar); their tips lead with their names.
-        topBar.key(0, named(parts, "plans", pictureKey("Plans", Picture.PLANS, "Plans: all your plans", () -> {
+        topBar.key(0, named(parts, "plans", pictureKey(tr("bar.plans"), Picture.PLANS, tr("bar.plans_tip"), () -> {
             if (library.open) {
                 library.set(false);
                 return;
             }
             library.set(true);
-        })), () -> fit("Plans"), () -> TopBar.PICTURE_W);
+        })), () -> fit(tr("bar.plans")), () -> TopBar.PICTURE_W);
         topBar.key(
             0,
             named(
                 parts,
                 "share",
                 pictureKey(
-                    "Share",
+                    tr("bar.share"),
                     Picture.SHARE,
-                    "Share: send a copy of this plan",
+                    tr("bar.share_tip"),
                     () -> openShare(panel, session, canvas, parts.get("share")))),
-            () -> fit("Share"),
+            () -> fit(tr("bar.share")),
             () -> TopBar.PICTURE_W);
         topBar.key(
             1,
@@ -217,15 +226,12 @@ public final class BoardScreen extends ModularScreen {
                 iconKey(
                     Picture.GEAR,
                     () -> true,
-                    "Settings",
+                    tr("bar.settings"),
                     () -> com.gtnhplanner.ui.popup.SettingsPanel.open(panel))),
             TopBar.PICTURE_W);
         topBar.key(
             1,
-            named(
-                parts,
-                "help",
-                iconKey(Picture.HELP, () -> true, "Help: the tour, and every control", () -> openHelp(panel, parts))),
+            named(parts, "help", iconKey(Picture.HELP, () -> true, tr("bar.help"), () -> openHelp(panel, parts))),
             TopBar.PICTURE_W);
 
         final Flow column = Flow.column()
@@ -392,12 +398,12 @@ public final class BoardScreen extends ModularScreen {
         final IWidget key) {
         final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = new ArrayList<>();
         final int slot = session.activeSlot();
-        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Copy plan code", () -> session.copyPlan(slot)));
-        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Share in game chat", () -> session.shareInChat(slot)));
-        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of("Export plan file", session::exportPlanFile));
+        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.copy"), () -> session.copyPlan(slot)));
+        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.chat"), () -> session.shareInChat(slot)));
+        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.export"), session::exportPlanFile));
         rows.add(
             com.gtnhplanner.ui.popup.PickList.Entry
-                .of("Screenshot...", () -> com.gtnhplanner.ui.popup.ScreenshotPanel.open(panel, session, canvas)));
+                .of(tr("share.picture"), () -> com.gtnhplanner.ui.popup.ScreenshotPanel.open(panel, session, canvas)));
         com.gtnhplanner.ui.popup.Popup.open(
             panel,
             com.gtnhplanner.ui.popup.PickList.popup("gtnhplanner_share_menu", null, rows, false, 0),
@@ -411,15 +417,15 @@ public final class BoardScreen extends ModularScreen {
         rows.add(
             new com.gtnhplanner.ui.popup.PickList.Entry(
                 null,
-                "Take the tour",
-                "3 minutes",
+                tr("bar.tour"),
+                tr("bar.tour_time"),
                 Hyb.INK,
                 false,
                 com.gtnhplanner.ui.tutorial.Tutorial::start));
         rows.add(
             new com.gtnhplanner.ui.popup.PickList.Entry(
                 null,
-                "Controls and shortcuts",
+                tr("bar.controls"),
                 "",
                 Hyb.INK,
                 false,
@@ -605,21 +611,23 @@ public final class BoardScreen extends ModularScreen {
     }
 
     /** The non-recipe machines key's name, beside its bolt while the bar has room for it. */
-    private static final String BOLT_LABEL = "Non-recipe";
+    private static String boltLabel() {
+        return tr("bar.nonrecipe");
+    }
 
     /**
      * The non-recipe machines key: the power wing's amber bolt, then its name; the bolt alone when the bar is tight
      * (its tip names it).
      */
     private static ButtonWidget<?> boltKey(final String tooltip, final Runnable action) {
-        final ButtonWidget<?> button = key(() -> "", () -> true, tooltip, Hyb.width(BOLT_LABEL) + 22, action);
+        final ButtonWidget<?> button = key(() -> "", () -> true, tooltip, Hyb.width(boltLabel()) + 22, action);
         button.overlay((IDrawable) (ctx, x, y, w, h, theme) -> {
-            if (w < Hyb.width(BOLT_LABEL) + 22) {
+            if (w < Hyb.width(boltLabel()) + 22) {
                 PowerPicker.bolt(x + (w - 7) / 2, y + (h - 12) / 2, 0xFFFCD34D);
                 return;
             }
             PowerPicker.bolt(x + 6, y + (h - 12) / 2, 0xFFFCD34D);
-            Hyb.text(BOLT_LABEL, x + 16, y + (h - 8) / 2f, Hyb.INK);
+            Hyb.text(boltLabel(), x + 16, y + (h - 8) / 2f, Hyb.INK);
         });
         return button;
     }
@@ -631,7 +639,7 @@ public final class BoardScreen extends ModularScreen {
 
     /** As {@link #fit}, as the keys sit when the bar is tight: less padding. */
     private static int tight(final String... labels) {
-        return widest(labels) + 8;
+        return Math.min(46, widest(labels) + 8);
     }
 
     private static int widest(final String... labels) {
@@ -647,7 +655,7 @@ public final class BoardScreen extends ModularScreen {
     private static String fitted(final String label, final int room) {
         if (Hyb.width(label) <= room) return label;
         final int space = label.lastIndexOf(' ');
-        return space < 0 ? label : label.substring(space + 1);
+        return Hyb.fit(space < 0 ? label : label.substring(space + 1), room);
     }
 
     /** The pictures drawn on the small keys, from {@link Icons}. */
@@ -657,6 +665,7 @@ public final class BoardScreen extends ModularScreen {
         GEAR,
         HELP,
         PENCIL,
+        CARD,
         PLANS,
         SHARE
     }
@@ -696,6 +705,7 @@ public final class BoardScreen extends ModularScreen {
                 // The one picture in a colour of its own.
                 case GEAR -> Icons.gear(at[0], at[1], c);
                 case HELP -> Icons.help(at[0], at[1], c);
+                case CARD -> Icons.card(at[0], at[1], c);
                 case PENCIL -> Icons.pencil(at[0], at[1], c);
                 case PLANS -> Icons.plans(at[0], at[1], c);
                 case SHARE -> Icons.share(at[0], at[1], c);

@@ -1,10 +1,14 @@
 package com.gtnhplanner.ui.card;
 
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import com.gtnhplanner.api.RecipePropertyAPI;
 import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.data.effect.EffectResult;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.provider.GTKeys;
+import com.gtnhplanner.machines.web.Tiers;
+import com.gtnhplanner.ui.BoardText;
 import com.gtnhplanner.ui.popup.Tip;
 import com.gtnhplanner.ui.theme.Fmt;
 import com.gtnhplanner.ui.theme.Hyb;
@@ -33,7 +37,7 @@ final class PowerPanel {
 
     /** What the panel shows, worked out once per model. */
     record Facts(int amps, String tier, long volt, Double budget, Run now, Integer nextAmps, Run next, int overclocks,
-        int perfect, double machines, double demand, boolean shared) {}
+        int perfect, double machines, double demand, boolean shared, String glass) {}
 
     private PowerPanel() {}
 
@@ -88,11 +92,27 @@ final class PowerPanel {
             final int halvings = Math.max(0, (int) Math.round(Math.log(faster) / Math.log(2)));
             perfect = Math.max(0, Math.min(overclocks, halvings - overclocks));
         }
-        return new Facts(m.amps, m.tier, volt, budget, now, nextAmps, next, overclocks, perfect, m.machines, demand, shared);
+        return new Facts(m.amps, m.tier, volt, budget, now, nextAmps, next, overclocks, perfect, m.machines, demand, shared, glass(m, budget));
+    }
+
+    private static String glass(CardModel m, Double budget) {
+        if (budget != null) return null;
+        final var recipe = com.gtnhplanner.machines.game.WebEffect.recipe(m.node);
+        return recipe == null ? null
+            : minimumGlass(com.gtnhplanner.machines.game.WebCards.handlerId(m.node, recipe), m.tier);
+    }
+
+    // GT GlassTier registers continuous grades from HV through UXV. Every hatch on this card
+    // shares the configured voltage tier. Neither amps nor overclocks raise getTierForStructure().
+    static String minimumGlass(String handler, String tier) {
+        if (!"large-fluid-extractor".equals(handler) || !Tiers.isName(tier)) return null;
+        final int required = Math.max(Tiers.index("HV"), Tiers.index(tier));
+        return required > Tiers.index("UXV") ? "" : Tiers.at(required);
     }
 
     static int height(final Facts f) {
-        return PAD + 12 + 14 + 4 + 34 + 5 + (f.nextAmps() != null ? 12 + 30 + 44 : 14) + 5 + 18 + PAD;
+        return (f.glass() == null ? 0
+            : 12) + PAD + 12 + 14 + 4 + 34 + 5 + (f.nextAmps() != null ? 12 + 30 + 44 : 14) + 5 + 18 + PAD;
     }
 
     private static String amps(final double a) {
@@ -132,13 +152,13 @@ final class PowerPanel {
         Tip.beginPanel();
         Tip.chrome(x, y, w, h);
         int ty = y + PAD;
-        Hyb.text("Power input", left, ty, Tip.TITLE);
+        Hyb.text(tr("power.input"), left, ty, Tip.TITLE);
         ty += 12;
         // 4A x [EV] = 8,192 EU/t ........ 2 [EV] hatches (2A each)
         if (f.budget() != null) {
-            Hyb.text("Power budget: " + f.budget() + " EU/t", left, ty, Tip.TITLE);
+            Hyb.text(tr("power.budget", f.budget()), left, ty, Tip.TITLE);
         } else {
-            sentence(
+            final float end = sentence(
                 left,
                 ty,
                 Tip.TITLE,
@@ -146,42 +166,54 @@ final class PowerPanel {
                 "@" + f.tier(),
                 "= " + Fmt.power(f.volt() * f.amps()) + " EU/t");
             final int hatchAmps = f.amps() == 1 ? 1 : 2;
-            final String hatches = Fmt.compact((double) f.amps() / hatchAmps), each = "(" + hatchAmps + "A each)";
-            final String noun = f.amps() <= hatchAmps ? "hatch" : "hatches";
-            final int hw = sentenceWidth(hatches, "@" + f.tier(), noun) + 3 + Hyb.width(each);
-            final float hx = sentence(right - hw, ty, Tip.TEXT, hatches, "@" + f.tier(), noun);
-            Hyb.text(each, hx, ty, Tip.SUBTLE);
+            final String hatches = Fmt.compact((double) f.amps() / hatchAmps), each = tr("power.each", hatchAmps);
+            final String noun = f.amps() <= hatchAmps ? tr("power.hatch") : tr("power.hatches");
+            final int hw = sentenceWidth(hatches, "@" + f.tier(), noun);
+            final boolean showEach = right - end >= hw + 6 + Hyb.width(each);
+            final int start = right - hw - (showEach ? 3 + Hyb.width(each) : 0);
+            if (start >= end) {
+                final float hx = sentence(start, ty, Tip.TEXT, hatches, "@" + f.tier(), noun);
+                if (showEach) Hyb.text(each, hx, ty, Tip.SUBTLE);
+            }
         }
         ty += 14;
+        if (f.glass() != null) {
+            final String hint = f.glass()
+                .isEmpty() ? BoardText.tr("glass.unavailable") : BoardText.tr("glass.minimum", f.glass());
+            Hyb.text(Hyb.fit(hint, cw), left, ty, Tip.TITLE);
+            ty += 12;
+        }
         // The stats, two columns between rules.
         Hyb.rect(left, ty, cw, 1, Tip.RULE);
         ty += 4;
         final Run now = f.now();
-        final String[][] stats = { { "Overclocks", overclockText(f) },
-            { "Parallels", Integer.toString(now.parallels()) }, { "Time / recipe", seconds(now.duration()) },
-            { "Recipes / second", Fmt.compact(now.runsPerSecond()) },
-            { "EU / recipe", Fmt.power(now.eut() * now.duration()) }, { "Draw", Fmt.power(now.eut()) + " EU/t" } };
+        final String[][] stats = { { tr("power.overclocks"), overclockText(f) },
+            { tr("power.parallels"), Integer.toString(now.parallels()) }, { tr("power.time"), seconds(now.duration()) },
+            { tr("power.rate"), Fmt.compact(now.runsPerSecond()) },
+            { tr("power.cost"), Fmt.power(now.eut() * now.duration()) },
+            { tr("power.draw"), Fmt.power(now.eut()) + " EU/t" } };
         final int colW = (cw - 12) / 2;
         for (int i = 0; i < stats.length; i++) {
             final int cx = left + (i % 2) * (colW + 12), cy = ty + (i / 2) * 11;
-            Hyb.text(stats[i][0], cx, cy, Tip.SUBTLE);
+            Hyb.text(Hyb.fit(stats[i][0], colW - Hyb.width(stats[i][1]) - 4), cx, cy, Tip.SUBTLE);
             Hyb.textRight(stats[i][1], cx + colW, cy, Tip.TITLE);
         }
         ty += 3 * 11 + 1;
         Hyb.rect(left, ty, cw, 1, Tip.RULE);
         ty += 5;
         if (f.budget() != null) {
-            Hyb.text("Edit tier or amps to use hatches", left, ty, Tip.TEXT);
+            Hyb.text(Hyb.fitWords(tr("power.edit"), cw), left, ty, Tip.TEXT);
             ty += 14;
         } else if (f.nextAmps() == null) {
-            Hyb.text("Next improvement", left, ty, Tip.TITLE);
-            Hyb.textRight("none: more amps buy nothing", right, ty, Tip.SUBTLE);
+            final String title = Hyb.fitWords(tr("power.next"), cw / 2 - 3);
+            Hyb.text(title, left, ty, Tip.TITLE);
+            Hyb.textRight(Hyb.fitWords(tr("power.none"), cw - Hyb.width(title) - 6), right, ty, Tip.SUBTLE);
             ty += 14;
         } else {
             final Run next = f.next();
-            Hyb.text("Next improvement", left, ty, Tip.TITLE);
             final String plus = "+" + amps(f.nextAmps() - f.amps());
             final int pw = sentenceWidth(plus, "@" + f.tier());
+            Hyb.text(Hyb.fitWords(tr("power.next"), cw - pw - 6), left, ty, Tip.TITLE);
             sentence(right - pw, ty, Tip.TITLE, plus, "@" + f.tier());
             ty += 12;
             // What the step buys, before and after.
@@ -190,16 +222,23 @@ final class PowerPanel {
                 left,
                 ty,
                 boxW,
-                "Output",
-                "recipes/s",
+                tr("power.output"),
+                tr("power.per_second"),
                 Fmt.compact(now.runsPerSecond()),
                 Fmt.compact(next.runsPerSecond()));
-            box(left + boxW + 4, ty, boxW, "Time", "per recipe", seconds(now.duration()), seconds(next.duration()));
+            box(
+                left + boxW + 4,
+                ty,
+                boxW,
+                tr("power.duration"),
+                tr("power.per_recipe"),
+                seconds(now.duration()),
+                seconds(next.duration()));
             box(
                 left + 2 * (boxW + 4),
                 ty,
                 cw - 2 * (boxW + 4),
-                "Draw",
+                tr("power.draw"),
                 "EU/t",
                 Fmt.power(now.eut()),
                 Fmt.power(next.eut()));
@@ -209,20 +248,17 @@ final class PowerPanel {
         }
         Hyb.rect(left, ty, cw, 1, Tip.RULE);
         ty += 5;
-        Hyb.text("Demand for this card", left, ty, Tip.SUBTLE);
-        Hyb.textRight(Fmt.power(f.demand()) + " EU/t", right, ty, Tip.TITLE);
-        Hyb.text(
-            f.shared() ? "All recipes, across the required machines." : "Across the required machines.",
-            left,
-            ty + 10,
-            Tip.SUBTLE);
+        final String demand = Fmt.power(f.demand()) + " EU/t";
+        Hyb.text(Hyb.fitWords(tr("machine.demand"), cw - Hyb.width(demand) - 6), left, ty, Tip.SUBTLE);
+        Hyb.textRight(demand, right, ty, Tip.TITLE);
+        Hyb.text(Hyb.fitWords(f.shared() ? tr("power.shared") : tr("power.required"), cw), left, ty + 10, Tip.SUBTLE);
         Tip.endPanel();
     }
 
     private static String overclockText(final Facts f) {
-        if (f.overclocks() == 0) return "none";
+        if (f.overclocks() == 0) return tr("power.zero");
         if (f.perfect() == 0) return Integer.toString(f.overclocks());
-        return f.perfect() + " perfect, " + (f.overclocks() - f.perfect());
+        return tr("power.perfect", f.perfect(), f.overclocks() - f.perfect());
     }
 
     /** A before-and-after box: what it is, then "a -> b". */
@@ -230,9 +266,10 @@ final class PowerPanel {
         final String before, final String after) {
         Hyb.rect(x, y, w, 26, Tip.RULE);
         Hyb.rect(x + 1, y + 1, w - 2, 24, Hyb.SHADOW);
-        final int lw = Hyb.width(label) + 3 + Hyb.width(unit);
-        Hyb.text(label, x + (w - lw) / 2f, y + 3, Tip.SUBTLE);
-        Hyb.text(unit, x + (w - lw) / 2f + Hyb.width(label) + 3, y + 3, 0xFF6F737C);
+        final String caption = Hyb.fit(label, w - 7 - Hyb.width(unit));
+        final int lw = Hyb.width(caption) + 3 + Hyb.width(unit);
+        Hyb.text(caption, x + (w - lw) / 2f, y + 3, Tip.SUBTLE);
+        Hyb.text(unit, x + (w - lw) / 2f + Hyb.width(caption) + 3, y + 3, 0xFF6F737C);
         final int bw = Hyb.width(before), aw = Hyb.width(after), total = bw + 4 + 7 + 4 + aw;
         final float vx = x + (w - total) / 2f;
         Hyb.text(before, vx, y + 14, Tip.TITLE);
@@ -257,10 +294,10 @@ final class PowerPanel {
             .eut() / f.volt() : 0;
         final float ps = (float) Math.min(1, supplied / next), pd = (float) Math.min(1, draw / next);
         Hyb.text("0A", x, y, Tip.SUBTLE);
-        final String nextLabel = amps(next) + " next";
+        final String nextLabel = tr("power.next_amps", amps(next));
         Hyb.textRight(nextLabel, x + w, y, Tip.TITLE);
         final int barY = y + 22;
-        label(amps(supplied) + " supplied", x, w, ps, y + 11, barY);
+        label(tr("power.supplied", amps(supplied)), x, w, ps, y + 11, barY);
         // The bar: a dark well, filled to the supply.
         Hyb.rect(x, barY, w, 7, 0xFF111317);
         Hyb.rect(x + 1, barY + 1, w - 2, 5, Hyb.SHADOW);
@@ -269,7 +306,7 @@ final class PowerPanel {
         tick(x + 1 + (w - 2) * ps, barY - 2, 11);
         tick(x + 1 + (w - 2) * pd, barY + 1, 8);
         tick(x + w - 2, barY - 2, 11);
-        final String drawLabel = amps(draw) + " draw";
+        final String drawLabel = tr("power.draw_amps", amps(draw));
         final float dx = x + pd * w - pd * Hyb.width(drawLabel);
         Hyb.rect(x + 1 + (w - 2) * pd, barY + 8, 1, 3, Hyb.MUTED);
         Hyb.text(drawLabel, dx, barY + 12, Tip.TEXT);
@@ -296,9 +333,9 @@ final class PowerPanel {
     /** The amps chip's rows: the wheel's only while "Scroll changes values" is on. */
     private static String[][] ampRows() {
         return com.gtnhplanner.ui.PlannerSettings.scrollChangesValues()
-            ? new String[][] { { "Type amps", "Click" }, { "-1", "Right click" }, { "+1 / -1", "Wheel" },
-                { "+10 / -10", "Ctrl+Wheel" }, { "×4 or ÷4", "Shift+Wheel" } }
-            : new String[][] { { "Type amps", "Click" }, { "-1", "Right click" } };
+            ? new String[][] { { tr("power.type"), tr("power.click") }, { "-1", tr("power.right") },
+                { "+1 / -1", tr("power.wheel") }, { "+10 / -10", "Ctrl+Wheel" }, { "×4 or ÷4", "Shift+Wheel" } }
+            : new String[][] { { tr("power.type"), tr("power.click") }, { "-1", tr("power.right") } };
     }
 
     static void drawGuide(final int x, final int y, final RecipeCard.Part on) {
@@ -308,23 +345,25 @@ final class PowerPanel {
         int ty = y + PAD;
         final String[][] ampRows = ampRows();
         if (on == RecipeCard.Part.AMPS) Hyb.rect(x + PAD, ty, 1, 12 + ampRows.length * LINE - 2, Tip.SUBTLE);
-        Hyb.text("Amps", left, ty, Tip.TITLE);
+        Hyb.text(tr("bar.amps"), left, ty, Tip.TITLE);
         ty += 12;
         for (final String[] r : ampRows) {
-            Hyb.text(r[0], left, ty, Tip.SUBTLE);
-            Hyb.textRight(r[1], right, ty, Tip.TITLE);
+            final String action = Hyb.fit(r[1], right - left - 36);
+            Hyb.text(Hyb.fit(r[0], right - left - Hyb.width(action) - 4), left, ty, Tip.SUBTLE);
+            Hyb.textRight(action, right, ty, Tip.TITLE);
             ty += LINE;
         }
         ty += 6;
         final boolean wheel = com.gtnhplanner.ui.PlannerSettings.scrollChangesValues();
-        final String[][] tierRows = { { "Up", wheel ? "Click, wheel up" : "Click" },
-            { "Down", wheel ? "Right click, wheel down" : "Right click" } };
+        final String[][] tierRows = { { tr("machine.up"), wheel ? tr("power.up") : tr("power.click") },
+            { tr("machine.down"), wheel ? tr("power.down") : tr("power.right") } };
         if (on == RecipeCard.Part.TIER) Hyb.rect(x + PAD, ty, 1, 12 + tierRows.length * LINE - 2, Tip.SUBTLE);
-        Hyb.text("Tier", left, ty, Tip.TITLE);
+        Hyb.text(tr("machine.tier"), left, ty, Tip.TITLE);
         ty += 12;
         for (final String[] r : tierRows) {
-            Hyb.text(r[0], left, ty, Tip.SUBTLE);
-            Hyb.textRight(r[1], right, ty, Tip.TITLE);
+            final String action = Hyb.fit(r[1], right - left - 36);
+            Hyb.text(Hyb.fit(r[0], right - left - Hyb.width(action) - 4), left, ty, Tip.SUBTLE);
+            Hyb.textRight(action, right, ty, Tip.TITLE);
             ty += LINE;
         }
         Tip.endPanel();

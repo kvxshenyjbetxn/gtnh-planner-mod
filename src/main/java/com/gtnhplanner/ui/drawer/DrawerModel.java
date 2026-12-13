@@ -35,7 +35,7 @@ public final class DrawerModel {
         this.rule = drawer.effectiveRule();
         this.target = drawer.getRate();
         final String key = drawer.getResourceKey();
-        this.label = drawer.getLabel()
+        this.label = key.startsWith("aspect:") || drawer.getLabel()
             .isEmpty() ? Resources.name(key) : drawer.getLabel();
         this.fluid = Resources.fluid(key);
         this.item = fluid == null ? Resources.item(key) : null;

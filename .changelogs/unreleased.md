@@ -1,6 +1,13 @@
 ## New
 
+- Zoomed-out cards can show peak or average EU/t. Pick a view with the card button beside EU/t.
+- Select your machines and choose Add to a task. Pick a board and use Add missing machines to skip anything already on it.
+
 ## Better
+
+- Thaumcraft lines keep essentia, stored vis and network vis separate. An unwired aspect drawer lets you pick which one it holds.
+- Hover the Large Fluid Extractor's power settings to see the glass your hatches need.
+- The top bar, Share menu, machine controls and solve warnings can use your language. Machine settings fit on smaller boards.
 
 - Several wires between the same two machines or holograms in the world now show as one line with one tag. Look at it to see the whole list.
 - Hand-made hologram cards are only as wide as what is on them. Folded up they list each recipe on its own row.

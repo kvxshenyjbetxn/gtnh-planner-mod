@@ -31,7 +31,8 @@ public final class NumberPopup {
      */
     public static Popup create(final String title, final String hint, final String note, final double current,
         final double min, final double max, final DoubleConsumer commit) {
-        final int width = Math.max(140, Math.max(Hyb.width(title), note == null ? 0 : Hyb.width(note)) + 16);
+        final int wanted = Math.max(140, Math.max(Hyb.width(title), note == null ? 0 : Hyb.width(note)) + 16);
+        final int width = Math.min(wanted, Popup.room(null)[2] - 4);
         final Popup popup = new Popup("gtnhplanner_number", width, note == null ? 44 : 56);
         final String[] text = { format(current) };
         final boolean[] focused = { false };
@@ -61,13 +62,13 @@ public final class NumberPopup {
             }
         }, true);
         popup.child(
-            new TextWidget<>(IKey.str(title)).color(Hyb.MUTED)
+            new TextWidget<>(IKey.str(Hyb.fitWords(title, width - 12))).color(Hyb.MUTED)
                 .shadow(true)
                 .pos(6, 6)
                 .size(width - 12, 10));
         popup.child(field);
         if (note != null) popup.child(
-            new TextWidget<>(IKey.str(note)).color(0xFF7A7D86)
+            new TextWidget<>(IKey.str(Hyb.fitWords(note, width - 12))).color(0xFF7A7D86)
                 .shadow(true)
                 .pos(6, 40)
                 .size(width - 12, 10));

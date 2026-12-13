@@ -23,6 +23,18 @@ public final class FfIds {
 
     private FfIds() {}
 
+    public static boolean aspect(String id) {
+        return id != null && (id.startsWith(ASPECT_PREFIX) || id.equals("aspectrecipeindex:aspect")
+            || id.startsWith("aspectrecipeindex:aspect@"));
+    }
+
+    /** Only old channel-less ids may follow a recipe's channel. Explicit channels never cross. */
+    static boolean aspectMatches(String id, String actual) {
+        if (!id.startsWith(ASPECT_PREFIX) || !actual.startsWith(ASPECT_PREFIX)) return false;
+        final String suffix = id.substring(ASPECT_PREFIX.length());
+        return id.equals(actual) || !suffix.isEmpty() && !suffix.contains(":") && actual.endsWith(":" + suffix);
+    }
+
     /** Lowercased, trimmed, with a {@code @0} meta dropped (FF never writes it). */
     public static String normalize(final String id) {
         String n = id.trim()

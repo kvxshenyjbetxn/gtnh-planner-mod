@@ -83,6 +83,14 @@ final class NeiSlots {
                 it.remove();
             }
         }
-        return PortLayout.aggregated(inputs, outputs);
+        final PortLayout layout = PortLayout.aggregated(inputs, outputs);
+        // These saves predate channels. A single ARI tag follows the recipe's current delivery method.
+        if (first == null || AspectItems.key(first) == null) return layout;
+        return new PortLayout(
+            layout.inputs()
+                .stream()
+                .map(key -> key.startsWith("aspect:") ? "aspect:" + AspectItems.tag(key) : key)
+                .toList(),
+            layout.outputs());
     }
 }

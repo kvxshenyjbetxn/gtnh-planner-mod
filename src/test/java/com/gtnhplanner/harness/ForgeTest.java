@@ -70,6 +70,19 @@ public final class ForgeTest {
         }
     }
 
+    /** For a fixture that requires a registry without items registered by earlier tests. */
+    public static void runIsolated(Class<? extends Runnable> fixture) {
+        try (LaunchClassLoader game = start()) {
+            Runnable.class.cast(
+                game.loadClass(fixture.getName())
+                    .getConstructor()
+                    .newInstance())
+                .run();
+        } catch (ReflectiveOperationException | java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     public static void run(Class<? extends Runnable> fixture) {
         fixture(fixture, Runnable.class).run();
     }

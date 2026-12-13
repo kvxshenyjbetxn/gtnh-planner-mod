@@ -81,14 +81,17 @@ public class Popup extends ModularPanel {
             if (!parent.isOpen()) return;
             final int w = popup.popupW, h = popup.popupH;
             final int[] r = room(parent), want = at.get();
-            popup.pos(
-                Math.max(r[0] + 2, Math.min(want[0], r[0] + r[2] - w - 2)),
-                Math.max(r[1] + 2, Math.min(want[1], r[1] + r[3] - h - 2)));
+            popup.placeInside(r, want[0], want[1], w, h);
             popup.shown = true;
             IPanelHandler.simple(parent, (p, player) -> popup, true)
                 .openPanel();
             com.gtnhplanner.ui.sound.Sfx.OPEN.play();
         });
+    }
+
+    /** Keep the same margins when a live settings sheet grows after an edit. */
+    protected final void placeInside(int[] r, int x, int y, int w, int h) {
+        pos(Math.max(r[0] + 2, Math.min(x, r[0] + r[2] - w - 2)), Math.max(r[1] + 2, Math.min(y, r[1] + r[3] - h - 2)));
     }
 
     private static final List<Runnable> PENDING = new ArrayList<>();

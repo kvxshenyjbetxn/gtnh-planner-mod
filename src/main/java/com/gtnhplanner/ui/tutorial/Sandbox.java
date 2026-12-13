@@ -42,7 +42,7 @@ final class Sandbox {
     /** The top bar's unit keys: the tour types its rates a second, and shows power as EU/t on average. */
     private Fmt.RateUnit rateUnit;
     private boolean energyView;
-    private boolean amps, peak;
+    private boolean amps, peak, glancePower;
     /** The overview: the tour shows it open, every section but Internal unfolded, as it is the first time. */
     private boolean overviewOpen;
     private Set<String> overviewFolded;
@@ -77,10 +77,12 @@ final class Sandbox {
         energyView = PlannerSettings.energyView();
         amps = PlannerSettings.powerAsAmps();
         peak = PlannerSettings.peakPower();
+        glancePower = PlannerSettings.glancePower();
         PlannerSettings.setRateUnit(Fmt.RateUnit.SECOND);
         PlannerSettings.setEnergyView(false);
         PlannerSettings.setPowerAsAmps(false);
         PlannerSettings.setPeakPower(false);
+        PlannerSettings.setGlancePower(false);
         overviewOpen = PlannerSettings.overviewOpen();
         overviewFolded = PlannerSettings.overviewFolded();
         PlannerSettings.setOverviewOpen(true);
@@ -142,6 +144,7 @@ final class Sandbox {
         PlannerSettings.setEnergyView(energyView);
         PlannerSettings.setPowerAsAmps(amps);
         PlannerSettings.setPeakPower(peak);
+        PlannerSettings.setGlancePower(glancePower);
         PlannerSettings.setOverviewOpen(overviewOpen);
         PlannerSettings.setOverviewFolded(overviewFolded);
         PlannerSettings.setOverviewWidth(overviewWidth);

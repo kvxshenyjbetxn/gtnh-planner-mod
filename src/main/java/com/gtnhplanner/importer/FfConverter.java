@@ -149,6 +149,7 @@ public final class FfConverter {
         final Map<String, Role> roles;
         /** Card id, then section, to what was placed. */
         final Map<String, Map<Integer, Placed>> placed = new LinkedHashMap<>();
+        final List<CustomRate> legacyAspects = new ArrayList<>();
         final Map<String, CustomRate> customRates = new LinkedHashMap<>();
         /** Every card of the plan: a wire to one that was left out goes quietly, counted. */
         final Set<String> cardIds = new HashSet<>();
@@ -218,6 +219,13 @@ public final class FfConverter {
             for (final FfNode card : plan.nodes()) {
                 final Set<UUID> before = ids();
                 placeCard(card);
+                madeFrom(before, card.id());
+            }
+            // Resolve pre-channel cards after recipe ports exist, before any wires are connected.
+            for (final CustomRate old : legacyAspects) {
+                final FfNode card = old.card();
+                final Set<UUID> before = ids();
+                aspectRate(card, recipes.get(card.recipeId()), old.slot(), old.supply(), legacyAspectKey(old));
                 madeFrom(before, card.id());
             }
             if (plan.poolMode()) wirePool();
@@ -399,7 +407,77 @@ public final class FfConverter {
                 report.add(Kind.DROPPED, name, "it holds no resource; left out");
                 return;
             }
-            customRates.put(card.id(), new CustomRate(card, slot, supply));
+            final CustomRate dial = new CustomRate(card, slot, supply);
+            if (!FfIds.aspect(slot.id())) customRates.put(card.id(), dial);
+            else if (com.gtnhplanner.data.properties.AspectItems.legacy(FfIds.toKey(slot.kind(), slot.id())))
+                legacyAspects.add(dial);
+            else aspectRate(card, recipe, slot, supply, maker.resourceKey(slot.kind(), slot.id()));
+        }
+
+        /** A legacy tag follows the unique matching recipe port or typed drawer, otherwise ordinary ARI essentia. */
+        @Nullable
+        String legacyAspectKey(CustomRate old) {
+            final String id = old.card()
+                .id(),
+                tag = old.slot()
+                    .id();
+            final Set<String> matches = new HashSet<>();
+            for (final FfEdge edge : plan.edges()) {
+                final boolean out = old.supply();
+                if (!id.equals(out ? edge.source() : edge.target())) continue;
+                final String peer = out ? edge.target() : edge.source();
+                final End end = end(peer, out ? edge.targetHandle() : edge.sourceHandle());
+                if (end != null && end.card() != null) {
+                    final Node node = end.card()
+                        .node();
+                    final int at = ports.find(
+                        node,
+                        !out,
+                        old.slot()
+                            .kind(),
+                        List.of(tag));
+                    if (at >= 0) matches.add(
+                        describe(node, !out).get(at)
+                            .key());
+                }
+                final String storage = resourceOf(peer);
+                if (storage != null && !storage.equals(tag) && FfIds.aspectMatches(tag, storage)) matches.add(
+                    maker.resourceKey(
+                        old.slot()
+                            .kind(),
+                        storage));
+            }
+            if (matches.isEmpty()) return maker.resourceKey(
+                old.slot()
+                    .kind(),
+                tag);
+            return matches.size() == 1 ? matches.iterator()
+                .next() : null;
+        }
+
+        void aspectRate(FfNode card, FfRecipe recipe, FfSlot slot, boolean supply, @Nullable String key) {
+            final double rate = card.customRatePerSecond() == null ? slot.amount() : card.customRatePerSecond();
+            final Node node = key == null || !key.startsWith("aspect:") ? null
+                : maker.makeCustomRate(FfCards.customRateSettings(supply, rate, key));
+            if (node == null) {
+                report.add(
+                    Kind.DROPPED,
+                    recipe.name(),
+                    "cannot restore the rate for " + slot.id() + " with its delivery channel");
+                return;
+            }
+            node.x = px(card.x());
+            node.y = py(card.y());
+            final Double count = plan.solveMode() ? card.solvePin() : Double.valueOf(card.machineCount());
+            if (count != null && count > 0) {
+                node.machineConfig.setMachineCount((int) Math.max(1, Math.round(count)));
+                node.setMachineCountFixed(true);
+            }
+            FfCards.portRates(ports, node, recipe, Map.of(), card, 0, recipe.name(), report);
+            graph.addNode(node);
+            placed.computeIfAbsent(card.id(), k -> new HashMap<>())
+                .put(0, new Placed(node, card, recipe, Map.of(), 0, recipe.name()));
+
         }
 
         // endregion
@@ -498,6 +576,27 @@ public final class FfConverter {
             if (from.card() != null && to.card() != null) {
                 final int out = port(from.card(), true, e.sourceHandle(), e, null);
                 final int in = port(to.card(), false, e.targetHandle(), e, null);
+                if (FfIds.aspect(e.resourceId()) && (out < 0 || in < 0
+                    || !describe(
+                        from.card()
+                            .node(),
+                        true).get(out)
+                            .key()
+                            .equals(
+                                describe(
+                                    to.card()
+                                        .node(),
+                                    false).get(in)
+                                        .key()))) {
+                    report.add(
+                        Kind.DROPPED,
+                        from.card()
+                            .name() + " to "
+                            + to.card()
+                                .name(),
+                        "wire for " + e.resourceId() + " has no matching aspect and delivery channel");
+                    return;
+                }
                 if (out < 0 || in < 0) {
                     report.add(
                         Kind.WIRE,
@@ -544,6 +643,19 @@ public final class FfConverter {
                 drawerFeeds ? e.targetHandle() : e.sourceHandle(),
                 e,
                 resourceOf(drawerId));
+            if (FfIds.aspect(e.resourceId()) || FfIds.aspect(resourceOf(drawerId))) {
+                if (port < 0 || !d.infos.isEmpty() && !d.infos.getFirst()
+                    .key()
+                    .equals(
+                        describe(card.node(), !drawerFeeds).get(port)
+                            .key())) {
+                    report.add(
+                        Kind.DROPPED,
+                        card.name(),
+                        d.subject + " wire for " + e.resourceId() + " has no matching aspect and delivery channel");
+                    return;
+                }
+            }
             if (port < 0) {
                 report.add(Kind.WIRE, d.subject, "no port for it on " + card.name());
                 return;

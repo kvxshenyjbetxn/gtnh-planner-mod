@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.gtnhplanner.data.properties.AspectItems;
 
 /** The original recipe resources behind saved port indexes, before individual ingredient picks. */
 public record PortLayout(List<String> inputs, List<String> outputs) {
@@ -89,7 +90,7 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
         if (single >= 0 && !inputs.contains(now.get(single))
             && n.inputs.get(single)
                 .own() instanceof net.minecraft.item.ItemStack stack) {
-            final String old = "item:aspectrecipeindex:aspect:" + stack.getItemDamage() + stack.getTagCompound();
+            final String old = AspectItems.legacyItemKey(stack);
             final int at = inputs.indexOf(old);
             if (at >= 0 && at == inputs.lastIndexOf(old)) moved[at] = single;
         }
@@ -100,6 +101,23 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
         final int[] moved = new int[old.size()];
         for (int i = 0; i < old.size(); i++) {
             final String key = old.get(i);
+            // Preview 4 keyed each aspect but did not yet distinguish delivery channels.
+            if (AspectItems.legacy(key)) {
+                moved[i] = -1;
+                for (int j = 0; j < now.size(); j++) {
+                    if (!now.get(j)
+                        .startsWith("aspect:")
+                        || !AspectItems.tag(key)
+                            .equals(AspectItems.tag(now.get(j))))
+                        continue;
+                    if (moved[i] >= 0) {
+                        moved[i] = -1;
+                        break;
+                    }
+                    moved[i] = j;
+                }
+                continue;
+            }
             final int at = now.indexOf(key);
             moved[i] = key != null && at == now.lastIndexOf(key) ? at : -1;
         }

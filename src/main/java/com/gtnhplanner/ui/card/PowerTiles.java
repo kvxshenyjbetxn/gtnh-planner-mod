@@ -65,7 +65,7 @@ public final class PowerTiles {
                 final PowerSetting.Option option = s.option(s.value(raw));
                 yield option == null ? s.value(raw) : option.label();
             }
-            case PowerSetting.Toggle t -> t.value(raw) ? "On" : "Off";
+            case PowerSetting.Toggle t -> t.value(raw) ? com.gtnhplanner.ui.BoardText.tr("machine.on") : com.gtnhplanner.ui.BoardText.tr("machine.off");
             case PowerSetting.Number n -> Helpers.number(n.value(raw));
         };
     }

@@ -1,5 +1,7 @@
 package com.gtnhplanner.ui;
 
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -40,7 +42,7 @@ public record Notice(Severity severity, String text, List<UUID> focus, @Nullable
 
     /** The key's words. */
     public String keyLabel() {
-        return action != null && actionLabel != null ? actionLabel : "Show me";
+        return action != null && actionLabel != null ? actionLabel : tr("solve.show");
     }
 
     /** An alarm's chip ("DEAD LOOP"); null for any other notice. */

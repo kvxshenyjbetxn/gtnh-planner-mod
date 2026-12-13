@@ -1,5 +1,7 @@
 package com.gtnhplanner.ui.card;
 
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,12 +57,13 @@ public final class CardFace {
         final UpToReadout upTo = rule == PinRule.UP_TO ? readout : null;
         final double value = upTo != null ? Math.max(0, upTo.reached()) : solved;
         final String note = pinned ? ""
-            : unset ? CardPaint.SET_COUNT : crop ? Math.round(value) == 1 ? "crop planted" : "crops planted" : "";
+            : unset ? tr("count.set")
+                : crop ? Math.round(value) == 1 ? tr("count.single_crop") : tr("count.several_crops") : "";
         return new Count(
             (crop ? "" : "×") + Fmt.machines(value),
             value,
             rule,
-            pinned ? rule.label.toLowerCase(Locale.ROOT) : "",
+            pinned ? ruleLabel(rule).toLowerCase(Locale.ROOT) : "",
             ruleFixed,
             pinned ? set : 0,
             pinned ? setText(set) : "",
@@ -68,10 +71,18 @@ public final class CardFace {
             !pinned && unset,
             upTo != null ? upTo.reached() <= NOTHING : value <= NOTHING,
             switch (rule) {
-            case UP_TO -> "Runs as many as the plan lets it. Never more than you set.";
-            case EXACT -> ruleFixed ? "Runs at its dial." : "Runs exactly this many. A gap shows as a forced flow.";
-            case ANY -> crop ? "How many crops the plan plants." : "How many of this machine the plan needs.";
+            case UP_TO -> tr("count.limit_tip");
+            case EXACT -> ruleFixed ? tr("count.dial_tip") : tr("count.exact_tip");
+            case ANY -> crop ? tr("count.crops_tip") : tr("count.machine_tip");
             });
+    }
+
+    public static String ruleLabel(PinRule rule) {
+        return switch (rule) {
+            case ANY -> tr("count.any");
+            case UP_TO -> tr("count.limit");
+            case EXACT -> tr("count.exact");
+        };
     }
 
     /** The set count as the card prints it: up to three decimals, no trailing zeros. */
@@ -212,7 +223,7 @@ public final class CardFace {
             final String n = cardName.apply(id);
             upstream.add(n == null ? "a card" : n);
         }
-        final String word = loop != null ? loopWord(loop) : reason == null ? "" : reason.name();
+        final String word = loop != null ? loopWord(loop) : reason == null ? "" : word(reason).toUpperCase(Locale.ROOT);
         final int room = FOOT_TEXT - (word.isEmpty() ? 0 : width.applyAsInt(word) + FOOT_GAP)
             - width.applyAsInt(frac)
             - FOOT_GAP;
@@ -220,17 +231,17 @@ public final class CardFace {
         // A clog lock's cards stand still (UNUSED) but say what backs up, as CLOGGED does.
         final UpToReason says = loop == UpToLoop.Kind.CLOG_LOCK ? UpToReason.CLOGGED : reason;
         final List<String> lines = says == null ? List.of() : switch (says) {
-            case FULL -> List.of("nothing wants more");
-            case BOTTLENECK -> wants != null ? List.of("the line wants " + m, "wants " + m)
-                : List.of("the line wants more");
-            case STARVED -> resource != null ? List.of("short of " + resource, "short of an input")
-                : List.of("short of an input");
+            case FULL -> List.of(tr("reason.enough"));
+            case BOTTLENECK -> wants != null ? List.of(tr("reason.line_wants", m), tr("reason.wants", m))
+                : List.of(tr("reason.more"));
+            case STARVED -> resource != null ? List.of(tr("reason.short", resource), tr("reason.input"))
+                : List.of(tr("reason.input"));
             case CLOGGED -> resource != null
-                ? List.of(resource + " has nowhere to go", "nowhere for " + resource, "an output backs up")
-                : List.of("an output backs up");
-            case UNUSED -> resource != null ? List.of("nothing takes " + resource, "nothing takes it")
-                : List.of("nothing takes it");
-            case LIMITED -> List.of("the plan holds it back", "held back");
+                ? List.of(tr("reason.no_room", resource), tr("reason.nowhere", resource), tr("reason.output"))
+                : List.of(tr("reason.output"));
+            case UNUSED -> resource != null ? List.of(tr("reason.no_use", resource), tr("reason.unused_output"))
+                : List.of(tr("reason.unused_output"));
+            case LIMITED -> List.of(tr("reason.constraint"), tr("reason.back"));
         };
         return new Foot(
             loop != null ? loopBar(loop) : Tone.of(reason),
@@ -246,16 +257,19 @@ public final class CardFace {
 
     private static Foot forcedFoot(final double set, final List<Forced> forced, final ToIntFunction<String> width) {
         final Forced first = forced.get(0);
-        final String keep = set == 1 ? "to keep it running" : "to keep all " + Fmt.machines(set) + " running";
-        final String word = "FORCED IN";
+        final String keep = set == 1 ? tr("reason.keep") : tr("reason.keep_all", Fmt.machines(set));
+        final String word = tr("reason.forced");
         final int room = FOOT_TEXT - width.applyAsInt(word) - FOOT_GAP;
         final int more = forced.size() - 1;
-        final List<String> lines = forced.size() == 1 ? List
-            .of(first.rate() + " of " + first.name() + " " + keep, first.rate() + " of " + first.name(), first.rate())
+        final List<String> lines = forced.size() == 1
+            ? List.of(
+                tr("reason.forced_rate", first.rate(), first.name(), keep),
+                tr("reason.of", first.rate(), first.name()),
+                first.rate())
             : List.of(
-                first.rate() + " of " + first.name() + " and " + more + " more",
-                first.name() + " and " + more + " more",
-                forced.size() + " inputs");
+                tr("reason.more_rate", first.rate(), first.name(), more),
+                tr("reason.and_more", first.name(), more),
+                tr("reason.inputs", forced.size()));
         final List<String> each = new ArrayList<>();
         for (final Forced f : forced) each.add(f.rate() + " " + f.name());
         return new Foot(
@@ -357,7 +371,7 @@ public final class CardFace {
      * in place of the reason.
      */
     public static String loopWord(final UpToLoop.Kind kind) {
-        return kind == UpToLoop.Kind.DEAD_LOOP ? "DEAD LOOP" : "CLOG LOCK";
+        return kind == UpToLoop.Kind.DEAD_LOOP ? tr("reason.dead") : tr("reason.clog");
     }
 
     /**
@@ -369,8 +383,7 @@ public final class CardFace {
 
     /** The note at the foot of the bar's tip on a card in a ring: that the ring stops itself, and where to act. */
     public static String loopNote(final UpToLoop.Kind kind) {
-        return kind == UpToLoop.Kind.DEAD_LOOP ? "This loop starves itself to a stop. Bring this input in from outside."
-            : "This loop clogs itself to a stop. A drawer for this output frees it.";
+        return kind == UpToLoop.Kind.DEAD_LOOP ? tr("reason.dead_tip") : tr("reason.clog_tip");
     }
 
     /** A dead loop wears STARVED's amber, a clog lock CLOGGED's purple. */
@@ -405,11 +418,11 @@ public final class CardFace {
 
     /** The title of the bar's tip: how many run of how many. */
     public static String footTitle(final Facts f) {
-        if (f.forced()) return "Exactly " + Fmt.machines(f.capacity()) + " running";
-        if (f.running() <= NOTHING) return "None running";
+        if (f.forced()) return tr("reason.exact", Fmt.machines(f.capacity()));
+        if (f.running() <= NOTHING) return tr("reason.none");
         if (f.running() >= f.capacity() - 0.000001)
-            return f.capacity() == 1 ? "Running flat out" : "All " + Fmt.machines(f.capacity()) + " running";
-        return Fmt.machines(f.running()) + " of " + Fmt.machines(f.capacity()) + " running";
+            return f.capacity() == 1 ? tr("reason.flat") : tr("reason.all", Fmt.machines(f.capacity()));
+        return tr("reason.running", Fmt.machines(f.running()), Fmt.machines(f.capacity()));
     }
 
     /** How busy an Up to card's machines are, in percent of the count. */
@@ -423,11 +436,14 @@ public final class CardFace {
 
     /** A reason's word in a sentence or the overview's tip ("Starved"); FULL is the quiet case. */
     public static String word(final UpToReason reason) {
-        return reason.name()
-            .charAt(0)
-            + reason.name()
-                .substring(1)
-                .toLowerCase(Locale.ROOT);
+        return switch (reason) {
+            case FULL -> tr("reason.full");
+            case BOTTLENECK -> tr("reason.bottleneck");
+            case STARVED -> tr("reason.starved");
+            case CLOGGED -> tr("reason.clogged");
+            case LIMITED -> tr("reason.limited");
+            case UNUSED -> tr("reason.unused");
+        };
     }
 
     /**
@@ -443,13 +459,13 @@ public final class CardFace {
     public static String sentence(@Nullable final UpToReadout upTo) {
         if (upTo == null || upTo.reason() == null) return null;
         return switch (upTo.reason()) {
-            case FULL -> "Every machine runs flat out.";
-            case BOTTLENECK -> upTo.wants() != null ? "The plan would use " + Fmt.machines(upTo.wants()) + "."
-                : "The plan would use more.";
-            case STARVED -> "An input is short.";
-            case CLOGGED -> "An output has nowhere to go.";
-            case UNUSED -> "Nothing uses what it makes.";
-            case LIMITED -> "The plan holds it back.";
+            case FULL -> tr("reason.at_capacity");
+            case BOTTLENECK -> upTo.wants() != null ? tr("reason.would_use", Fmt.machines(upTo.wants()))
+                : tr("reason.use_more");
+            case STARVED -> tr("reason.input_short");
+            case CLOGGED -> tr("reason.output_blocked");
+            case UNUSED -> tr("reason.no_demand");
+            case LIMITED -> tr("reason.limited_tip");
         };
     }
 
@@ -465,19 +481,15 @@ public final class CardFace {
             final String n = name.apply(id);
             final UpToReason why = reason.apply(id);
             final String sentence;
-            if (rule.apply(id) == PinRule.EXACT) sentence = "The " + n + " is set exactly.";
-            else if (why != null && why != UpToReason.FULL && why != UpToReason.BOTTLENECK) sentence = "The " + n
-                + " is "
-                + why.name()
-                    .toLowerCase(Locale.ROOT)
-                + ".";
-            else sentence = "The " + n + " is full.";
+            if (rule.apply(id) == PinRule.EXACT) sentence = tr("reason.set_exact", n);
+            else if (why != null && why != UpToReason.FULL && why != UpToReason.BOTTLENECK)
+                sentence = tr("reason.held", n, word(why).toLowerCase(Locale.ROOT));
+            else sentence = tr("reason.is_full", n);
             out.append(' ')
                 .append(sentence);
         }
-        for (final UUID id : drawers) out.append(" The ")
-            .append(drawerName.apply(id))
-            .append(" drawer's rate holds it back.");
+        for (final UUID id : drawers) out.append(" ")
+            .append(tr("reason.drawer", drawerName.apply(id)));
         return out.toString();
     }
 

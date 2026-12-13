@@ -17,6 +17,7 @@ import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widget.sizer.Area;
 import com.gtnhplanner.data.flowchart.Drawer;
+import com.gtnhplanner.data.properties.AspectItems;
 import com.gtnhplanner.ui.BoardSession;
 import com.gtnhplanner.ui.canvas.BoardCanvas;
 import com.gtnhplanner.ui.popup.NumberPopup;
@@ -506,6 +507,19 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
                 // Delete drawer (docs/design/groups.md, Menus).
                 if (mouseButton == 1) {
                     final List<PickList.Entry> rows = ruleRows(session, model);
+                    final String key = drawer.getResourceKey();
+                    if (AspectItems.channel(key) != null && drawer.held()
+                        .isEmpty()) {
+                        rows.add(PickList.Entry.rule());
+                        for (AspectItems.Channel channel : AspectItems.Channel.values()) {
+                            final String next = channel.key(AspectItems.tag(key));
+                            if (!next.equals(key)) rows.add(
+                                PickList.Entry.of(com.gtnhplanner.ui.Resources.name(next), () -> session.edit(() -> {
+                                    drawer.setResourceKey(next);
+                                    drawer.setLabel("");
+                                })));
+                        }
+                    }
                     rows.add(
                         new PickList.Entry(
                             null,

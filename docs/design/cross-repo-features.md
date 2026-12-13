@@ -113,6 +113,18 @@ Times are what buffer drawers took (about 4 hours end to end, half of it discove
   drawer's figure (`window.__ccStore.getState().setProject(...)`, then the design tab, then Fit). In the mod, `mc.sh`
   with a plan made through `call` and a `shot`.
 
+## Thaumcraft resources
+
+| Format | What travels |
+| --- | --- |
+| Native save, plan code and chat | Each aspect keeps its Thaumcraft tag and delivery channel. This includes compound aspects. |
+| Exported plan file and plan inside a PNG | The planner writes an item ID of the form `aspectrecipeindex:aspect:<channel>:<tag>`. A planner that understands this extension can restore the recipe port, rate, custom machine and wired drawer. |
+| Readers with only a plain aspect item or six primal totals | These cannot distinguish delivery channels or recover the original compound costs. Keep a native plan code when exchanging with such a reader. |
+
+The channels are `essentia`, `stored_vis` and `network_vis`. Alchemy and infusion consume essentia. A wand supplies stored vis at an arcane worktable. Network vis is a separate resource for drawers and custom rates. The planner never converts one to another. Labels can change with the language.
+
+For older plans the recipe can supply a missing channel when a single port matches the tag. A tagged line without any recipe evidence defaults to essentia. An ambiguous old wire is disconnected. Import Details identifies unmatched cards and rules. Export Details lists aspect resources that need a missing display item and unwired drawers that the file cannot reconnect.
+
 ## Pitfalls
 
 - The mod's local `main` was 73 commits behind `origin/main`: branch from `origin/main`.

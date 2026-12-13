@@ -21,6 +21,41 @@ class TaskEditsTest {
     }
 
     @Test
+    void missingMachinesRespectCompletedItemsLooseLinksAndPlanOwnership() {
+        final Graph g = new Graph("Board");
+        final Tasks.Link done = new Tasks.Link("first", "same");
+        final Tasks.Link other = new Tasks.Link("second", "same");
+        final Tasks.Link loose = new Tasks.Link("", "old");
+        TaskEdits.add(g, "old", "Old", Tasks.Status.DONE, List.of(loose), null, AT);
+        TaskEdits.add(g, "now", "Now", Tasks.Status.DOING, List.of(), null, AT);
+        final Tasks.Item item = TaskEdits.addThing(g, "i", "old", Tasks.MACHINE, "Built", done, null, null);
+        g.taskItems.set(0, TaskEdits.withDone(item, true));
+        final List<Tasks.Link> selection = List.of(done, other, other, new Tasks.Link(g.planId(), "old"));
+        assertEquals(List.of(other), TaskEdits.missingMachines(g, selection, l -> l, l -> l));
+        TaskEdits.addThing(g, "j", "now", Tasks.MACHINE, "Other", other, null, null);
+        assertTrue(
+            TaskEdits.missingMachines(g, selection, l -> l, l -> l)
+                .isEmpty());
+        final Tasks.Link extra = new Tasks.Link("first", "new");
+        assertEquals(List.of(extra), TaskEdits.missingMachines(g, List.of(done, other, extra), l -> l, l -> l));
+        assertTrue(
+            TaskEdits.item(g, "i")
+                .done());
+        assertEquals(2, g.taskItems.size());
+    }
+
+    @Test
+    void missingMachinesFollowTheCurrentHostWithoutRewritingTheSavedLink() {
+        final Graph board = new Graph("Tasks");
+        final Tasks.Link host = new Tasks.Link("plan", "a"), second = new Tasks.Link("plan", "b");
+        final Tasks.Link other = new Tasks.Link("other", "b");
+        TaskEdits.add(board, "build", "Build", Tasks.Status.TODO, List.of(second), null, AT);
+        final List<Tasks.Link> cards = List.of(host, second, other);
+        assertEquals(List.of(other), TaskEdits.missingMachines(board, cards, l -> l, l -> l.equals(second) ? host : l));
+        assertEquals(List.of(host, other), TaskEdits.missingMachines(board, cards, l -> l, l -> l));
+    }
+
+    @Test
     void tasksAddToTheBottomAndMoveBetweenTheirNeighbours() {
         final Graph g = new Graph("Board");
         TaskEdits.add(g, "a", "A", Tasks.Status.TODO, List.of(), null, AT);

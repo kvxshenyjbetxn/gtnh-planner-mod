@@ -29,6 +29,7 @@ import com.gtnhplanner.data.flowchart.Serializer;
 import com.gtnhplanner.data.flowchart.balancer.Balancer;
 import com.gtnhplanner.data.flowchart.balancer.SolveInput;
 import com.gtnhplanner.data.properties.AspectFixture;
+import com.gtnhplanner.data.properties.AspectItems;
 import com.gtnhplanner.harness.ForgeTest;
 import com.gtnhplanner.harness.ForgeWorld;
 import com.gtnhplanner.harness.GtnhFlowLoader;
@@ -50,6 +51,205 @@ import thaumcraft.api.aspects.AspectList;
 import thaumcraft.api.research.ResearchItem;
 
 class ThaumcraftProviderTest {
+
+    @Test
+    void allChannelPairingsAndCompoundAspectsSurviveReload() {
+        ForgeTest.run(Channels.class);
+    }
+
+    @Test
+    void unavailableDisplayItemKeepsSavedCustomEndpoints() {
+        ForgeTest.runIsolated(AbsentDisplay.class);
+    }
+
+    public static class AbsentDisplay implements Runnable {
+
+        @Override
+        public void run() {
+            GtnhFlowLoader.ensureDefaultMachineProfile();
+            final Graph graph = new Graph("absent");
+            final String key = AspectItems.Channel.NETWORK.key("ignis");
+            final Node request = Channels.rate(key, CustomRate.REQUEST);
+            graph.addNode(request);
+            final Drawer source = new Drawer(Drawer.Kind.SOURCE, key);
+            source.addLink(new Drawer.Link(request.id, 0));
+            graph.addDrawer(source);
+            assertTrue(request.inputs.isEmpty());
+            final Graph restored = Serializer.decode(Serializer.encode(graph));
+            assertEquals(
+                1,
+                restored.getDrawer(source.getId())
+                    .getLinks()
+                    .size());
+            assertEquals(key, CustomRate.resource(restored.nodes.get(request.id)));
+        }
+    }
+
+    public static class Channels implements Runnable {
+
+        @Override
+        public void run() {
+            GtnhFlowLoader.ensureDefaultMachineProfile();
+            AspectFixture.register();
+            final Graph g = new Graph("channels");
+            final ForgeWorld world = new ForgeWorld();
+            final GameNodeMaker maker = new GameNodeMaker();
+            for (AspectItems.Channel channel : AspectItems.Channel.values()) {
+                final String key = channel.key("ignis");
+                final var res = world.resource(key);
+                assertEquals(key, maker.resourceKey(res.kind(), res.id()));
+                final Node out = rate(key, CustomRate.SUPPLY);
+                final Node in = rate(key, CustomRate.REQUEST);
+                g.addNode(out);
+                g.addNode(in);
+                g.addEdge(new Edge(UUID.randomUUID(), out.id, in.id, 0, 0));
+            }
+            final Graph network = new Graph("network");
+            final String networkKey = AspectItems.Channel.NETWORK.key("ignis");
+            final Node request = rate(networkKey, CustomRate.REQUEST);
+            network.addNode(request);
+            request.targetInputRates.put(0, 12.0);
+            final Drawer supply = new Drawer(Drawer.Kind.SOURCE, networkKey);
+            supply.addLink(new Drawer.Link(request.id, 0));
+            supply.setTarget(Drawer.Rule.EXACTLY, 12);
+            network.addDrawer(supply);
+            final var project = PlanExport.project(network, "network", world);
+            final var legacy = FfImport.importFromText(
+                project.toString()
+                    .replace("network_vis:ignis", "ignis")
+                    .replace("network_vis%3Aignis", "ignis"),
+                r -> RecipeIndex.Lookup.none("unused"),
+                maker)
+                .graph();
+            final Drawer oldSource = legacy.getDrawers()
+                .iterator()
+                .next();
+            assertEquals("aspect:essentia:ignis", oldSource.getResourceKey());
+            assertEquals(12, oldSource.getRate());
+            assertEquals(
+                "aspect:essentia:ignis",
+                CustomRate.resource(
+                    legacy.nodes.get(
+                        oldSource.getLinks()
+                            .getFirst()
+                            .nodeId())));
+            final var restored = FfImport
+                .importFromText(project.toString(), r -> RecipeIndex.Lookup.none("unused"), maker)
+                .graph();
+            assertEquals(1, restored.nodes.size());
+            final Drawer drawer = restored.getDrawers()
+                .iterator()
+                .next();
+            assertEquals(networkKey, drawer.getResourceKey());
+            assertEquals(12, drawer.getRate());
+            assertEquals(
+                12.0,
+                restored.nodes.get(
+                    drawer.getLinks()
+                        .getFirst()
+                        .nodeId()).targetInputRates.get(0));
+            assertEquals(
+                networkKey,
+                restored.nodes.get(
+                    drawer.getLinks()
+                        .getFirst()
+                        .nodeId()).inputs.getFirst()
+                            .key());
+            assertTrue(
+                PlanExport.aspectLosses(network, world)
+                    .isEmpty());
+            final Drawer loose = new Drawer(Drawer.Kind.SOURCE, networkKey);
+            loose.setTarget(Drawer.Rule.EXACTLY, 7);
+            network.addDrawer(loose);
+            final String losses = PlanExport.aspectLosses(network, world)
+                .toString();
+            assertTrue(losses.contains(networkKey) && losses.contains("7.0/s"), losses);
+            final Graph old = Serializer.fromJson(
+                new com.google.gson.JsonParser().parse(
+                    Serializer.toJson(network)
+                        .toString()
+                        .replace(networkKey, "aspect:ignis"))
+                    .getAsJsonObject());
+            assertEquals(
+                "aspect:essentia:ignis",
+                old.getDrawer(loose.getId())
+                    .getResourceKey());
+            assertEquals("aspect:essentia:ignis", CustomRate.resource(old.nodes.get(request.id)));
+            assertEquals(
+                1,
+                old.getDrawer(supply.getId())
+                    .getLinks()
+                    .size());
+            final Rows rows = new Rows();
+            final Rows.Infusion altar = new Rows.Infusion();
+            altar.new Row(Aspect.FIRE, Aspect.LIGHT);
+            final Node compound = rows.read(altar, 0);
+            g.addNode(compound);
+            for (Graph plan : List.of(g, Serializer.decode(Serializer.encode(g)))) {
+                assertEquals(
+                    Map.of("aspect:essentia:ignis", 8, "aspect:essentia:lux", 8),
+                    Rows.costs(plan.nodes.get(compound.id)));
+                assertEquals(3, plan.edges.size());
+                final var sources = plan.getNodes()
+                    .stream()
+                    .filter(CustomRate::is)
+                    .filter(CustomRate::supply)
+                    .toList();
+                final var sinks = plan.getNodes()
+                    .stream()
+                    .filter(CustomRate::is)
+                    .filter(n -> !CustomRate.supply(n))
+                    .toList();
+                assertEquals(3, sources.size());
+                assertEquals(3, sinks.size());
+                for (Node out : sources) for (Node in : sinks) {
+                    final boolean same = CustomRate.resource(out)
+                        .equals(CustomRate.resource(in));
+                    assertEquals(same, com.gtnhplanner.power.Holders.canTake(out, CustomRate.resource(in), true));
+                    assertEquals(
+                        same,
+                        out.outputs.getFirst()
+                            .canConnect(in.inputs.getFirst()));
+                    assertEquals(
+                        same,
+                        Resources.key(out.outputs.getFirst())
+                            .equals(Resources.key(in.inputs.getFirst())));
+                }
+                final Node source = sources.getFirst();
+                final Node wrong = sinks.stream()
+                    .filter(
+                        n -> !CustomRate.resource(n)
+                            .equals(CustomRate.resource(source)))
+                    .findFirst()
+                    .orElseThrow();
+                plan.addEdge(new Edge(UUID.randomUUID(), source.id, wrong.id, 0, 0));
+                assertEquals(
+                    3,
+                    SolveInput.of(plan)
+                        .edges()
+                        .size());
+                assertEquals(3, Serializer.decode(Serializer.encode(plan)).edges.size());
+                assertEquals(
+                    3,
+                    SolveInput.of(plan)
+                        .machines()
+                        .stream()
+                        .filter(
+                            m -> !m.id()
+                                .equals(compound.id))
+                        .flatMap(
+                            m -> m.outputs()
+                                .stream())
+                        .map(SolveInput.PortIn::resource)
+                        .distinct()
+                        .count());
+            }
+        }
+
+        private static Node rate(String key, String mode) {
+            return Node.power(CustomRate.ID, Map.of(CustomRate.RESOURCE, key, CustomRate.MODE, mode), 0, 0);
+        }
+    }
 
     @Test
     void selectedVisAndInfusionInputsSurviveRefreshAndReload() {
@@ -139,15 +339,15 @@ class ThaumcraftProviderTest {
             class Row extends ArcaneShapedCachedRecipe {
 
                 Row(int scale) {
-                    super(
-                        1,
-                        1,
-                        new Object[] { new ItemStack(Items.stick) },
-                        new ItemStack(Items.brick),
-                        true,
+                    this(
+                        scale,
                         new AspectList().add(Aspect.AIR, scale)
                             .add(Aspect.EARTH, 8 * scale)
                             .add(Aspect.FIRE, 6 * scale));
+                }
+
+                Row(int scale, AspectList costs) {
+                    super(1, 1, new Object[] { new ItemStack(Items.stick) }, new ItemStack(Items.brick), true, costs);
                     if (scale == 3) prereqs.add(new ResearchInfo(new ResearchItem("LOCKED", "test"), false));
                 }
             }
@@ -181,16 +381,16 @@ class ThaumcraftProviderTest {
             final var keys = node.inputs.stream()
                 .map(Port::key)
                 .toList();
-            node.targetInputRates.put(keys.indexOf("aspect:aer"), 2.0);
-            node.targetInputRates.put(keys.indexOf("aspect:terra"), 3.0);
+            node.targetInputRates.put(keys.indexOf("aspect:essentia:aer"), 2.0);
+            node.targetInputRates.put(keys.indexOf("aspect:essentia:terra"), 3.0);
             final Graph graph = new Graph("aspects");
             graph.addNode(node);
             final Node fire = Node
-                .power(CustomRate.ID, Map.of(CustomRate.RESOURCE, "aspect:ignis", CustomRate.RATE, "8"), 0, 0);
+                .power(CustomRate.ID, Map.of(CustomRate.RESOURCE, "aspect:essentia:ignis", CustomRate.RATE, "8"), 0, 0);
             graph.addNode(fire);
-            graph.addEdge(new Edge(UUID.randomUUID(), fire.id, node.id, 0, keys.indexOf("aspect:ignis")));
-            final Drawer drawer = new Drawer(Drawer.Kind.SOURCE, "aspect:aqua");
-            drawer.addLink(new Drawer.Link(node.id, keys.indexOf("aspect:aqua")));
+            graph.addEdge(new Edge(UUID.randomUUID(), fire.id, node.id, 0, keys.indexOf("aspect:essentia:ignis")));
+            final Drawer drawer = new Drawer(Drawer.Kind.SOURCE, "aspect:essentia:aqua");
+            drawer.addLink(new Drawer.Link(node.id, keys.indexOf("aspect:essentia:aqua")));
             graph.addDrawer(drawer);
             final ForgeWorld world = new ForgeWorld();
             for (final String key : keys) {
@@ -199,6 +399,17 @@ class ThaumcraftProviderTest {
             }
             final var saved = PlanExport.project(graph, "aspects", world);
             final var recipe = new RecipeIndex.GameRecipe(altar, 0, "infusion", List.of(), List.of(), null, null, null);
+            final String bad = saved.toString()
+                .replace("aspect:essentia:ignis", "aspect:network_vis:ignis");
+            final var rejected = FfImport.importFromText(bad, r -> RecipeIndex.Lookup.exact(recipe), maker);
+            assertTrue(rejected.graph().edges.isEmpty());
+            assertTrue(
+                rejected.report()
+                    .entries(com.gtnhplanner.importer.ImportReport.Kind.DROPPED)
+                    .stream()
+                    .anyMatch(
+                        e -> e.message()
+                            .contains("network_vis:ignis")));
             final Graph loaded = FfImport.importFromText(saved.toString(), r -> RecipeIndex.Lookup.exact(recipe), maker)
                 .graph();
             assertEquals(1, loaded.edges.size());
@@ -207,15 +418,15 @@ class ThaumcraftProviderTest {
                 .next();
             final Node card = loaded.nodes.get(wire.targetNodeId);
             assertEquals(
-                "aspect:ignis",
+                "aspect:essentia:ignis",
                 card.inputs.get(wire.targetInputIndex)
                     .key());
             assertEquals(
-                "aspect:ignis",
+                "aspect:essentia:ignis",
                 loaded.nodes.get(wire.sourceNodeId).outputs.get(wire.sourceOutputIndex)
                     .key());
             assertEquals(
-                Map.of("aspect:aer", 2.0, "aspect:terra", 3.0),
+                Map.of("aspect:essentia:aer", 2.0, "aspect:essentia:terra", 3.0),
                 card.targetInputRates.entrySet()
                     .stream()
                     .collect(
@@ -230,8 +441,8 @@ class ThaumcraftProviderTest {
             final Drawer restored = loaded.getDrawers()
                 .iterator()
                 .next();
-            assertEquals("aspect:aqua", restored.getResourceKey());
-            assertEquals(List.of(new Drawer.Link(card.id, keys.indexOf("aspect:aqua"))), restored.getLinks());
+            assertEquals("aspect:essentia:aqua", restored.getResourceKey());
+            assertEquals(List.of(new Drawer.Link(card.id, keys.indexOf("aspect:essentia:aqua"))), restored.getLinks());
         }
 
         private void legacySupplies() {
@@ -280,7 +491,7 @@ class ThaumcraftProviderTest {
                                 final Node source = plan.nodes.get(supply.id);
                                 assertEquals(8.0, CustomRate.rate(source));
                                 assertEquals(
-                                    conflict ? List.of() : List.of("aspect:ignis"),
+                                    conflict ? List.of() : List.of("aspect:essentia:ignis"),
                                     source.outputs.stream()
                                         .map(Port::key)
                                         .toList());
@@ -291,7 +502,7 @@ class ThaumcraftProviderTest {
                                     conflict ? 0 : via.equals("buffer") ? 3 : 2,
                                     restored.held()
                                         .size());
-                                if (!conflict) assertEquals("aspect:ignis", restored.getResourceKey());
+                                if (!conflict) assertEquals("aspect:essentia:ignis", restored.getResourceKey());
                             }
                         }
                     }
@@ -302,6 +513,22 @@ class ThaumcraftProviderTest {
         private void migration() {
             GtnhFlowLoader.ensureDefaultMachineProfile();
             AspectFixture.register();
+            final Worktable table = new Worktable();
+            table.new Row(1, new AspectList().add(Aspect.FIRE, 6));
+            final Node work = read(table, 0);
+            assertEquals(
+                "aspect:stored_vis:ignis",
+                work.inputs.get(1)
+                    .key());
+            work.targetInputRates.put(1, 6.0);
+            final JsonObject beforeChannels = Serializer.nodeToJson(work);
+            beforeChannels.getAsJsonArray("inputs")
+                .get(1)
+                .getAsJsonObject()
+                .addProperty("key", "aspect:ignis");
+            assertEquals(Map.of(1, 6.0), Serializer.jsonToNode(beforeChannels).targetInputRates);
+            beforeChannels.remove("genericSlots");
+            assertEquals(Map.of(1, 6.0), Serializer.jsonToNode(beforeChannels).targetInputRates);
             final Infusion altar = new Infusion();
             altar.new Row(Aspect.FIRE);
             altar.new Row(Aspect.FIRE, Aspect.AIR);
@@ -344,7 +571,13 @@ class ThaumcraftProviderTest {
                 assertEquals(1, reopened.outputs.size());
                 assertEquals(15 * scale, node.properties.get(ThaumcraftProvider.TOTAL_VIS));
                 assertEquals(
-                    Map.of("aspect:aer", scale, "aspect:terra", 8 * scale, "aspect:ignis", 6 * scale),
+                    Map.of(
+                        "aspect:stored_vis:aer",
+                        scale,
+                        "aspect:stored_vis:terra",
+                        8 * scale,
+                        "aspect:stored_vis:ignis",
+                        6 * scale),
                     costs(node));
                 assertEquals(1, node.outputs.size());
                 assertEquals(
@@ -367,12 +600,12 @@ class ThaumcraftProviderTest {
             final int ignis = node.inputs.stream()
                 .map(Port::key)
                 .toList()
-                .indexOf("aspect:ignis");
+                .indexOf("aspect:essentia:ignis");
             node.machineConfig.setMachineCount(1);
             node.setMachineCountFixed(true);
             node.setMachineCountExact(true);
             final Node fire = Node
-                .power(CustomRate.ID, Map.of(CustomRate.RESOURCE, "aspect:ignis", CustomRate.RATE, "8"), 0, 0);
+                .power(CustomRate.ID, Map.of(CustomRate.RESOURCE, "aspect:essentia:ignis", CustomRate.RATE, "8"), 0, 0);
             graph.addNode(fire);
             final Edge wire = new Edge(UUID.randomUUID(), fire.id, node.id, 0, ignis);
             graph.addEdge(wire);
@@ -380,17 +613,17 @@ class ThaumcraftProviderTest {
                 final Node card = plan.nodes.get(node.id);
                 assertEquals(
                     Map.of(
-                        "aspect:aer",
+                        "aspect:essentia:aer",
                         8,
-                        "aspect:terra",
+                        "aspect:essentia:terra",
                         8,
-                        "aspect:ignis",
+                        "aspect:essentia:ignis",
                         8,
-                        "aspect:aqua",
+                        "aspect:essentia:aqua",
                         8,
-                        "aspect:ordo",
+                        "aspect:essentia:ordo",
                         8,
-                        "aspect:perditio",
+                        "aspect:essentia:perditio",
                         8),
                     costs(card));
                 final SolveInput input = SolveInput.of(plan);

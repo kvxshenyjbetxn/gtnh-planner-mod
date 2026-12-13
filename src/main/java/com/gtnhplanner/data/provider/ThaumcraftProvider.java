@@ -136,6 +136,8 @@ public class ThaumcraftProvider implements PropertyProvider {
         // Workbench shows the cost in extras, infusion among the ingredients. Neither is another material.
         extractSlots(node, handler, recipeIndex, AspectItems::isToken);
         final Map<RecipeProperty<?>, Object> props = new HashMap<>();
+        final AspectItems.Channel channel = handler instanceof InfusionRecipeHandler
+            || handler instanceof AlchemyRecipeHandler ? AspectItems.Channel.ESSENTIA : AspectItems.Channel.STORED;
         int total = 0;
         for (final Aspect aspect : entry.aspects.getAspects()) {
             if (aspect == null) continue;
@@ -143,6 +145,7 @@ public class ThaumcraftProvider implements PropertyProvider {
             if (amount <= 0) continue;
             final ItemStack token = new ItemStack(com.gtnewhorizons.aspectrecipeindex.ModItems.itemAspect, amount, 1);
             ItemAspect.setAspect(token, aspect);
+            channel.mark(token);
             node.inputs.add(new Port<>(RecipePropertyAPI.ITEM, token, 1));
             total += amount;
         }

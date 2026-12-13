@@ -1,5 +1,7 @@
 package com.gtnhplanner.ui.canvas;
 
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -2942,8 +2944,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
 
     /** The Arrange key's label: how far an arrange under way has got. */
     public String arrangeLabel() {
-        if (arrangeJob == null) return "Arrange";
-        return arrangeCancelled ? "Stopping" : "Arranging " + Math.round(arrangeDone() * 100) + "%";
+        if (arrangeJob == null) return tr("bar.arrange");
+        return arrangeCancelled ? tr("bar.stopping") : tr("bar.arranging", Math.round(arrangeDone() * 100) + "%");
     }
 
     /** How far an arrange under way has got, 0 to 1, never going back. */
@@ -3322,7 +3324,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final List<UUID> taskCards = session.cardsIn(session.selection());
         if (!taskCards.isEmpty()) rows.add(
             PickList.Entry.of(
-                "Add to a task",
+                tr("tasks.add"),
                 () -> com.gtnhplanner.ui.task.TaskActions.addMenu(session, getPanel(), taskCards, sx, sy)));
         rows.add(PickList.Entry.of("Add sticky note", () -> addNoteAt(wx, wy)));
         rows.add(

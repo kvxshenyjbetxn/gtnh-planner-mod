@@ -106,6 +106,11 @@ public final class TaskActions {
         final Graph board, final int sx, final int sy) {
         final List<PickList.Entry> rows = new ArrayList<>();
         rows.add(PickList.Entry.adding("New task", "in To do", () -> addTo(session, cards, board, null)));
+        rows.add(
+            PickList.Entry.adding(
+                com.gtnhplanner.ui.BoardText.tr("tasks.missing"),
+                com.gtnhplanner.ui.BoardText.tr("tasks.new"),
+                () -> addTo(session, cards, board, null, true)));
         boolean any = false;
         for (final Tasks.Status s : new Tasks.Status[] { Tasks.Status.DOING, Tasks.Status.BLOCKED, Tasks.Status.TODO,
             Tasks.Status.DONE }) {
@@ -133,10 +138,23 @@ public final class TaskActions {
     @Nullable
     public static String addTo(final BoardSession session, final Collection<UUID> ids, final Graph board,
         @Nullable final String taskId) {
-        final List<Card> cards = new ArrayList<>();
+        return addTo(session, ids, board, taskId, false);
+    }
+
+    @Nullable
+    private static String addTo(BoardSession session, Collection<UUID> ids, Graph board, @Nullable String taskId,
+        boolean missingOnly) {
+        final List<Card> selected = new ArrayList<>();
         for (final UUID id : session.cardsIn(ids)) {
             final Card c = card(session, id);
-            if (c != null) cards.add(c);
+            if (c != null) selected.add(c);
+        }
+        final List<Card> cards = missingOnly
+            ? TaskEdits.missingMachines(board, selected, Card::link, link -> session.machineLink(link, board))
+            : selected;
+        if (missingOnly && cards.isEmpty()) {
+            session.flash(Severity.INFO, com.gtnhplanner.ui.BoardText.tr("tasks.tracked", board.getName()));
+            return null;
         }
         final Tasks.Task into = taskId == null ? null : TaskEdits.task(board, taskId);
         if (cards.isEmpty() || taskId != null && into == null) {

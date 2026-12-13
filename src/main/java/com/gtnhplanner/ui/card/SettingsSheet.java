@@ -1,13 +1,17 @@
 package com.gtnhplanner.ui.card;
 
+import static com.gtnhplanner.ui.BoardText.tr;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
 
 import com.cleanroommc.modularui.api.UpOrDown;
 import com.cleanroommc.modularui.api.widget.Interactable;
+import com.cleanroommc.modularui.drawable.Stencil;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.Widget;
@@ -28,13 +32,17 @@ public final class SettingsSheet extends Popup {
     static final int COL = 236, HEAD = 4, HEADING = 16, ROW = 18, FOOT = 16;
     /** A section's title: the same for every section, settings or formulas. */
     static final int TITLE = 0xFF8A8D96;
+
     /** What a machine with nothing to set shows in place of its settings. */
-    static final String NONE = "No settings for this machine.";
+    private static String noneText() {
+        return tr("machine.empty");
+    }
+
     /** At most this many settings in one column; more go in two. */
     private static final int ONE_COLUMN = 7;
 
     private SettingsSheet(@Nullable final BoardCanvas board, final RecipeCard card, final Sheet sheet) {
-        super("gtnhplanner_card_settings", sheet.w, sheet.h);
+        super("gtnhplanner_card_settings", sheet.w, sheet.visibleHeight());
         child(new Body(board, card, this, sheet).pos(0, 0));
     }
 
@@ -48,7 +56,14 @@ public final class SettingsSheet extends Popup {
         Popup.open(
             card.session()
                 .panel(),
-            new SettingsSheet(board, card, Sheet.of(m)),
+            new SettingsSheet(
+                board,
+                card,
+                Sheet.of(
+                    m,
+                    Popup.room(
+                        card.session()
+                            .panel()))),
             x,
             y);
     }
@@ -74,12 +89,14 @@ public final class SettingsSheet extends Popup {
     private record Sheet(List<Line> lines, int w, int h, int columns,
         List<com.gtnhplanner.machines.FormulaLine> formulas, int formulasX, int formulasW) {
 
-        static Sheet of(final CardModel m) {
-            return of(SettingControls.of(m), com.gtnhplanner.machines.game.MachineModels.formulas(m.node, m.machines));
+        int visibleHeight() {
+            return Math.min(h, Popup.room(null)[3] - 4);
         }
 
-        static Sheet of(final List<SettingControls.Control> controls,
-            final List<com.gtnhplanner.machines.FormulaLine> formulas) {
+        static Sheet of(final CardModel m, int[] room) {
+            final List<SettingControls.Control> controls = SettingControls.of(m);
+            final var formulas = com.gtnhplanner.machines.game.MachineModels.formulas(m.node, m.machines);
+            final int available = room[2] - 4;
             final List<List<SettingControls.Control>> sections = new ArrayList<>();
             String group = null;
             for (final SettingControls.Control c : controls) {
@@ -92,7 +109,9 @@ public final class SettingsSheet extends Popup {
                     .add(c);
             }
             // A modelled machine's settings stay in one column: the formulas take the second.
-            final int columns = formulas.isEmpty() && controls.size() > ONE_COLUMN && sections.size() > 1 ? 2 : 1;
+            final int columns = available >= 2 * COL + 1 && formulas.isEmpty()
+                && controls.size() > ONE_COLUMN
+                && sections.size() > 1 ? 2 : 1;
             final int[] height = new int[columns];
             final List<Line> lines = new ArrayList<>();
             for (final List<SettingControls.Control> section : sections) {
@@ -125,11 +144,25 @@ public final class SettingsSheet extends Popup {
                 formulas,
                 0,
                 0);
-            final int fw = Body.formulasWidth(formulas);
+            final int fw = Math.min(available, Body.formulasWidth(formulas));
             final int formulasH = Body.formulasHeight(formulas, fw);
+            // On a small board put the working below the controls and scroll the whole sheet together.
+            int left = controls.isEmpty() ? Math.min(COL, Hyb.width(noneText()) + 16) : COL;
+            if (left + 1 + fw > available) {
+                final int width = Math.max(COL, fw);
+                final int top = HEAD + (controls.isEmpty() ? HEADING + ROW : tallest) + 4;
+                return new Sheet(
+                    lines,
+                    width,
+                    top + Body.formulasHeight(formulas, width) + (controls.isEmpty() ? 0 : foot(1)) + 4,
+                    1,
+                    formulas,
+                    0,
+                    width);
+            }
             // A machine with nothing to set (most single blocks): says so beside its working.
             if (controls.isEmpty()) {
-                final int left = Hyb.width(NONE) + 16;
+
                 return new Sheet(
                     lines,
                     left + 1 + fw,
@@ -165,6 +198,7 @@ public final class SettingsSheet extends Popup {
         private final BoardSession session;
         private final SettingsSheet popup;
         private Sheet sheet;
+        private int scroll;
 
         Body(@Nullable final BoardCanvas board, final RecipeCard card, final SettingsSheet popup, final Sheet sheet) {
             this.board = board;
@@ -173,7 +207,7 @@ public final class SettingsSheet extends Popup {
             this.session = card.session();
             this.popup = popup;
             this.sheet = sheet;
-            size(sheet.w, sheet.h);
+            size(sheet.w, sheet.visibleHeight());
         }
 
         /**
@@ -203,10 +237,13 @@ public final class SettingsSheet extends Popup {
             }
             final CardModel m = card.model();
             if (m == null) return;
-            final Sheet next = Sheet.of(m);
-            if (next.w != sheet.w || next.h != sheet.h) {
-                size(next.w, next.h);
-                popup.size(next.w, next.h);
+            final int[] room = Popup.room(session.panel());
+            final Sheet next = Sheet.of(m, room);
+            scroll = Math.min(scroll, next.h - next.visibleHeight());
+            if (next.w != sheet.w || next.visibleHeight() != sheet.visibleHeight()) {
+                size(next.w, next.visibleHeight());
+                popup.size(next.w, next.visibleHeight());
+                popup.placeInside(room, popup.getArea().x, popup.getArea().y, next.w, next.visibleHeight());
                 popup.scheduleResize();
             }
             sheet = next;
@@ -222,7 +259,7 @@ public final class SettingsSheet extends Popup {
         }
 
         private int mouseY() {
-            return getContext().getAbsMouseY() - getArea().y;
+            return getContext().getAbsMouseY() - getArea().y + scroll;
         }
 
         /** The setting's line under the mouse, or null. */
@@ -242,6 +279,24 @@ public final class SettingsSheet extends Popup {
             final RecipeCard card = card();
             final CardModel m = card == null ? null : card.model();
             if (m == null) return;
+            final int h = getArea().height;
+            if (sheet.h <= h) {
+                drawSheet(m);
+                return;
+            }
+            Stencil.apply(1, 1, sheet.w - 2, h - 2, context);
+            GL11.glPushMatrix();
+            try {
+                GL11.glTranslatef(0, -scroll, 0);
+                drawSheet(m);
+            } finally {
+                GL11.glPopMatrix();
+                Stencil.remove();
+            }
+            Hyb.rect(sheet.w - 4, 2 + scroll * (h - 4) / sheet.h, 2, h * (h - 4) / sheet.h, Hyb.MUTED);
+        }
+
+        private void drawSheet(CardModel m) {
             final Line hot = lineAtMouse();
             final int mx = mouseX();
             final boolean none = sheet.lines.isEmpty() && !sheet.formulas.isEmpty();
@@ -251,25 +306,34 @@ public final class SettingsSheet extends Popup {
                 Hyb.rect(divider, HEAD + 2, 1, fy - HEAD - 4, CardPaint.HAIR);
             }
             for (final Line l : sheet.lines) {
-                if (l.control() == null) title(l.heading(), l.x(), l.y(), COL);
+                if (l.control() == null) title(switch (l.heading()) {
+                    case "SETTINGS" -> tr("bar.settings");
+                    case "MACHINE" -> tr("machine.single");
+                    case "READINGS" -> tr("machine.readings");
+                    case "HEAT" -> tr("machine.heat");
+                    case "OVERCLOCKING" -> tr("machine.overclocking");
+                    default -> l.heading();
+                }, l.x(), l.y(), COL);
                 else row(m, l, l == hot, mx - l.x());
             }
-            if (!sheet.formulas.isEmpty()) formulas(sheet.formulas, sheet.formulasX, HEAD, sheet.formulasW);
+            if (!sheet.formulas.isEmpty()) {
+                final int top = sheet.formulasX == 0
+                    ? sheet.h - (none ? 0 : Sheet.foot(1)) - 4 - formulasHeight(sheet.formulas, sheet.formulasW)
+                    : HEAD;
+                formulas(sheet.formulas, sheet.formulasX, top, sheet.formulasW);
+            }
             if (none) {
                 // Nothing to set: the section says so, and there is nothing to say about setting it.
-                title("Settings", 0, HEAD, sheet.formulasX);
-                Hyb.text(NONE, 8, HEAD + HEADING + 3, Hyb.MUTED);
+                final int left = sheet.formulasX == 0 ? sheet.w : sheet.formulasX;
+                title(tr("bar.settings"), 0, HEAD, left);
+                Hyb.text(Hyb.fitWords(noneText(), left - 16), 8, HEAD + HEADING + 3, Hyb.MUTED);
                 return;
             }
             Hyb.rect(1, fy, sheet.w - 2, 1, CardPaint.HAIR);
             if (sheet.columns == 1) {
-                Hyb.text("Pinned settings show on the card.", 8, fy + 5, 0xFF6E7179);
-                Hyb.text("Click, right-click or scroll to change.", 8, fy + 15, 0xFF6E7179);
-            } else Hyb.text(
-                "Pinned settings show on the card. Click, right-click or scroll to change.",
-                8,
-                fy + 5,
-                0xFF6E7179);
+                Hyb.text(Hyb.fitWords(tr("machine.pins"), sheet.w - 16), 8, fy + 5, 0xFF6E7179);
+                Hyb.text(Hyb.fitWords(tr("machine.edit"), sheet.w - 16), 8, fy + 15, 0xFF6E7179);
+            } else Hyb.text(Hyb.fitWords(tr("machine.footer"), sheet.w - 16), 8, fy + 5, 0xFF6E7179);
         }
 
         // region Formulas
@@ -316,7 +380,9 @@ public final class SettingsSheet extends Popup {
             if (y > HEAD) Hyb.rect(x + 8, y + 1, w - 16, 1, CardPaint.HAIR);
             final String lower = text.toLowerCase(java.util.Locale.ROOT);
             Hyb.text(
-                lower.isEmpty() ? lower : Character.toUpperCase(lower.charAt(0)) + lower.substring(1),
+                Hyb.fitWords(
+                    lower.isEmpty() ? lower : Character.toUpperCase(lower.charAt(0)) + lower.substring(1),
+                    w - 16),
                 x + 8,
                 y + 5,
                 TITLE);
@@ -329,7 +395,7 @@ public final class SettingsSheet extends Popup {
          */
         private void formulas(final List<com.gtnhplanner.machines.FormulaLine> lines, final int x, final int y,
             final int w) {
-            title("Formulas", x, y, w);
+            title(tr("machine.formulas"), x, y, w);
             final int answersW = answersWidth(lines), answerX = x + w - 8 - answersW;
             int ly = y + HEADING;
             for (int i = 0; i < lines.size(); i++) {
@@ -337,7 +403,7 @@ public final class SettingsSheet extends Popup {
                 final Laid laid = lay(l, w, answersW);
                 // A faint band behind every other line, so a long working is easy to follow to its answer.
                 if (i % 2 == 1) Hyb.rect(x + 4, ly - 2, w - 8, laid.rows() * FORMULA, 0x08FFFFFF);
-                Hyb.text(Hyb.fit(l.label(), LABEL_W - 4), x + 8, ly, 0xFF6E7179);
+                Hyb.text(Hyb.fitWords(l.label(), LABEL_W - 4), x + 8, ly, 0xFF6E7179);
                 for (int k = 0; k < l.math()
                     .size(); k++)
                     term(
@@ -492,7 +558,7 @@ public final class SettingsSheet extends Popup {
                 org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
                 lx += 16;
             }
-            Hyb.text(Hyb.fit(c.label(), x + box[0] - lx - 6), lx, y + 5, c.enabled() ? Hyb.INK : 0xFF5A5C65);
+            Hyb.text(Hyb.fitWords(c.label(), x + box[0] - lx - 6), lx, y + 5, c.enabled() ? Hyb.INK : 0xFF5A5C65);
             control(c, x, y, hot, mx);
         }
 
@@ -520,7 +586,7 @@ public final class SettingsSheet extends Popup {
             final boolean live = c.enabled();
             switch (c.type()) {
                 case TOGGLE -> {
-                    final boolean on = "On".equals(c.value());
+                    final boolean on = tr("machine.on").equals(c.value());
                     Hyb.roundRect(x, y + 4, 22, 10, 5, !live ? 0xFF2C2E33 : on ? 0xFF3FAE5C : 0xFF3A3C42);
                     Hyb.roundRect(on ? x + 13 : x + 1, y + 5, 8, 8, 4, live ? 0xFFF2F3F5 : 0xFF6E7179);
                 }
@@ -545,7 +611,7 @@ public final class SettingsSheet extends Popup {
                         tx += 15;
                     }
                     Hyb.text(
-                        Hyb.fit(c.value(), x + w - 12 - tx),
+                        Hyb.fitWords(c.value(), x + w - 12 - tx),
                         tx,
                         y + 5,
                         c.warn() ? Hyb.RED_INK : live ? Hyb.INK : 0xFF74767E);
@@ -602,7 +668,7 @@ public final class SettingsSheet extends Popup {
             }
             if (!c.enabled() || c.type() == SettingControls.Type.READING) return Result.ACCEPT;
             final int[] box = controlBox(c);
-            final int sx = getArea().x + l.x() + box[0], sy = getArea().y + l.y() + ROW;
+            final int sx = getArea().x + l.x() + box[0], sy = getArea().y + l.y() + ROW - scroll;
             if (c.type() == SettingControls.Type.NUMBER && mouseButton == 0) {
                 if (mx >= box[0] && mx < box[0] + 11) card.stepSetting(c, -1);
                 else if (mx >= box[0] + box[1] - 11 && mx < box[0] + box[1]) card.stepSetting(c, 1);
@@ -616,6 +682,12 @@ public final class SettingsSheet extends Popup {
         public boolean onMouseScroll(final UpOrDown direction, final int amount) {
             final Line l = lineAtMouse();
             final RecipeCard card = card();
+            final int limit = sheet.h - getArea().height;
+            if (limit > 0
+                && (l == null || !com.gtnhplanner.ui.PlannerSettings.scrollChangesValues() || mouseX() < COL / 2)) {
+                scroll = Math.max(0, Math.min(limit, scroll + (direction == UpOrDown.UP ? -ROW : ROW)));
+                return true;
+            }
             if (l == null || card == null || !com.gtnhplanner.ui.PlannerSettings.scrollChangesValues()) return false;
             final SettingControls.Control c = l.control();
             if (!c.enabled() || c.type() == SettingControls.Type.READING) return false;

@@ -29,13 +29,17 @@ public final class Holders {
      */
     public static boolean canTake(final Node node, @Nullable final String key, final boolean supply) {
         if (key == null || key.isEmpty()) return false;
-        if (CustomRate.is(node)) return true;
+        if (CustomRate.is(node)) {
+            final String held = CustomRate.resource(node);
+            return held == null || !held.startsWith("aspect:") || !key.startsWith("aspect:") || held.equals(key);
+        }
         return FluidTank.is(node) && FluidTank.take(key, supply) != null;
     }
 
     /** Takes a resource on a side; false, changing nothing, when it cannot. The caller rebuilds the ports. */
     public static boolean take(final Node node, final String key, final boolean supply) {
         if (CustomRate.is(node)) {
+            if (!canTake(node, key, supply)) return false;
             CustomRate.hold(node, key, supply);
             return true;
         }

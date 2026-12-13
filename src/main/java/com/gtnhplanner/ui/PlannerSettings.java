@@ -76,6 +76,15 @@ public final class PlannerSettings {
         set("tasks.view." + planId, view);
     }
 
+    /** Zoomed-out recipe cards: counts (default), peak draw or average draw. */
+    public static boolean glancePower() {
+        return bool("board.glancePower", false);
+    }
+
+    public static void setGlancePower(boolean show) {
+        set("board.glancePower", show);
+    }
+
     public static boolean zoomedOutNames() {
         return bool("board.zoomedOutNames", true);
     }

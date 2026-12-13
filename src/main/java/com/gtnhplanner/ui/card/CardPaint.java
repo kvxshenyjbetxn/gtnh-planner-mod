@@ -430,9 +430,6 @@ public final class CardPaint {
         GL11.glDisable(GL11.GL_DEPTH_TEST);
     }
 
-    /** Under a count the plan waits for (nothing set anywhere): what to do, pulsing gold with the drawers' Set rate. */
-    public static final String SET_COUNT = "(set count)";
-
     // region Tiles and the well (the website's pass 3)
 
     /** A port's tile: its face (lighter under the mouse), its edge, and the bevel's light and dark lines. */
@@ -578,7 +575,8 @@ public final class CardPaint {
             final int rw = Math.round(Hyb.width(c.run()) * Hyb.FIGURE);
             return new int[][] { block, null, { Math.round(cx - rw / 2f), top, rw, CardLayout.RUN_H } };
         }
-        final int ww = Hyb.width(c.ruleWord()), nw = Hyb.width(c.setText());
+        final int nw = Hyb.width(c.setText()),
+            ww = Math.min(Hyb.width(c.ruleWord()), Math.max(0, block[2] - nw - RULE_GAP));
         final int x0 = Math.round(cx - (ww + RULE_GAP + nw) / 2f);
         return new int[][] { block, { x0, lineY - 1, ww, CardLayout.LINE_H + 1 },
             { x0 + ww + RULE_GAP, lineY - 1, nw, CardLayout.LINE_H + 1 } };
@@ -599,12 +597,15 @@ public final class CardPaint {
         if (!c.pinned()) {
             if (hoverNumber) for (int dx = 0; dx < rw; dx += 3) Hyb.rect(rx + dx, top + 8 * s, 1, 1, Hyb.MUTED);
             if (!c.note()
-                .isEmpty()) Hyb.text(c.note(), RecipeCard.crisp(cx - Hyb.width(c.note()) / 2f), lineY, noteColour);
+                .isEmpty()) {
+                final String note = Hyb.fit(c.note(), CardLayout.WELL_W - 4);
+                Hyb.text(note, RecipeCard.crisp(cx - Hyb.width(note) / 2f), lineY, noteColour);
+            }
             return;
         }
         final int[][] parts = countParts(c, picture);
         final int[] word = parts[1], number = parts[2];
-        Hyb.text(c.ruleWord(), word[0], lineY, hoverRule ? Hyb.INK : Hyb.MUTED);
+        Hyb.text(Hyb.fit(c.ruleWord(), word[2]), word[0], lineY, hoverRule ? Hyb.INK : Hyb.MUTED);
         // The rule word opens its menu: a dotted line under it says so (a custom rate card's cannot change).
         if (!c.ruleFixed())
             for (int dx = 0; dx < word[2] - 1; dx += 2) Hyb.rect(word[0] + dx, lineY + 8, 1, 1, 0xFF5A5E68);
@@ -666,7 +667,7 @@ public final class CardPaint {
         float at = x + 7;
         if (!f.word()
             .isEmpty()) {
-            Hyb.text(f.word(), at, textY, tone);
+            Hyb.text(Hyb.fit(f.word(), Math.max(0, w - 16 - Hyb.width(f.frac()))), at, textY, tone);
             at += Hyb.width(f.word()) + CardFace.FOOT_GAP;
         }
         if (!f.say()

@@ -88,13 +88,29 @@ public final class TaskEdits {
         }
     }
 
+    /** Keep the first occurrence of each machine not already tracked anywhere on this board. */
+    public static <T> List<T> missingMachines(Graph board, List<T> candidates,
+        java.util.function.Function<T, Tasks.Link> link, java.util.function.UnaryOperator<Tasks.Link> canonical) {
+        final Map<Tasks.Link, Tasks.Status> tracked = new java.util.HashMap<>();
+        statusByLink(board, tracked);
+        final Set<Tasks.Link> seen = new HashSet<>();
+        for (Tasks.Link l : tracked.keySet()) seen.add(canonical.apply(l));
+        final List<T> missing = new ArrayList<>();
+        for (T candidate : candidates) {
+            final Tasks.Link l = link.apply(candidate);
+            if (seen.add(canonical.apply(owned(board, l)))) missing.add(candidate);
+        }
+        return missing;
+    }
+
+    private static Tasks.Link owned(Graph g, Tasks.Link l) {
+        return l.plan()
+            .isEmpty() ? new Tasks.Link(g.planId(), l.node()) : l;
+    }
+
     private static void mark(final Graph g, final Tasks.Link l, final Tasks.Status s,
         final Map<Tasks.Link, Tasks.Status> out) {
-        out.merge(
-            l.plan()
-                .isEmpty() ? new Tasks.Link(g.planId(), l.node()) : l,
-            s,
-            (a, b) -> urgency(a) >= urgency(b) ? a : b);
+        out.merge(owned(g, l), s, (a, b) -> urgency(a) >= urgency(b) ? a : b);
     }
 
     /**
