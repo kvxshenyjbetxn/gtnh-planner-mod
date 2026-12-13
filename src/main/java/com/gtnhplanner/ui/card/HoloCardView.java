@@ -25,10 +25,9 @@ import com.gtnhplanner.ui.theme.Hyb;
 /**
  * A hologram drawn as a card in the plan card's family (docs/design/holograms.md, Card look): the clean card's surface,
  * hairlines, tier chips, port tiles and well ({@link CardPaint}, {@link CardLayout}) around the hologram's own content,
- * in card units at the origin like {@link CleanCardView}. Compact (not looked at) it is the header alone; open it is
- * the
- * whole card: a linked hologram's inputs on the left, outputs on the right and the machine and its count between; a
- * custom hologram's recipes as rows of icon tiles. {@link #layout} is pure (text measured by the caller's function) and
+ * in card units at the origin like {@link CleanCardView}. Compact cards show mini tiles under the
+ * header. Open cards show a linked machine between its rails or a custom hologram's recipes with captions.
+ * {@link #layout} is pure (text measured by the caller's function) and
  * kept by the overlay; {@link #draw} walks it.
  */
 public final class HoloCardView {
@@ -47,6 +46,7 @@ public final class HoloCardView {
     static final int PAD = 6, HEAD_ICON = 20, TILE = 22, CELL = 24, COLS = 5, ARROW = 28;
     /** The compact card's tiles: size, gap, most columns and rows a side, the space round the arrow. */
     public static final int MINI = 18, MINI_GAP = 2, MINI_COLS = 4, MINI_ROWS = 3, MINI_SIDE_GAP = 5;
+    private static final int COMPACT_RECIPES = 4;
     private static final int BODY_MIN = 2 * CardLayout.ROW, MACHINE = 40;
     private static final float[] NAME_SIZES = { 1.5f, 1.25f, 1f };
     private static final float COUNT_SIZE = 1.5f;
@@ -167,7 +167,8 @@ public final class HoloCardView {
      */
     public static Layout layout(final Hologram h, final boolean open, final boolean planGone,
         final ToIntFunction<String> width, @Nullable final String hint) {
-        final Layout l = h.isLinked() ? linked(h, h.summary, open, planGone, width) : custom(h, open, width);
+        final Layout l = h.isLinked() ? linked(h, h.summary, open, planGone, width)
+            : custom(h, open, open && hint != null ? width.applyAsInt(hint) + 2 * PAD : 0, width);
         if (hint != null && l.open && !l.elems.isEmpty()) {
             final String s = fit(hint, l.w - 2 * PAD, width);
             if (!s.isEmpty()) {
@@ -405,19 +406,20 @@ public final class HoloCardView {
     private static void place(final Layout l, final Body b, final ToIntFunction<String> m) {
         final int top = CardLayout.HEADER + 5;
         l.hairs.add(new Hair(1, CardLayout.HEADER, l.w - 2));
-        float x = Math.max(PAD, (l.w - Body.content(b.in, b.out, b.arrow)) / 2f);
-        x = Math.round(x);
-        if (b.in != null) {
-            side(l, b.in, x, top + (b.height - b.in.h()) / 2, m);
-            x += b.in.w();
-        }
-        if (b.in != null && b.out != null) {
-            x += MINI_SIDE_GAP;
-            l.texts.add(new Text("->", x, crisp(top + (b.height - 7 * 1.5f) / 2f), 1.5f, Hyb.MUTED));
-            x += b.arrow + MINI_SIDE_GAP;
-        }
-        if (b.out != null) side(l, b.out, x, top + (b.height - b.out.h()) / 2, m);
+        final int left = Math.round(Math.max(PAD, (l.w - Body.content(b.in, b.out, b.arrow)) / 2f));
+        final int inRight = left + (b.in == null ? 0 : b.in.w());
+        placeRow(l, b, top, inRight, b.in == null ? left : inRight + 2 * MINI_SIDE_GAP + b.arrow, m);
         l.h = top + b.height + 5;
+    }
+
+    private static void placeRow(final Layout l, final Body b, final int top, final int inRight, final int outLeft,
+        final ToIntFunction<String> m) {
+        if (b.in != null) side(l, b.in, inRight - b.in.w(), top + (b.height - b.in.h()) / 2, m);
+        if (b.in != null && b.out != null) {
+            l.texts
+                .add(new Text("->", inRight + MINI_SIDE_GAP, crisp(top + (b.height - 7 * 1.5f) / 2f), 1.5f, Hyb.MUTED));
+        }
+        if (b.out != null) side(l, b.out, outLeft, top + (b.height - b.out.h()) / 2, m);
     }
 
     private static void side(final Layout l, final Side s, final float x, final float y,
@@ -518,7 +520,8 @@ public final class HoloCardView {
         return n;
     }
 
-    private static Layout custom(final Hologram h, final boolean open, final ToIntFunction<String> m) {
+    private static Layout custom(final Hologram h, final boolean open, final int hintWidth,
+        final ToIntFunction<String> m) {
         final String tier = h.tier == null || h.tier.isEmpty() ? ""
             : Hyb.tier(h.tier)
                 .name();
@@ -531,36 +534,88 @@ public final class HoloCardView {
         final Layout l = new Layout(full);
         if (!full) {
             final boolean bare = title.isEmpty() && first == null && tier.isEmpty() && countText.isEmpty();
-            final List<Res> ins = new ArrayList<>(), outs = new ArrayList<>();
-            for (final Hologram.Recipe r : h.recipes) for (final ItemStack s : r.inputs) add(ins, s, null);
-            for (final Hologram.Recipe r : h.recipes) for (final ItemStack s : r.outputs) add(outs, s, null);
-            final Body body = Body.of(ins, outs, m);
-            head(l, bare ? "Hologram" : title, first, tier, countText, true, true, body == null ? 0 : body.width, m);
-            if (body != null) place(l, body, m);
+            final List<Body> rows = new ArrayList<>();
+            int inW = 0, outW = 0, more = 0;
+            for (final Hologram.Recipe r : h.recipes) {
+                final List<Res> ins = new ArrayList<>(), outs = new ArrayList<>();
+                for (final ItemStack s : r.inputs) add(ins, s, null);
+                for (final ItemStack s : r.outputs) add(outs, s, null);
+                final Body row = Body.of(ins, outs, m);
+                if (row == null) continue;
+                if (rows.size() == COMPACT_RECIPES) {
+                    more++;
+                    continue;
+                }
+                rows.add(row);
+                if (row.in != null) inW = Math.max(inW, row.in.w());
+                if (row.out != null) outW = Math.max(outW, row.out.w());
+            }
+            final int gap = inW > 0 && outW > 0 ? 2 * MINI_SIDE_GAP + rows.get(0).arrow : 0;
+            final int content = inW + gap + outW;
+            head(l, bare ? "Hologram" : title, first, tier, countText, true, true, content + 2 * PAD, m);
+            if (rows.isEmpty()) return l;
+            l.hairs.add(new Hair(1, CardLayout.HEADER, l.w - 2));
+            final int inRight = Math.round((l.w - content) / 2f) + inW;
+            int y = CardLayout.HEADER + 5;
+            for (final Body row : rows) {
+                if (y > CardLayout.HEADER + 5) {
+                    l.hairs.add(new Hair(PAD, y + 3, l.w - 2 * PAD));
+                    y += 7;
+                }
+                placeRow(l, row, y, inRight, inRight + gap, m);
+                y += row.height;
+            }
+            if (more > 0) {
+                final String label = "+" + more + " more recipes";
+                l.texts.add(new Text(label, crisp((l.w - m.applyAsInt(label)) / 2f), y + 3, 1f, Hyb.MUTED));
+                y += 12;
+            }
+            l.h = y + 5;
             return l;
         }
-        head(l, title, null, tier, countText, false, true, m);
-        l.hairs.add(new Hair(1, CardLayout.HEADER, W - 2));
-        int y = CardLayout.HEADER + 5;
+        int inW = 0, outW = 0, captionW = 0;
+        boolean paired = false;
+        for (final Hologram.Recipe r : h.recipes) {
+            final int ins = count(r.inputs), outs = count(r.outputs);
+            inW = Math.max(inW, Math.min(COLS, ins) * CELL);
+            outW = Math.max(outW, Math.min(COLS, outs) * CELL);
+            paired |= ins > 0 && outs > 0;
+            if (r.name != null) captionW = Math.max(captionW, m.applyAsInt(r.name.trim()));
+        }
+        final int content = paired ? inW + ARROW + outW : Math.max(inW, outW);
+        head(
+            l,
+            title,
+            null,
+            tier,
+            countText,
+            true,
+            true,
+            Math.max(hintWidth, Math.max(content, captionW) + 2 * PAD),
+            m);
+        // No title, tier or count: no header row, the recipes start at the top.
+        final boolean headed = !title.isEmpty() || !tier.isEmpty() || !countText.isEmpty();
+        if (headed) l.hairs.add(new Hair(1, CardLayout.HEADER, l.w - 2));
+        int y = headed ? CardLayout.HEADER + 5 : PAD;
         final int[] seen = new int[2];
         boolean any = false;
         for (int ri = 0; ri < h.recipes.size(); ri++) {
             final Hologram.Recipe r = h.recipes.get(ri);
             final boolean icons = count(r.inputs) + count(r.outputs) > 0;
-            final String caption = r.name == null ? "" : fit(r.name.trim(), W - 2 * PAD, m);
+            final String caption = r.name == null ? "" : fit(r.name.trim(), l.w - 2 * PAD, m);
             if (!icons && caption.isEmpty()) continue;
             final int top = y;
             if (any) {
-                l.hairs.add(new Hair(PAD, y, W - 2 * PAD));
+                l.hairs.add(new Hair(PAD, y, l.w - 2 * PAD));
                 y += 5;
             }
             any = true;
             if (!caption.isEmpty()) {
-                l.texts.add(new Text(caption, crisp((W - m.applyAsInt(caption)) / 2f), y, 1f, Hyb.MUTED));
+                l.texts.add(new Text(caption, crisp((l.w - m.applyAsInt(caption)) / 2f), y, 1f, Hyb.MUTED));
                 y += 12;
             }
             if (icons) {
-                y += recipe(l, r, ri, y, seen, m);
+                y += recipe(l, r, ri, y, seen, inW, outW, content, m);
                 l.bands.add(new HologramLayout.Band(ri, top, y));
             }
         }
@@ -574,27 +629,18 @@ public final class HoloCardView {
 
     /** A recipe's inputs, an arrow and its outputs as rows of tiles from {@code y}; returns its height. */
     private static int recipe(final Layout l, final Hologram.Recipe r, final int ri, final int y, final int[] seen,
-        final ToIntFunction<String> m) {
+        final int inW, final int outW, final int content, final ToIntFunction<String> m) {
         final int nIn = count(r.inputs), nOut = count(r.outputs);
-        final int region = (W - 2 * PAD - ARROW) / 2;
         final int rows = Math.max(1, Math.max((nIn + COLS - 1) / COLS, (nOut + COLS - 1) / COLS));
-        final float inLeft, inW, outLeft, outW;
-        if (nIn > 0 && nOut > 0) {
-            inLeft = PAD;
-            inW = region;
-            outLeft = W - PAD - region;
-            outW = region;
-        } else {
-            inLeft = outLeft = PAD;
-            inW = outW = W - 2 * PAD;
-        }
-        seen[0] = grid(l, r.inputs, false, seen[0], inLeft, inW, y, ri);
-        seen[1] = grid(l, r.outputs, true, seen[1], outLeft, outW, y, ri);
-        if (nIn > 0 && nOut > 0) {
+        final float left = (l.w - content) / 2f;
+        final boolean paired = nIn > 0 && nOut > 0;
+        seen[0] = grid(l, r.inputs, false, seen[0], left, paired ? inW : content, y, ri);
+        seen[1] = grid(l, r.outputs, true, seen[1], paired ? left + inW + ARROW : left, paired ? outW : content, y, ri);
+        if (paired) {
             l.texts.add(
                 new Text(
                     "->",
-                    crisp((W - m.applyAsInt("->") * 1.5f) / 2f),
+                    crisp(left + inW + (ARROW - m.applyAsInt("->") * 1.5f) / 2f),
                     crisp(y + (rows * CELL - 7 * 1.5f) / 2f),
                     1.5f,
                     Hyb.MUTED));

@@ -3,6 +3,7 @@
 ## Better
 
 - Several wires between the same two machines or holograms in the world now show as one line with one tag. Look at it to see the whole list.
+- Hand-made hologram cards are only as wide as what is on them. Folded up they list each recipe on its own row.
 
 ## Fixed
 

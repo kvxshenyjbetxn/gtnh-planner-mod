@@ -107,7 +107,7 @@ class HologramCardViewTest {
                 .endsWith("..."),
             title.s());
         assertTrue(title.x() + W.applyAsInt(title.s()) * title.scale() <= compact.w);
-        assertEquals(HoloCardView.W, HoloCardView.layout(h, true, false, W).w);
+        assertEquals(HoloCardView.MAX_COMPACT, HoloCardView.layout(h, true, false, W).w);
     }
 
     @Test
@@ -137,7 +137,12 @@ class HologramCardViewTest {
         assertEquals(3, compact.minis.size());
         assertTrue(compact.h > CardLayout.HEADER);
         assertNotNull(compact.chip);
-        assertEquals(HoloCardView.W, open.w);
+        assertTrue(open.w < HoloCardView.W);
+        for (final var tile : open.tiles) {
+            assertTrue(tile.x() >= 0 && tile.x() + 22 <= open.w);
+            assertTrue(tile.y() >= 0 && tile.y() + 22 <= open.h);
+            assertNotNull(open.portOf(open.iconAt(tile.x() + 11, tile.y() + 11)));
+        }
         assertTrue(open.h > compact.h);
         assertEquals(3, open.tiles.size());
         assertEquals(
@@ -194,17 +199,71 @@ class HologramCardViewTest {
         return h;
     }
 
-    /** Several recipes give a side enough distinct resources (the one recipe holds only so many). */
-    private static Hologram many(final int ins, final int outs) {
-        final Hologram h = new Hologram(0, 1, 2, 3);
-        h.title = "Many";
-        for (int i = 0; i < Math.max(ins, outs); i++) {
-            final Hologram.Recipe r = new Hologram.Recipe();
-            if (i < ins) r.inputs[0] = new ItemStack((Item) null, 1, i);
-            if (i < outs) r.outputs[0] = new ItemStack((Item) null, 1, 100 + i);
-            h.recipes.add(r);
-        }
-        return h;
+    @Test
+    void customHintWidensOnlyTheOpenCard() {
+        final Hologram h = wide(2, 1);
+        final String hint = "Aim at an icon for recipes and uses";
+        final var open = HoloCardView.layout(h, true, false, W, hint);
+        assertEquals(W.applyAsInt(hint) + 12, open.w);
+        assertTrue(
+            open.texts.stream()
+                .anyMatch(t -> hint.equals(t.s())));
+        assertEquals(HoloCardView.layout(h, false, false, W).w, HoloCardView.layout(h, false, false, W, hint).w);
+    }
+
+    @Test
+    void compactRecipesAlignAcrossRowsAndSkipEmptyRecipes() {
+        final Hologram h = wide(2, 1);
+        h.recipes.add(new Hologram.Recipe());
+        final var second = wide(1, 2).recipes.get(0);
+        second.inputs[0] = second.inputs[1] = h.recipes.get(0).inputs[1];
+        h.recipes.add(second);
+        final var l = HoloCardView.layout(h, false, false, W);
+        assertEquals(6, l.minis.size());
+        assertEquals(
+            2,
+            l.minis.stream()
+                .map(HoloCardView.Mini::y)
+                .distinct()
+                .count());
+        assertEquals(
+            l.minis.get(1)
+                .x(),
+            l.minis.get(3)
+                .x());
+        assertEquals(
+            l.minis.get(2)
+                .x(),
+            l.minis.get(4)
+                .x());
+        final var arrows = l.texts.stream()
+            .filter(t -> "->".equals(t.s()))
+            .toList();
+        assertEquals(2, arrows.size());
+        assertEquals(
+            arrows.get(0)
+                .x(),
+            arrows.get(1)
+                .x());
+        assertEquals(CardLayout.HEADER + 10 + 2 * HoloCardView.MINI + 7, l.h);
+    }
+
+    @Test
+    void compactRecipesStopAtFourRows() {
+        final Hologram h = wide(1, 1);
+        for (int i = 1; i < 6; i++) h.recipes.addAll(wide(1, 1).recipes);
+        final var l = HoloCardView.layout(h, false, false, W);
+        assertEquals(8, l.minis.size());
+        assertEquals(
+            4,
+            l.minis.stream()
+                .map(HoloCardView.Mini::y)
+                .distinct()
+                .count());
+        assertTrue(
+            l.texts.stream()
+                .anyMatch(t -> "+2 more recipes".equals(t.s())));
+        assertEquals(bottom(l) + 12 + 5, l.h, 0.01f);
     }
 
     private static float bottom(final HoloCardView.Layout l) {
@@ -215,7 +274,7 @@ class HologramCardViewTest {
 
     @Test
     void compactIconsWrapIntoRowsAndStayWithinTheOpenWidth() {
-        final HoloCardView.Layout l = HoloCardView.layout(many(9, 2), false, false, W);
+        final HoloCardView.Layout l = HoloCardView.layout(wide(9, 2), false, false, W);
         assertEquals(11, l.minis.size());
         assertTrue(l.w <= HoloCardView.W);
         float right = 0;
@@ -247,14 +306,14 @@ class HologramCardViewTest {
 
     @Test
     void compactIconsAreCappedAtThreeRowsWithAMoreTile() {
-        final HoloCardView.Layout l = HoloCardView.layout(many(20, 1), false, false, W);
-        // Twelve tiles on the inputs' side (eleven resources and a "+9"), one output.
+        final HoloCardView.Layout l = HoloCardView.layout(wide(16, 1), false, false, W);
+        // Twelve tiles on the inputs' side (eleven resources and a "+5"), one output.
         assertEquals(13, l.minis.size());
         assertTrue(
             l.texts.stream()
                 .anyMatch(
                     t -> t.s()
-                        .equals("+9")));
+                        .equals("+5")));
         assertNull(
             l.minis.get(11)
                 .stack());
