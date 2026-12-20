@@ -434,7 +434,12 @@ solved in the background (`data/flowchart/balancer/`, `SolveService`), auto-layo
   thing in bold only for a headline feature; no class names, settings keys, paths or numbers a player would not know;
   never the website (pasted plans are "plan links and codes"). Fold small changes together rather than letting the
   list grow; a change undone before release comes off the list.
-- Follow the [release workflow](CONTRIBUTING.md#releases). For `.changelogs/<tag>.md`, start with the last release's
+- Follow the [release workflow](CONTRIBUTING.md#releases) for every snapshot and regular release. Choose a fresh
+  version first. Write both `.changelogs/<tag>.md` and `.changelogs/<tag>-technical.md` in the release PR before
+  tagging. Keep the template's absolute technical link with the new tag in both places. Wait for the merged
+  branch build, then run `node tools/release/check-notes.mjs <tag> <commit>` on that exact commit before creating
+  the annotated tag. The player file is the GitHub release body. Never publish first and backfill the files.
+  For `.changelogs/<tag>.md`, start with the last release's
   short intro (beta warning and supported GTNH builds) and end with its Install steps. The release page is
   for players only: no technical words at all, about 400 words (the owner, 2026-10-13). Everything technical goes in
   `.changelogs/<tag>-technical.md`, linked from the end of the notes: what was broken, what we did, numbers, and
