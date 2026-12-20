@@ -1,4 +1,5 @@
-<!-- Copy to .changelogs/{tag}.md. Replace the placeholders, check the compatibility table against the README and remove empty sections. -->
+<!-- Copy to .changelogs/{tag}.md and create .changelogs/{tag}-technical.md before tagging.
+Replace every placeholder, check compatibility against the README and remove empty sections. -->
 
 {Release name, e.g. Beta 6 preview 2}. Back up your plan library and worlds before updating.
 
@@ -36,6 +37,6 @@ The same GTNH Planner JAR works with all nine GTNH builds from **2.9.0-beta-1 th
 1. Download `gtnhplanner-{tag}.jar` from **Assets** below.
 2. Replace the old GTNH Planner JAR in your modpack’s `mods` folder. Only the client needs it.
 
-<!-- If this release has a companion file, include the link below the install steps. -->
+[Technical notes](https://github.com/kvxshenyjbetxn/gtnh-planner-mod/blob/{tag}/.changelogs/{tag}-technical.md)
 
 Based on [Arodoid’s GTNH Planner](https://github.com/jackwrichards/gtnh-planner-mod) and [PlanNH](https://github.com/GTNewHorizons/PlanNH) by Sbancuz.

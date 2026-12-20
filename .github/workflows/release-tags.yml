@@ -16,7 +16,17 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      notes_sha256: ${{ steps.notes.outputs.sha256 }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            .changelogs
+            tools/release
       - name: Verify the release tag and its branch build
         shell: bash
         env:
@@ -36,11 +46,6 @@ jobs:
             exit 1
           fi
 
-          # Fetch commit history for the two refs without checking out tagged code.
-          git init --quiet
-          git -c credential.helper='!gh auth git-credential' fetch --quiet --no-tags --filter=tree:0 \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
-            "refs/heads/$branch:refs/remotes/origin/$branch" "$GITHUB_REF:$GITHUB_REF"
           tag_commit=$(git rev-parse "$GITHUB_REF^{commit}")
           if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
             echo "::error::The tag no longer points to the commit that triggered this run."
@@ -59,8 +64,36 @@ jobs:
             exit 1
           fi
 
+      - name: Require both release notes on the tagged commit
+        id: notes
+        shell: bash
+        run: |
+          node tools/release/check-notes.mjs "$GITHUB_REF_NAME" "$GITHUB_SHA"
+          # Match the API's line endings and ignore trailing newlines.
+          body=$(git show "$GITHUB_SHA:.changelogs/$GITHUB_REF_NAME.md" | tr -d '\r')
+          printf 'sha256=%s\n' "$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
   release-tags:
     needs: verify-tag
     permissions:
       contents: write
     uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/release-tags.yml@6e85640042e246a63f97dc2dd67993740014a3d8
+
+  verify-publication:
+    needs: [verify-tag, release-tags]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # The reusable workflow allows its GitHub release step to fail.
+      - name: Check the published release against the tagged player notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.verify-tag.outputs.notes_sha256 }}
+        run: |
+          body=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq 'select(.draft == false) | .body' | tr -d '\r')
+          if [[ "$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)" != "$EXPECTED" ]]; then
+            echo "::error::The published release must use .changelogs/$GITHUB_REF_NAME.md from the tagged commit."
+            exit 1
+          fi
