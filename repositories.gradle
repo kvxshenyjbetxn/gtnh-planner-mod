@@ -1,6 +1,22 @@
 // Add any additional repositories for your dependencies here.
 
 repositories {
+    // Forge hosts these legacy Scala coordinates as bare JARs. Skip POM lookups on the legacy mirror.
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'ForgeLegacyScala'
+                url = uri('https://maven.minecraftforge.net/')
+                metadataSources { artifact() }
+            }
+        }
+        filter {
+            includeVersion 'org.scala-lang', 'scala-parser-combinators_2.11', '1.0.1'
+            includeVersion 'org.scala-lang', 'scala-swing_2.11', '1.0.1'
+            includeVersion 'org.scala-lang', 'scala-xml_2.11', '1.0.2'
+        }
+    }
+
     mavenLocal()
     mavenCentral()
     maven {
