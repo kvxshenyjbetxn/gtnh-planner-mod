@@ -45,7 +45,7 @@ public final class PlanFiles {
             for (final File f : files) {
                 final String n = f.getName()
                     .toLowerCase(Locale.ROOT);
-                if (n.endsWith(".json")) out.add(new Found(f, false, f.lastModified()));
+                if (n.endsWith(".json") || n.endsWith(".dat")) out.add(new Found(f, false, f.lastModified()));
                 else if (n.endsWith(".png")) pictures.add(f);
             }
             pictures.sort(

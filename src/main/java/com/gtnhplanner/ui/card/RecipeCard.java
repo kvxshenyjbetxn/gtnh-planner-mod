@@ -2914,6 +2914,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         final Node node = model.node;
         final List<PickList.Entry> rows = new ArrayList<>();
         rows.add(PickList.Entry.of(tr("machine.clone"), () -> session.cloneNode(node)));
+        if (!node.isPower() && node.recipeId != null && !eec() && !crop())
+            rows.add(PickList.Entry.of(tr("machine.replace"), () -> session.replaceRecipe(node)));
         // What it runs on: a crusher's mob, a crop card's crop.
         if (eec()) rows.add(PickList.Entry.of(tr("machine.mob"), () -> RecipePicks.mobs(session, node, sx, sy)));
         if (crop())

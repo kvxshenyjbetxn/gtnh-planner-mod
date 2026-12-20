@@ -26,6 +26,7 @@ import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.PinRule;
 import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.data.flowchart.Port;
+import com.gtnhplanner.data.flowchart.RecipeChange;
 import com.gtnhplanner.data.flowchart.TaskEdits;
 import com.gtnhplanner.data.flowchart.Tasks;
 import com.gtnhplanner.data.flowchart.Waypoints;
@@ -40,6 +41,7 @@ import com.gtnhplanner.data.flowchart.balancer.SolverMessage;
 import com.gtnhplanner.data.flowchart.balancer.UpToReadout;
 import com.gtnhplanner.importer.FfConverter;
 import com.gtnhplanner.importer.ImportReport;
+import com.gtnhplanner.importer.PlanNhImport;
 import com.gtnhplanner.nei.NodeLookupContext;
 import com.gtnhplanner.ui.card.CardDefaults;
 import com.gtnhplanner.ui.card.CardFace;
@@ -48,6 +50,8 @@ import com.gtnhplanner.ui.card.CardModel;
 import com.gtnhplanner.ui.card.MachineChoices;
 import com.gtnhplanner.ui.drawer.DrawerCard;
 import com.gtnhplanner.ui.drawer.DrawerModel;
+import com.gtnhplanner.ui.popup.PickList;
+import com.gtnhplanner.ui.popup.Popup;
 import com.gtnhplanner.ui.sound.Sfx;
 import com.gtnhplanner.ui.theme.Fmt;
 import com.gtnhplanner.ui.theme.Hyb;
@@ -82,6 +86,79 @@ public final class BoardSession {
     /** The top bar's unit keys, as the player last left them ({@link PlannerSettings}). */
     private Fmt.RateUnit rateUnit = PlannerSettings.rateUnit();
     private volatile NodeLookupContext pendingLookup;
+
+    private record Replacement(Graph graph, long version, Node card) {}
+
+    private Replacement replacing;
+
+    /** Like a port lookup, Escape disarms this on the first tick back. Only NEI's + consumes it. */
+    public void replaceRecipe(Node card) {
+        settleLive(true);
+        pendingLookup = null;
+        final ItemStack result = card.recipeId.getResult();
+        replacing = new Replacement(graph, graph.version(), card);
+        if (result == null || !Planner.lookUp(result, false)) {
+            replacing = null;
+            flash(Severity.WARN, tr("replace.missing"));
+        }
+    }
+
+    private void preview(Replacement request, IRecipeHandler handler, int index) {
+        final Node old = request.card();
+        if (request.graph() != graph || graph != Plan.getActiveGraph()
+            || request.version() != graph.version()
+            || graph.nodes.get(old.id) != old) {
+            flash(Severity.WARN, tr("replace.changed"));
+            return;
+        }
+        if (handler instanceof com.gtnhplanner.nei.GeneratorRecipeHandler
+            || handler instanceof com.gtnhplanner.nei.TankRecipeHandler) {
+            flash(Severity.WARN, tr("replace.missing"));
+            return;
+        }
+        final Node next = MachineChoices
+            .newNode(handler, index, MachineChoices.find(MachineChoices.of(handler, index), old.machineName));
+        if (next.isPower() || next.recipeId == null || next.outputs.isEmpty()) {
+            flash(Severity.WARN, tr("replace.missing"));
+            return;
+        }
+        if (CardModel.catalystsOf(next)
+            .stream()
+            .anyMatch(
+                stack -> CardDefaults.itemKey(stack)
+                    .equals(old.machineName)))
+            next.machineName = old.machineName;
+        if (sharedOf(old.id) != null && (!old.machineName.equals(next.machineName)
+            || !old.machineConfig.profileId.equals(next.machineConfig.profileId))) {
+            flash(Severity.WARN, tr("replace.shared"));
+            return;
+        }
+        final RecipeChange change = new RecipeChange(graph, old, next);
+        final List<PickList.Entry> rows = new ArrayList<>();
+        rows.add(PickList.Entry.of(tr("replace.cancel"), () -> {}));
+        final int width = Math.min(320, Popup.room(panel())[2] - 38);
+        for (String loss : change.losses()) {
+            for (Object line : net.minecraft.client.Minecraft.getMinecraft().fontRenderer
+                .listFormattedStringToWidth(loss, width))
+                rows.add(new PickList.Entry(null, line.toString(), "", Hyb.RED_INK, false, () -> {}));
+        }
+        rows.add(PickList.Entry.of(tr("machine.replace"), () -> {
+            if (!change.current(graph) || graph != Plan.getActiveGraph()) {
+                flash(Severity.WARN, tr("replace.changed"));
+                return;
+            }
+            edit(change::apply);
+            Sfx.ADJUST.play();
+        }));
+        final String title = change.losses()
+            .isEmpty() ? tr("replace.kept")
+                : tr(
+                    "replace.losses",
+                    change.losses()
+                        .size());
+        Popup.openCentred(panel(), PickList.popup("gtnhplanner_replace", title, rows, false, 210), 0.5f);
+    }
+
     private SolveService solver = new SolveService();
     /** Set when the board closed; NEI's pages close it too, and closing back to it reopens it. */
     private boolean closed;
@@ -91,6 +168,21 @@ public final class BoardSession {
         graph = Plan.getActiveGraph();
         current = this;
         takeView();
+        final var discovered = Plan.getInstance()
+            .getDiscoveredPlans();
+        if (!discovered.isEmpty()) {
+            final List<ImportReport.Entry> losses = new ArrayList<>();
+            int count = 0;
+            for (var batch : discovered) {
+                count += batch.graphs()
+                    .size();
+                losses.addAll(
+                    batch.report()
+                        .entries());
+            }
+            planNhNotice(count, losses);
+            discovered.clear();
+        }
     }
 
     /**
@@ -317,7 +409,7 @@ public final class BoardSession {
                 h.link()
                     .portIndex()));
         for (final Node n : graph.getNodes()) {
-            n.targetOutputRates.keySet()
+            if (!n.keepWiredRates) n.targetOutputRates.keySet()
                 .removeIf(i -> wired.contains(portKey(n.id, true, i)));
             n.targetInputRates.keySet()
                 .removeIf(i -> wired.contains(portKey(n.id, false, i)));
@@ -409,6 +501,17 @@ public final class BoardSession {
      * wires to.
      */
     public Node addRecipe(final IRecipeHandler handler, final int recipeIndex) {
+        if (replacing != null) {
+            final Replacement request = replacing;
+            replacing = null;
+            try {
+                preview(request,handler,recipeIndex);
+            } catch (RuntimeException | LinkageError e) {
+                GtnhPlanner.LOG.warn("Cannot preview this recipe",e);
+                flash(Severity.WARN,tr("replace.missing"));
+            }
+            return null;
+        }
         // NEI's Tank tab: the fluid tank card in that recipe's mode and cell, placed and wired like any other.
         if (handler instanceof final com.gtnhplanner.nei.TankRecipeHandler tank) {
             final Node card = tank.node(recipeIndex);
@@ -1177,6 +1280,10 @@ public final class BoardSession {
 
     /** Resolves all recipes before editing the active plan. A tiled paste is also one undo step. */
     public List<UUID> pasteAt(final List<int[]> origins) {
+        return pasteAt(clipboard, origins);
+    }
+
+    private List<UUID> pasteAt(BoardClipboard clipboard, List<int[]> origins) {
         if (clipboard == null || origins.isEmpty()) return List.of();
         final Graph copies = new Graph("Clipboard");
         final List<UUID> placed = new ArrayList<>();
@@ -1200,6 +1307,52 @@ public final class BoardSession {
     }
 
     // endregion
+
+    private static Blueprints blueprints() {
+        return new Blueprints(
+            net.minecraft.client.Minecraft.getMinecraft().mcDataDir.toPath()
+                .resolve("gtnhplanner/blueprints"));
+    }
+
+    public void saveBlueprint(int x, int y) {
+        final BoardClipboard copy = new BoardClipboard(graph, selection);
+        if (copy.empty()) return;
+        Popup.open(panel(), com.gtnhplanner.ui.popup.TextPopup.create(tr("blueprint.name"), "", text -> {
+            if (text.isBlank()) return;
+            try {
+                blueprints().save(text.trim(), copy);
+                flash(Severity.INFO, tr("blueprint.saved", text.trim()));
+            } catch (java.io.IOException | RuntimeException | LinkageError failure) {
+                GtnhPlanner.LOG.warn("Cannot save blueprint", failure);
+                flash(Severity.WARN, tr("blueprint.failed"));
+            }
+        }, 64), x, y);
+    }
+
+    public void insertBlueprint(int x, int y, int wx, int wy, java.util.function.Consumer<List<UUID>> reveal) {
+        final Blueprints shelf = blueprints();
+        final List<PickList.Entry> rows = new ArrayList<>();
+        try {
+            for (var entry : shelf.list()) rows.add(PickList.Entry.of(entry.name(), () -> {
+                try {
+                    final BoardClipboard copy = shelf.load(entry);
+                    reveal.accept(pasteAt(copy, List.of(copy.clearOrigin(graph, wx, wy))));
+                } catch (java.io.IOException | RuntimeException | LinkageError failure) {
+                    GtnhPlanner.LOG.warn("Cannot insert blueprint", failure);
+                    flash(Severity.WARN, tr("blueprint.unreadable"));
+                }
+            }));
+        } catch (java.io.IOException failure) {
+            flash(Severity.WARN, tr("blueprint.unreadable"));
+            return;
+        }
+        if (rows.isEmpty()) flash(Severity.INFO, tr("blueprint.empty"));
+        else Popup.open(
+            panel(),
+            PickList.popup("gtnhplanner_blueprints", tr("blueprint.insert"), rows, rows.size() > 6, 180),
+            x,
+            y);
+    }
 
     // region Sticky notes
 
@@ -2252,6 +2405,7 @@ public final class BoardSession {
         }
         PinRule.set(node, CardFace.ruleForCount(PinRule.of(node), com.gtnhplanner.power.CustomRate.is(node)), count);
         // A set count is the machine's run: a port rate set before gives way to it.
+        node.keepWiredRates = false;
         node.targetOutputRates.clear();
         node.targetInputRates.clear();
     }
@@ -2292,6 +2446,7 @@ public final class BoardSession {
             }
             PinRule.set(node, rule, count);
             if (rule != PinRule.ANY) {
+                node.keepWiredRates = false;
                 node.targetOutputRates.clear();
                 node.targetInputRates.clear();
             }
@@ -2410,6 +2565,7 @@ public final class BoardSession {
 
     private static void applyPortTarget(final Node node, final boolean output, final int index,
         final double perSecond) {
+        node.keepWiredRates = false;
         node.targetOutputRates.clear();
         node.targetInputRates.clear();
         if (perSecond <= 0) return;
@@ -2561,6 +2717,7 @@ public final class BoardSession {
         settleLive(false);
         if (disarmOnTick) {
             disarmOnTick = false;
+            replacing = null;
             pendingLookup = null;
         }
         follow();
@@ -3503,6 +3660,16 @@ public final class BoardSession {
             Sfx.DENY.play();
             return;
         }
+        try {
+            if (importPlanNh(text, false)) return;
+        } catch (RuntimeException | LinkageError failure) {
+            flash(
+                Severity.WARN,
+                failure instanceof com.gtnhplanner.importer.FfImportException ? failure.getMessage()
+                    : "That PlanNH code is damaged");
+            Sfx.DENY.play();
+            return;
+        }
         final Graph own = PlanAPI.importFromClipboard();
         if (own != null) {
             com.gtnhplanner.importer.game.FactoryFlowImport.addAsSlot(own);
@@ -3521,6 +3688,40 @@ public final class BoardSession {
         }
     }
 
+    public boolean importPlanNh(String text, boolean library) {
+        final PlanNhImport.Batch batch = PlanNhImport.read(text, library);
+        if (batch == null) return false;
+        final Plan plan = Plan.getInstance();
+        if (plan.isSaveBlocked())
+            throw new com.gtnhplanner.importer.FfImportException("Your plan library is read-only");
+        plan.getGraphs()
+            .addAll(batch.graphs());
+        plan.setActiveIndex(
+            plan.getGraphs()
+                .size()
+                - batch.graphs()
+                    .size());
+        PlanAPI.save();
+        planNhNotice(
+            batch.graphs()
+                .size(),
+            batch.report()
+                .entries());
+        Sfx.SWEEP.play();
+        return true;
+    }
+
+    private void planNhNotice(int count, List<ImportReport.Entry> losses) {
+        final String text = "Imported " + count + (count == 1 ? " PlanNH plan" : " PlanNH plans");
+        if (losses.isEmpty()) flash(Severity.INFO, text);
+        else flash(
+            Severity.WARN,
+            text + ", " + losses.size() + (losses.size() == 1 ? " change" : " changes"),
+            tr("share.details"),
+            () -> importDetail(losses, 0),
+            60);
+    }
+
     /** Copies a slot's GTNH Planner share code to the clipboard. */
     public void copyPlan(final int index) {
         if (index < 0 || index >= slots().size()) return;
@@ -3531,6 +3732,17 @@ public final class BoardSession {
                 "share.copied",
                 slots().get(index)
                     .getName()));
+    }
+
+    public void copyGuide() {
+        try {
+            net.minecraft.client.gui.GuiScreen
+                .setClipboardString(com.gtnhplanner.data.flowchart.GuidePage.markdown(graph));
+            flash(Severity.INFO, tr("share.guide_copied", graph.getName()));
+        } catch (RuntimeException | LinkageError failure) {
+            GtnhPlanner.LOG.warn("Could not copy guide page", failure);
+            flash(Severity.WARN, tr("share.guide_failed"));
+        }
     }
 
     /** Shares a slot's plan in the game's chat, as a line everyone on the server can open. */

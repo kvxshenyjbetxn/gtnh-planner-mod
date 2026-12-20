@@ -23,6 +23,60 @@ class PlanStorageTest {
     private static final String LOCAL = "local/Factory", REMOTE = "remote/factory";
     private static final String CLOUD_ID = "account:factory";
 
+    @Test
+    void planNhHasItsOwnMarkerBesideAnAlreadyMigratedWorld() throws IOException {
+        final Plan own = new Plan();
+        own.getGraphs()
+            .add(new Graph("Existing"));
+        own.getImportedWorldSaves()
+            .add(LOCAL);
+        write("gtnhplanner/plans.dat", Serializer.encodePlan(own));
+        write("saves/NEI/" + LOCAL + "/gtnhplanner/plans.dat", Serializer.encodePlan(own));
+        write(
+            "saves/NEI/" + LOCAL + "/plannh/plannh.dat",
+            "{\"schemaVersion\":2,\"graphs\":[{\"schemaVersion\":2,\"nodes\":[],\"edges\":[],\"groups\":[],\"notes\":[],\"name\":\"New\"}]}");
+        final Plan first = load(LOCAL).plan();
+        assertEquals(
+            List.of("Existing", "New"),
+            first.getGraphs()
+                .stream()
+                .map(Graph::getName)
+                .toList());
+        write("gtnhplanner/plans.dat", Serializer.encodePlan(first));
+        assertFalse(load(LOCAL).migrated());
+    }
+
+    @Test
+    void discoveredPlanNhAppendsOnceAndPreservesTheSource() throws IOException {
+        final Plan own = new Plan();
+        own.getGraphs()
+            .add(new Graph("Existing"));
+        write("gtnhplanner/plans.dat", Serializer.encodePlan(own));
+        final String slot = "{\"schemaVersion\":2,\"nodes\":[],\"edges\":[],\"groups\":[],\"notes\":[],\"name\":\"One\"}";
+        final String data = "{\"schemaVersion\":2,\"graphs\":[" + slot + ",false," + slot.replace("One", "Two") + "]}";
+        final Path source = write("plannh/plannh.dat", data);
+        final Plan first = load(LOCAL).plan();
+        assertEquals(
+            1,
+            first.getDiscoveredPlans()
+                .getFirst()
+                .report()
+                .entries()
+                .size());
+        write("gtnhplanner/plans.dat", Serializer.encodePlan(first));
+        final Plan reopened = load(LOCAL).plan();
+        assertEquals(
+            List.of("Existing", "One", "Two"),
+            reopened.getGraphs()
+                .stream()
+                .map(Graph::getName)
+                .toList());
+        assertTrue(
+            reopened.getDiscoveredPlans()
+                .isEmpty());
+        assertEquals(data, Files.readString(source));
+    }
+
     @TempDir
     Path gameDir;
 

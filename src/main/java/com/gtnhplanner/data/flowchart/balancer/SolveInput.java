@@ -284,14 +284,14 @@ public record SolveInput(BalanceMode mode, @Nullable ChoiceKey choice, List<Mach
             inputs.add(
                 ingredients.portOf(
                     node.inputs.get(i),
-                    cfg.inputMultiplier(i) * (effect == null ? 1 : effect.inputMultiplier(i))));
+                    node.portMultiplier(true,i,effect)));
         }
         final List<PortIn> outputs = new ArrayList<>(node.outputs.size());
         for (int i = 0; i < node.outputs.size(); i++) {
             outputs.add(
                 ingredients.portOf(
                     node.outputs.get(i),
-                    cfg.outputMultiplier(i) * (effect == null ? 1 : effect.outputMultiplier(i))));
+                    node.portMultiplier(false,i,effect)));
         }
         final Map<RecipeProperty<?>, Number> properties = new LinkedHashMap<>();
         for (final Map.Entry<RecipeProperty<?>, Object> e : node.properties.entrySet()) {

@@ -15,12 +15,14 @@ import javax.annotation.Nullable;
 
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.cloud.store.CloudImport;
+import com.gtnhplanner.importer.PlanNhImport;
 
 /** Reads the shared library and merges older saves into it. Source files are kept in place. */
 final class PlanStorage {
 
     private static final String PLANS = "gtnhplanner/plans.dat";
     private static final String LEGACY = "plannh/plannh.dat";
+    private static final String PLAN_NH = "plannh:";
 
     private PlanStorage() {}
 
@@ -44,15 +46,41 @@ final class PlanStorage {
 
         final File legacy = new File(gameDir, LEGACY);
         final Map<String, File> sources = new LinkedHashMap<>();
-        if (!shared.exists() && legacy.isFile()) sources.put("", legacy);
+        if (legacy.isFile()) sources.put(PLAN_NH, legacy);
         sources.putAll(worldSaves(new File(gameDir, "saves/NEI"), neiPath));
         boolean migrated = false;
         for (final Map.Entry<String, File> source : sources.entrySet()) {
-            final String path = source.getKey();
+            final String key = source.getKey();
             if (library.getImportedWorldSaves()
-                .contains(path)) continue;
+                .contains(key)) continue;
+            final String path = key.startsWith(PLAN_NH) ? key.substring(PLAN_NH.length()) : key;
             final File file = source.getValue();
-            final Plan old = read(file);
+            final Plan old;
+            if (file.getName()
+                .equals("plannh.dat")) {
+                final PlanNhImport.Batch batch;
+                try {
+                    batch = PlanNhImport.read(Files.readString(file.toPath(), StandardCharsets.UTF_8), true);
+                } catch (IOException | RuntimeException | LinkageError ex) {
+                    GtnhPlanner.LOG.warn("Could not import {}", file, ex);
+                    continue;
+                }
+                if (batch != null) {
+                    old = new Plan();
+                    old.getGraphs()
+                        .addAll(batch.graphs());
+                    library.getDiscoveredPlans()
+                        .add(batch);
+                } else {
+                    // Pre-rename native saves may already have been migrated to the shared library.
+                    if (library.getImportedWorldSaves()
+                        .contains(path) || path.isEmpty() && shared.exists()
+                        || sources.containsKey(path)) continue;
+                    old = read(file);
+                    if (old != null) library.getImportedWorldSaves()
+                        .add(path);
+                }
+            } else old = read(file);
             if (old == null) continue;
             final File oldWorldFolder = new File(
                 file.getParentFile()
@@ -74,7 +102,7 @@ final class PlanStorage {
             }
             if (new File(oldWorldFolder, CloudImport.MARKER).isFile()) library.setCloudImportComplete(true);
             library.getImportedWorldSaves()
-                .add(path);
+                .add(key);
             migrated = true;
         }
         migrated |= LegacyCloudPlans.merge(library);
@@ -95,10 +123,7 @@ final class PlanStorage {
                             file -> root.relativize(file)
                                 .toString()))
                 .forEach(
-                    file -> sources.merge(
-                        worldPath(root, file),
-                        file.toFile(),
-                        (first, next) -> file.endsWith(PLANS) ? next : first));
+                    file -> sources.put((file.endsWith(LEGACY) ? PLAN_NH : "") + worldPath(root, file), file.toFile()));
         } catch (final IOException | java.io.UncheckedIOException e) {
             GtnhPlanner.LOG.warn("Could not scan old world plan saves under {}", directory, e);
         }

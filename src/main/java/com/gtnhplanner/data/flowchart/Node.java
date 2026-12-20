@@ -93,6 +93,8 @@ public class Node {
      * extent wins - parallel outputs share one extent, so only the tightest can be exact.
      */
     public final Map<Integer, Double> targetOutputRates = new LinkedHashMap<>();
+    /** PlanNH permits a production target on an internal output. Cleared when the player sets a new target. */
+    public boolean keepWiredRates;
 
     /**
      * Target consumption rates by input port index, units per second: pins as the output targets are (the machine's
@@ -106,6 +108,28 @@ public class Node {
      * {@code recipeInputOverrides}. A pick the port no longer lists does nothing and is kept.
      */
     public final Map<Integer, String> inputPicks = new TreeMap<>();
+
+    /** An imported PlanNH chance is the final per-port factor, replacing both machine and recipe effects. */
+    public double portMultiplier(boolean input, int i, com.gtnhplanner.data.effect.EffectResult effect) {
+        if ((input ? inputChances : outputChances).containsKey(i)) return 1;
+        return input ? machineConfig.inputMultiplier(i) * (effect == null ? 1 : effect.inputMultiplier(i))
+            : machineConfig.outputMultiplier(i) * (effect == null ? 1 : effect.outputMultiplier(i));
+    }
+
+    /** Explicit PlanNH edits override the recipe's chance, including on a fresh NEI read. */
+    public final Map<Integer, Double> inputChances = new TreeMap<>(), outputChances = new TreeMap<>();
+
+    public void applyChances() {
+        applyChances(inputs, inputChances);
+        applyChances(outputs, outputChances);
+    }
+
+    private static void applyChances(final List<Port<?>> ports, final Map<Integer, Double> chances) {
+        chances.forEach((index, chance) -> {
+            if (index >= 0 && index < ports.size() && chance >= 0 && chance <= 10000) ports.get(index)
+                .setChance(chance.floatValue());
+        });
+    }
 
     /**
      * A non-recipe machine (a generator): its power source id ({@link com.gtnhplanner.power.PowerRegistry}), null on a
@@ -230,6 +254,7 @@ public class Node {
         properties.putAll(next.properties);
         machineConfig.copyFrom(next.machineConfig);
         genericSlots = next.genericSlots;
+        applyChances();
         if (legacy != null && legacy[0] != null) captureLegacySlots.accept(legacy[0]);
         return true;
     }

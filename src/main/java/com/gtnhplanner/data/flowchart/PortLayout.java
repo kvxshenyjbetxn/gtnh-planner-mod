@@ -31,6 +31,7 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
         for (int i = 0; i < unchanged.length; i++) unchanged[i] = i;
         final Remap move = new Remap(unchanged, indexes(outputs, now));
         move.move(node.targetOutputRates, false);
+        move.move(node.outputChances, false);
         move.move(node.machineConfig.outputProductivity, false);
         for (final Edge edge : new ArrayList<>(graph.getEdges())) {
             if (!node.id.equals(edge.sourceNodeId)) continue;
@@ -44,7 +45,10 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
     }
 
     static String key(final Port<?> p) {
-        final Object value = p.own();
+        return key(p, p.own());
+    }
+
+    static String key(Port<?> p, Object value) {
         final String key = p.keyOf(value);
         if (key.startsWith("aspect:")) return key;
         if (value instanceof net.minecraft.item.ItemStack s && s.hasTagCompound()) return key + s.getTagCompound();

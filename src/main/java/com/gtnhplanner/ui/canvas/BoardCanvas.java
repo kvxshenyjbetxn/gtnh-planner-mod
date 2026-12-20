@@ -3326,6 +3326,11 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             PickList.Entry.of(
                 tr("tasks.add"),
                 () -> com.gtnhplanner.ui.task.TaskActions.addMenu(session, getPanel(), taskCards, sx, sy)));
+        if (session.hasSelection())
+            rows.add(PickList.Entry.of(tr("blueprint.save"), () -> session.saveBlueprint(sx, sy)));
+        rows.add(
+            PickList.Entry
+                .of(tr("blueprint.insert"), () -> session.insertBlueprint(sx, sy, wx, wy, this::revealWhenBuilt)));
         rows.add(PickList.Entry.of("Add sticky note", () -> addNoteAt(wx, wy)));
         rows.add(
             PickList.Entry.of("Add box", () -> session.addDrawing(com.gtnhplanner.data.flowchart.Note.BOX, wx, wy)));

@@ -80,6 +80,16 @@ public final class Serializer {
      */
     @Nonnull
     public static Graph decode(final String data) {
+        final JsonObject root = decodeTree(data);
+        try {
+            return jsonToGraph(root);
+        } catch (final Exception e) {
+            throw new RuntimeException("Failed to decode flowchart", e);
+        }
+    }
+
+    /** Both native codes and PlanNH use Base64 over gzipped JSON. Inspect the body before choosing a reader. */
+    public static JsonObject decodeTree(final String data) {
         try {
             final byte[] bytes = Base64.getDecoder()
                 .decode(data);
@@ -93,8 +103,7 @@ public final class Serializer {
                     json.append(buf, 0, len);
                 }
             }
-            final JsonObject root = GSON.fromJson(json.toString(), JsonObject.class);
-            return jsonToGraph(root);
+            return GSON.fromJson(json.toString(), JsonObject.class);
         } catch (final Exception e) {
             throw new RuntimeException("Failed to decode flowchart", e);
         }
@@ -330,44 +339,7 @@ public final class Serializer {
      */
     @Nonnull
     public static String toMermaid(final Graph graph) {
-        final StringBuilder sb = new StringBuilder();
-        sb.append("flowchart LR\n");
-
-        // Map UUIDs to short mermaid-safe IDs
-        for (final Node node : graph.getNodes()) {
-            final String id = mermaidId(node.id);
-            final String label = node.machineName.isEmpty() ? "?" : node.machineName;
-            sb.append("    ")
-                .append(id)
-                .append("[\"")
-                .append(escapeMermaid(label))
-                .append("\"]\n");
-        }
-
-        for (final Edge edge : graph.getEdges()) {
-            final String srcId = mermaidId(edge.sourceNodeId);
-            final String dstId = mermaidId(edge.targetNodeId);
-            final String label = edgeLabel(graph, edge);
-            sb.append("    ")
-                .append(srcId)
-                .append(" -->");
-            if (!label.isEmpty()) {
-                sb.append("|\"")
-                    .append(escapeMermaid(label))
-                    .append("\"|");
-            }
-            sb.append(" ")
-                .append(dstId)
-                .append("\n");
-        }
-
-        for (final Note note : graph.getNotes()) {
-            sb.append("    %% Note: ");
-            for (String s : note.getText()) sb.append(escapeMermaid(s))
-                .append("\n");
-        }
-
-        return sb.toString();
+        return new GuidePage(graph).diagram();
     }
 
     /** A graph as its save holds it, uncompressed: what {@link #encode} compresses. */
@@ -601,6 +573,7 @@ public final class Serializer {
                 targets.addProperty(String.valueOf(t.getKey()), t.getValue());
             }
             obj.add("targets", targets);
+            if (node.keepWiredRates) obj.addProperty("keepWiredRates", true);
         }
         if (!node.targetInputRates.isEmpty()) {
             final JsonObject targets = new JsonObject();
@@ -616,6 +589,8 @@ public final class Serializer {
             obj.add("inputPicks", picks);
         }
 
+        if (!node.inputChances.isEmpty()) obj.add("inputChances", GSON.toJsonTree(node.inputChances));
+        if (!node.outputChances.isEmpty()) obj.add("outputChances", GSON.toJsonTree(node.outputChances));
         if (node.genericSlots) obj.addProperty("genericSlots", true);
         obj.add("inputs", portListToJson(node.inputs, node.genericSlots));
         obj.add("outputs", portListToJson(node.outputs, node.genericSlots));
@@ -727,6 +702,10 @@ public final class Serializer {
         // Read independently of every other key.
         readRates(obj.get("inputTargets"), node.targetInputRates);
         readRates(obj.get("targets"), node.targetOutputRates);
+        node.keepWiredRates = obj.has("keepWiredRates") && obj.get("keepWiredRates")
+            .getAsBoolean();
+        readRates(obj.get("inputChances"), node.inputChances);
+        readRates(obj.get("outputChances"), node.outputChances);
 
         if (!node.genericSlots && obj.has("inputs")) {
             applySavedPortChances(obj.getAsJsonArray("inputs"), node.inputs);
@@ -746,10 +725,13 @@ public final class Serializer {
             final PortLayout.Remap move = previous[0].to(node);
             move.move(node.targetInputRates, true);
             move.move(node.targetOutputRates, false);
+            move.move(node.inputChances, true);
+            move.move(node.outputChances, false);
             move.move(node.machineConfig.inputConsumption, true);
             move.move(node.machineConfig.outputProductivity, false);
             layouts.put(id, move);
         }
+        node.applyChances();
         node.machineConfig.seedRouteDefaults();
         // The node was refreshed before its settings were read: what they decide comes now (a modelled
         // machine's multipliers and radio hatch input, machines/game/MachineModels).
@@ -1063,31 +1045,4 @@ public final class Serializer {
         }
     }
 
-    // ── Mermaid helpers ──
-
-    @Nonnull
-    private static String mermaidId(final UUID uuid) {
-        return "n" + uuid.toString()
-            .replace("-", "")
-            .substring(0, 8);
-    }
-
-    @Nonnull
-    private static String escapeMermaid(final String s) {
-        return s.replace("\"", "#quot;")
-            .replace("\n", "<br/>");
-    }
-
-    @Nonnull
-    private static String edgeLabel(final Graph graph, final Edge edge) {
-        final Node src = graph.nodes.get(edge.sourceNodeId);
-        if (src == null) return "";
-
-        final int idx = edge.sourceOutputIndex;
-        if (idx >= 0 && idx < src.outputs.size()) {
-            final Port port = src.outputs.get(idx);
-            return port.getDisplayName();
-        }
-        return "";
-    }
 }

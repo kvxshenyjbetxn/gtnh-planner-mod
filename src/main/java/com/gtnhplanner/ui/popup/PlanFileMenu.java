@@ -68,6 +68,7 @@ public final class PlanFileMenu {
     public static void openFile(final BoardSession session, final File file) {
         try {
             final String text = PlanFiles.read(file);
+            if (session.importPlanNh(text, true)) return;
             final com.gtnhplanner.importer.FfConverter.Result result = com.gtnhplanner.importer.game.FactoryFlowImport
                 .importAsSlot(text);
             session.showImport("Opened", result);
