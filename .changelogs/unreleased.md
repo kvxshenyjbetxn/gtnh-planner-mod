@@ -1,5 +1,10 @@
 ## New
 
+- Bring over PlanNH plans with Paste plan or put a plannh.dat in your exports folder and use Open plan file.
+- Right-click a recipe and pick Replace recipe. Use + in NEI to see what would change before you decide.
+- Save a selection as a blueprint from the board menu. Insert it in any plan.
+- Share can copy a GuideNH page with a diagram and a plan code.
+
 - Zoomed-out cards can show peak or average EU/t. Pick a view with the card button beside EU/t.
 - Select your machines and choose Add to a task. Pick a board and use Add missing machines to skip anything already on it.
 

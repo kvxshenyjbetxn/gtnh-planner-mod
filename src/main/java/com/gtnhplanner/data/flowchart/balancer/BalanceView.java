@@ -116,10 +116,7 @@ public final class BalanceView {
         for (int i = 0; i < ports.size(); i++) {
             final Port<?> port = ports.get(i);
             if (wired.contains(new PortRef(node.id, i, input))) continue;
-            final double qty = Math.max(0, port.amount()) * port.getChance()
-                * (input ? cfg.inputMultiplier(i) * eff.inputMultiplier(i)
-                    : cfg.outputMultiplier(i) * eff.outputMultiplier(i))
-                * tf;
+            final double qty = Math.max(0, port.amount()) * port.getChance() * node.portMultiplier(input, i, eff) * tf;
             if (qty <= 0) continue;
             final double rate = count * qty * GuiHelper.TICKS_PER_SECOND / durTicks;
             out.add(

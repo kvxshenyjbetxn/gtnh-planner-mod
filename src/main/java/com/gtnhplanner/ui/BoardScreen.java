@@ -399,6 +399,7 @@ public final class BoardScreen extends ModularScreen {
         final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = new ArrayList<>();
         final int slot = session.activeSlot();
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.copy"), () -> session.copyPlan(slot)));
+        rows.add(PickList.Entry.of(tr("share.guide"), session::copyGuide));
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.chat"), () -> session.shareInChat(slot)));
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.export"), session::exportPlanFile));
         rows.add(

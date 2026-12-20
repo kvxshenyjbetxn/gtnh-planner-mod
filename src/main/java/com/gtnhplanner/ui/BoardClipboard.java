@@ -21,6 +21,8 @@ import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.Note;
 import com.gtnhplanner.data.flowchart.Waypoints;
 import com.gtnhplanner.nei.RecipeRefs;
+import com.gtnhplanner.ui.card.CardLayout;
+import com.gtnhplanner.ui.drawer.DrawerCard;
 
 import codechicken.nei.recipe.Recipe;
 import codechicken.nei.recipe.RecipeHandlerRef;
@@ -31,7 +33,8 @@ final class BoardClipboard {
     private record Card(Recipe.RecipeId recipe, String power, Map<String, String> powerSettings, String name,
         String profile, Map<String, Object> settings, boolean fixed, boolean exact, Map<Integer, String> picks,
         Map<Integer, Double> inputRates, Map<Integer, Double> outputRates, Map<Integer, Float> consumption,
-        Map<Integer, Float> productivity, int x, int y, UUID group) {
+        Map<Integer, Float> productivity, Map<Integer, Double> inputChances, Map<Integer, Double> outputChances,
+        int extractor, boolean keepWiredRates, int x, int y, UUID group) {
 
         Card(final Node n) {
             this(
@@ -48,6 +51,10 @@ final class BoardClipboard {
                 new HashMap<>(n.targetOutputRates),
                 new HashMap<>(n.machineConfig.inputConsumption),
                 new HashMap<>(n.machineConfig.outputProductivity),
+                new HashMap<>(n.inputChances),
+                new HashMap<>(n.outputChances),
+                n.getExtractorIndex(),
+                n.keepWiredRates,
                 n.x,
                 n.y,
                 n.group);
@@ -60,6 +67,11 @@ final class BoardClipboard {
                 final RecipeHandlerRef ref = RecipeRefs.of(recipe);
                 if (ref == null) return null;
                 n = new Node(ref.handler, ref.recipeIndex, x, y);
+                n.recipeId = recipe;
+                if (n.getExtractorIndex() != extractor) {
+                    n.setExtractorIndex(extractor);
+                    n.initExtractor();
+                }
             }
             n.machineName = name;
             n.machineConfig.profileId = profile;
@@ -68,12 +80,14 @@ final class BoardClipboard {
             n.setMachineCountFixed(fixed);
             n.setMachineCountExact(exact);
             n.inputPicks.putAll(picks);
-            n.applyPicks();
-            if (!n.isPower()) Node.afterRefresh.accept(n);
+            n.inputChances.putAll(inputChances);
+            n.outputChances.putAll(outputChances);
+            if (!n.isPower()) n.refresh();
             n.machineConfig.inputConsumption.clear();
             n.machineConfig.inputConsumption.putAll(consumption);
             n.machineConfig.outputProductivity.clear();
             n.machineConfig.outputProductivity.putAll(productivity);
+            n.keepWiredRates = keepWiredRates;
             n.targetInputRates.putAll(inputRates);
             n.targetOutputRates.putAll(outputRates);
             return n;
@@ -89,6 +103,7 @@ final class BoardClipboard {
     private final Map<UUID, BoardGroup> groups = new LinkedHashMap<>();
     private final List<Pool> pools = new ArrayList<>();
     private int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
+    private int right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
 
     BoardClipboard(final Graph g, final Collection<UUID> selection) {
         final Set<UUID> ids = new LinkedHashSet<>(selection);
@@ -115,7 +130,7 @@ final class BoardClipboard {
             if (g.nodes.containsKey(id)) {
                 final Node n = g.nodes.get(id);
                 cards.put(id, new Card(n));
-                include(n.x, n.y);
+                include(n.x, n.y, CardLayout.W, NewCards.estimatedHeight(n));
             } else if (g.drawers.containsKey(id)) {
                 final Drawer source = g.drawers.get(id);
                 final Drawer d = drawer(source);
@@ -125,17 +140,17 @@ final class BoardClipboard {
                         d.addPort(link.withWaypoints(Waypoints.shifted(link.waypoints(), 0, 0)), h.input());
                 }
                 drawers.add(d);
-                include(d.getX(), d.getY());
+                include(d.getX(), d.getY(), DrawerCard.W, DrawerCard.H);
             } else if (g.notes.containsKey(id)) {
                 final Note source = g.notes.get(id);
                 final Note n = source.copy();
                 n.setGroup(source.getGroup());
                 notes.add(n);
-                include(n.getX(), n.getY());
+                include(n.getX(), n.getY(), n.getWidth(), n.getHeight());
             } else if (g.boardGroups.containsKey(id)) {
                 final BoardGroup group = g.boardGroups.get(id).copy();
                 groups.put(id, group);
-                include(group.getX(), group.getY());
+                include(group.getX(), group.getY(), group.getWidth(), group.getHeight());
             }
         }
         for (final Edge e : g.getEdges()) if (cards.containsKey(e.sourceNodeId) && cards.containsKey(e.targetNodeId)) {
@@ -155,13 +170,44 @@ final class BoardClipboard {
         return d;
     }
 
-    private void include(final int x, final int y) {
+    private void include(final int x, final int y, final int width, final int height) {
         left = Math.min(left, x);
         top = Math.min(top, y);
+        right = Math.max(right, x + width);
+        bottom = Math.max(bottom, y + height);
+    }
+
+    /** Move the whole blueprint as one so its internal layout and steering dots stay together. */
+    int[] clearOrigin(Graph target, int x, int y) {
+        x = BoardSession.snap(x);
+        y = BoardSession.snap(y);
+        for (int tries = 0; tries < 50; tries++, y += 40) {
+            if (!NewCards.overlapsAnything(target, x, y, right - left, bottom - top, null)) return new int[] { x, y };
+        }
+        // A tall stack can extend beyond the local search. Start a fresh row beneath it.
+        for (Node n : target.getNodes()) y = Math.max(y, n.y + NewCards.estimatedHeight(n) + NewCards.GAP);
+        for (Drawer d : target.getDrawers()) y = Math.max(y, d.getY() + DrawerCard.H + NewCards.GAP);
+        y = BoardSession.snap(y);
+        return new int[] { x, y };
     }
 
     boolean empty() {
         return left == Integer.MAX_VALUE;
+    }
+
+    Graph template(String name) {
+        final Graph copy = new Graph(name);
+        paste(copy, 0, 0);
+        if (empty() || copy.nodes.size() != cards.size()) throw new IllegalStateException("Missing blueprint recipe");
+        return copy;
+    }
+
+    static BoardClipboard all(Graph template) {
+        final List<UUID> ids = new ArrayList<>(template.nodes.keySet());
+        ids.addAll(template.drawers.keySet());
+        ids.addAll(template.notes.keySet());
+        ids.addAll(template.boardGroups.keySet());
+        return new BoardClipboard(template, ids);
     }
 
     List<UUID> paste(final Graph target, final int x, final int y) {

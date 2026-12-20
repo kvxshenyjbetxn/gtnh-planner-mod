@@ -39,6 +39,7 @@ public class Plan {
     private final Set<String> importedWorldSaves = new HashSet<>();
     private boolean cloudImportComplete;
     private transient boolean saveBlocked;
+    private final transient List<com.gtnhplanner.importer.PlanNhImport.Batch> discoveredPlans = new ArrayList<>();
     @Nullable
     private transient String placementPath;
 
