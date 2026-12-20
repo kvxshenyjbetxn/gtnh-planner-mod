@@ -33,6 +33,7 @@ import blockrenderer6343.client.renderer.WorldSceneRenderer;
 import blockrenderer6343.client.utils.BRUtil;
 import blockrenderer6343.client.world.ClientFakePlayer;
 import blockrenderer6343.client.world.TrackedDummyWorld;
+import gregtech.GTMod;
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.INEIPreviewModifier;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -144,11 +145,9 @@ final class MultiblockRenderer {
         // BlockRenderer6343's shared fake player: its construction already ran every mod's entity hooks once.
         final ClientFakePlayer player = BRUtil.FAKE_PLAYER;
         final World playerWorld = player.worldObj;
-        final boolean machineUpdates = RunnableMachineUpdate.isCurrentThreadEnabled();
-        if (machineUpdates) RunnableMachineUpdate.setCurrentThreadEnabled(false);
-        player.setWorld(world);
-        world.unloadEntities(Collections.singletonList(player));
-        try {
+        try (var ignored = new MachineUpdatePause(GTMod.proxy, RunnableMachineUpdate.class)) {
+            player.setWorld(world);
+            world.unloadEntities(Collections.singletonList(player));
             final ItemStack controller = new ItemStack(GregTechAPI.sBlockMachines, 1, meta);
             controller.getItem()
                 .onItemUse(controller, player, world, PLACE_X, PLACE_Y, PLACE_Z, 0, PLACE_X, PLACE_Y, PLACE_Z);
@@ -179,7 +178,6 @@ final class MultiblockRenderer {
             if (machine instanceof final INEIPreviewModifier preview) preview.onPreviewStructureComplete(trigger);
         } finally {
             player.setWorld(playerWorld);
-            if (machineUpdates) RunnableMachineUpdate.setCurrentThreadEnabled(true);
         }
     }
 

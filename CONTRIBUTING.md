@@ -12,6 +12,27 @@
    [active repository](https://github.com/kvxshenyjbetxn/gtnh-planner-mod). Describe what changed and how you tested it.
 4. Merge after review and CI pass. Squash a feature PR when one commit tells its story more clearly.
 
+## GTNH 2.9 compatibility
+
+Keep one JAR for all supported 2.9 builds. For a new build, copy its [official release manifest](https://github.com/GTNewHorizons/DreamAssemblerXXL/tree/master/releases/manifests)
+into `tools/dev/compat/manifests/`, point `dependencies.gradle` at it and update the supported range in the README.
+Keep earlier manifests in place. Check the release's Java range and GTNHExtLib's JVM Downgrader dependency against
+`tools/dev/compat/runtime.gradle`. If a new Java version is supported, add it to the workflow too.
+
+Pull requests and pushes to `development` and `main` run three independent checks alongside the regular build.
+
+| Gradle task | What it checks |
+| --- | --- |
+| `compatCheck` | Direct class, method, field and mixin references against each pack's mod versions. Document intentional fallbacks in `tools/dev/compat/guarded.txt`. |
+| `javaCompatCheck` | Loads the packaged planner classes on each JVM, resolves their declared signatures and checks direct JDK calls in the selected bytecode. |
+| `runtimeSmokeCheck` | Exercises power card settings, task ordering, a bundled integer solve and GregTech's update controls after a failed preview. |
+
+Run all three locally with `./gradlew --continue compatCheck javaCompatCheck runtimeSmokeCheck`. For a single Java
+version, run e.g. `./gradlew javaCompatCheck8 runtimeSmokeCheck8`. The last two tasks use `JAVA_HOME_<major>_X64`
+when set and fall back to Gradle toolchains. Both cover Java 8 and 17–25 on every pack, plus 26 from beta 3 onward.
+Each JVM gets a fresh class loader per pack. These are headless checks. Test changed features in game too, especially
+mixins, reflective calls and APIs whose behavior changed without a signature change.
+
 ## Releases
 
 For player-facing notes, copy the [release notes template](.changelogs/template.md) to `.changelogs/<tag>.md`.
