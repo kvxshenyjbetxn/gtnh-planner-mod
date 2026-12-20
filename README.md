@@ -28,9 +28,18 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
 <img width="565" height="309" alt="image" src="https://github.com/user-attachments/assets/d9671f45-de26-448b-b750-b00a163fe34d" />
 
 
+## Compatibility
+
+The same GTNH Planner JAR works with all nine GTNH builds from **2.9.0-beta-1 through 2.9.3**.
+
+| GTNH build | Supported Java versions |
+| --- | --- |
+| 2.9.0-beta-1 and 2.9.0-beta-2 | Java 8 or Java 17–25 |
+| 2.9.0-beta-3 through 2.9.3, including both release candidates | Java 8 or Java 17–26 |
+
 ## Dependencies
 
-- Minecraft **1.7.10** with Forge in **GT New Horizons 2.9.0-beta-1 through 2.9.3**. The same JAR covers all nine builds.
+- Minecraft **1.7.10** with Forge
 - **Not Enough Items** (GTNH's), **ModularUI2**, **GTNHLib**, **Mixin**
 
 ## Building
