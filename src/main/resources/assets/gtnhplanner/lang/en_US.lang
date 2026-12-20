@@ -32,6 +32,11 @@ gtnhplanner.settings.laser_oc=Laser overclocks
 gtnhplanner.settings.unlimited_skips=Unlimited tier skips
 gtnhplanner.settings.no_overclock=No overclocking
 gtnhplanner.settings.catalyst_astral_arrays=Astral arrays
+gtnhplanner.settings.steam_oven_batch=Items per batch
+gtnhplanner.settings.cinder_logs=Nearby cinder logs
+gtnhplanner.settings.arc_power_tier=Supply tier
+gtnhplanner.settings.crafter_capacitor=Capacitor
+gtnhplanner.board.machine.per_craft=Per craft
 gtnhplanner.settings.catalyst_accel_card=Acceleration cards
 
 ## Settings - Botania

@@ -1,5 +1,8 @@
 ## New
 
+- Pick a Molecular Assembler or an Ender IO Crafter for crafting recipes.
+- Smelt in a Steam Oven, a Cinder Furnace or either Galacticraft furnace. Set the batch size or nearby cinder logs on the card.
+
 - Bring over PlanNH plans with Paste plan or put a plannh.dat in your exports folder and use Open plan file.
 - Right-click a recipe and pick Replace recipe. Use + in NEI to see what would change before you decide.
 - Save a selection as a blueprint from the board menu. Insert it in any plan.

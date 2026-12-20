@@ -52,7 +52,7 @@ public final class RecipeChange {
                 final Object choice = next.alternative(old.key());
                 if (choice == null || !PortLayout.key(old, old.getValue())
                     .equals(PortLayout.key(next, choice))) continue;
-                after.inputPicks.put(j, old.key());
+                if (!after.pickInput(j, old.key())) continue;
                 inputs[i] = j;
                 taken[j] = true;
                 break;

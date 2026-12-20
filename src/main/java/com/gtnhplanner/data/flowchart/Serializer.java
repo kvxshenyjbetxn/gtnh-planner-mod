@@ -719,9 +719,7 @@ public final class Serializer {
         }
         if (node.genericSlots && previous[0] != null) {
             // Ingredient picks can change the containers this recipe returns.
-            previous[0].to(node)
-                .move(node.inputPicks, true);
-            node.applyPicks();
+            previous[0].restorePicks(node);
             final PortLayout.Remap move = previous[0].to(node);
             move.move(node.targetInputRates, true);
             move.move(node.targetOutputRates, false);

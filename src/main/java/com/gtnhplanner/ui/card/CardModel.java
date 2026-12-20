@@ -82,6 +82,7 @@ public final class CardModel {
     public final List<PortView> outputs;
     public final int durationTicks;
     public final long euPerTick;
+    public final EffectResult.Draw draw;
     public final double machines;
     public final boolean pinned;
     public final ItemStack circuit;
@@ -116,7 +117,8 @@ public final class CardModel {
         final List<PortView> inputs, final List<PortView> outputs, final int durationTicks, final long euPerTick,
         final double machines, final boolean pinned, final ItemStack circuit, final int recipeHeat,
         final PowerView power, final com.gtnhplanner.machines.web.NodeMath.Result web, final double steamPerTick,
-        final boolean steam) {
+        final boolean steam, final EffectResult.Draw draw) {
+        this.draw = draw;
         this.node = node;
         this.machineName = machineName;
         this.catalysts = catalysts;
@@ -243,7 +245,7 @@ public final class CardModel {
         final com.gtnhplanner.machines.Bees.Setup bee = crop == null ? com.gtnhplanner.machines.game.BeeCards.setup(node)
             : null;
         final List<ItemStack> catalysts = crop != null ? com.gtnhplanner.machines.game.CropCards.harvesterChoices(node)
-            : bee != null ? com.gtnhplanner.machines.game.BeeCards.housingChoices() : catalysts(ref);
+            : bee != null ? com.gtnhplanner.machines.game.BeeCards.housingChoices() : catalysts(node, ref);
         ItemStack chosen = crop != null ? com.gtnhplanner.machines.game.CropCards.harvesterStack(crop)
             : bee != null ? com.gtnhplanner.machines.game.BeeCards.housingStack(bee.housing()) : null;
         for (final ItemStack s : crop != null || bee != null ? List.<ItemStack>of() : catalysts) {
@@ -257,7 +259,8 @@ public final class CardModel {
             : bee != null ? com.gtnhplanner.machines.game.BeeCards.cardName(node)
                 : machineStack != null ? machineStack.getDisplayName() : node.machineName;
         // A steam machine burns steam at no voltage: no tier, as the website has none on its card.
-        final boolean steam = gregtech && steam(machineStack);
+        final boolean oven = effect.draw() != null && "L".equals(effect.draw().unit());
+        final boolean steam = oven || gregtech && steam(machineStack);
 
         final double machines = balance == null ? 0 : balance.operations();
         final List<PortView> inputs = ports(node.inputs, false, balance, wired, extra);
@@ -295,8 +298,8 @@ public final class CardModel {
                     : 0,
             null,
             web,
-            steam && web != null ? steamPerTick(node, cfg) : 0,
-            steam);
+            oven ? effect.draw().perTick() : steam && web != null ? steamPerTick(node, cfg) : 0,
+            steam, effect.draw());
     }
 
     /**
@@ -335,7 +338,8 @@ public final class CardModel {
             new PowerView(source, model, stats),
             null,
             0,
-            false);
+            false,
+            null);
     }
 
     private static List<PortView> ports(final List<Port<?>> ports, final boolean output,
@@ -366,15 +370,16 @@ public final class CardModel {
 
     /** The machines NEI says run a node's recipe. */
     public static List<ItemStack> catalystsOf(final Node node) {
-        return catalysts(com.gtnhplanner.nei.RecipeRefs.of(node.recipeId));
+        return catalysts(node, com.gtnhplanner.nei.RecipeRefs.of(node.recipeId));
     }
 
-    private static List<ItemStack> catalysts(final RecipeHandlerRef ref) {
+    private static List<ItemStack> catalysts(final Node node, final RecipeHandlerRef ref) {
         if (ref == null) return Collections.emptyList();
         final List<ItemStack> out = new ArrayList<>();
         for (final PositionedStack ps : RecipeCatalysts.getRecipeCatalysts(ref.handler)) {
             if (ps != null && ps.item != null) out.add(ps.item);
         }
+        com.gtnhplanner.data.provider.RecipeMachines.addChoices(node, ref.handler, out);
         // A crafting-grid recipe also runs on GT++'s Auto Workbench, each tier its own machine, after NEI's own.
         if (com.gtnhplanner.machines.game.AutoWorkbench.crafts(ref.handler))
             for (final ItemStack awb : com.gtnhplanner.machines.game.AutoWorkbench.stacks()) {

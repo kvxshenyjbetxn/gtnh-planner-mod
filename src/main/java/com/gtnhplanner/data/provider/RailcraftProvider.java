@@ -33,6 +33,14 @@ public class RailcraftProvider implements PropertyProvider {
 
     @Override
     public void register() {
+        MachineProfileRegistry.register(
+            MachineProfile.builder(RecipeMachines.OVEN.profile, "Steam Oven")
+                .setting(Settings.MACHINES.def())
+                .setting(Settings.STEAM_OVEN_BATCH.def())
+                .effect(
+                    (s, ctx) -> com.gtnhplanner.machines.CommonRecipes
+                        .oven(MachineProfile.getInt(s, Settings.STEAM_OVEN_BATCH.key(), 1)))
+                .build());
         RecipePropertyAPI.registerExtractor(RecipeHandlerCokeOven.class, this);
         RecipePropertyAPI.registerExtractor(RecipeHandlerBlastFurnace.class, this);
         RecipePropertyAPI.registerExtractor(RecipeHandlerRockCrusher.class, this);

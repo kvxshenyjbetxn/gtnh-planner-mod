@@ -59,7 +59,8 @@ public final class GameNodeMaker implements NodeMaker {
      * keeps NEI's first machine unless that runs on steam, which FF only ever runs when it says so.
      */
     private static void pickMachine(final Node node, final Machine machine) {
-        final boolean gregtech = CardModel.GT_PROFILE.equals(node.machineConfig.profileId);
+        final boolean gregtech = CardModel.GT_PROFILE.equals(node.machineConfig.profileId)
+            || com.gtnhplanner.data.provider.RecipeMachines.smelting(node);
         final List<ItemStack> catalysts = CardModel.catalystsOf(node);
         ItemStack pick = null;
         // A crafting card the website ran on the Auto Workbench: its lowest tier, the card's tier then picks the block.
@@ -96,7 +97,7 @@ public final class GameNodeMaker implements NodeMaker {
                 break;
             }
         }
-        if (pick != null) CardDefaults.useMachine(node, pick, gregtech);
+        if (pick != null) CardDefaults.useMachine(node, pick);
     }
 
     private static boolean steam(@Nullable final ItemStack machine) {
@@ -193,7 +194,7 @@ public final class GameNodeMaker implements NodeMaker {
                 bestTier = t;
             }
         }
-        if (best != null) CardDefaults.useMachine(node, best, true);
+        if (best != null) CardDefaults.useMachine(node, best);
     }
 
     private static String familyOf(final ItemStack machine) {

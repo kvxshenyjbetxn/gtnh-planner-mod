@@ -58,7 +58,7 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     // The open menu: the screen it is on, where, its title and rows.
     @Nullable
     private GuiContainer menuOn;
-    private int mx, my, mw, mh;
+    private int mx, my, mw, mh, first, visible;
     private String title = "";
     private List<Row> rows = List.of();
 
@@ -187,7 +187,9 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
         title = heading;
         rows = list;
         mw = Math.min(width, 260);
-        mh = TITLE + list.size() * ROW + 4;
+        visible = Math.min(list.size(), Math.max(1, (gui.height - TITLE - 8) / ROW));
+        first = 0;
+        mh = TITLE + visible * ROW + 4;
         // Left of the button, its top level with the button's; on the right when there is no room, and on screen.
         mx = button.screenX - mw - 3;
         if (mx < 2) mx = button.screenX + button.width + 3;
@@ -207,8 +209,9 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     @Nullable
     public int[] rowRect(final String label) {
         if (menuOn == null || Minecraft.getMinecraft().currentScreen != menuOn) return null;
-        for (int i = 0; i < rows.size(); i++) {
-            if (rows.get(i).label.contains(label)) return new int[] { mx + 2, my + TITLE + i * ROW, mw - 4, ROW };
+        for (int i = first; i < first + visible; i++) {
+            if (rows.get(i).label.contains(label))
+                return new int[] { mx + 2, my + TITLE + (i - first) * ROW, mw - 4, ROW };
         }
         return null;
     }
@@ -229,7 +232,7 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     private int rowAt(final int x, final int y) {
         if (!overMenu(x, y) || x < mx + 2 || x >= mx + mw - 2) return -1;
         final int r = (y - my - TITLE) / ROW;
-        return y >= my + TITLE && r >= 0 && r < rows.size() ? r : -1;
+        return y >= my + TITLE && r >= 0 && r < visible ? first + r : -1;
     }
 
     private void drawMenu(final int mouseX, final int mouseY) {
@@ -243,9 +246,18 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
         Hyb.rect(mx + mw - 2, my + 1, 1, mh - 2, Hyb.SHADOW);
         Hyb.text(Hyb.fit(title, mw - 12), mx + 6, my + 5, Hyb.MUTED);
         final int hovered = rowAt(mouseX, mouseY);
-        for (int i = 0; i < rows.size(); i++) {
+        if (visible < rows.size()) {
+            final int track = visible * ROW;
+            Hyb.rect(
+                mx + mw - 4,
+                my + TITLE + track * first / rows.size(),
+                2,
+                Math.max(2, track * visible / rows.size()),
+                Hyb.MUTED);
+        }
+        for (int i = first; i < first + visible; i++) {
             final Row r = rows.get(i);
-            final int y = my + TITLE + i * ROW;
+            final int y = my + TITLE + (i - first) * ROW;
             if (i == hovered) Hyb.rect(mx + 2, y, mw - 4, ROW, Hyb.MENU_HOVER);
             else if (r.current) Hyb.rect(mx + 2, y, mw - 4, ROW, Hyb.TILE);
             int x = mx + 6;
@@ -316,7 +328,9 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
 
     @Override
     public boolean mouseScrolled(final GuiContainer gui, final int mouseX, final int mouseY, final int scrolled) {
-        return menuOpenOn(gui);
+        if (!menuOpenOn(gui)) return false;
+        first = Math.max(0, Math.min(rows.size() - visible, first - Integer.signum(scrolled)));
+        return true;
     }
 
     @Override

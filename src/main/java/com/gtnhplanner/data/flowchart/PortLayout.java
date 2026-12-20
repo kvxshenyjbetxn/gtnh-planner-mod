@@ -76,9 +76,44 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
         return keys;
     }
 
+    /** Restore the saved ingredient even if it was the default on the original rotating NEI page. */
+    void restorePicks(final Node n) {
+        final Remap move = to(n);
+        move.move(n.inputPicks, true);
+        if (n.rotatingInputs()) for (int i = 0; i < inputs.size(); i++) {
+            final int at = move.index(true, i);
+            if (at < 0 || n.inputPicks.containsKey(at)) continue;
+            final Port<?> port = n.inputs.get(at);
+            final String old = inputs.get(i);
+            if (key(port).equals(old)) continue;
+            for (final Object alt : port.getAlternatives()) {
+                if (key(port, alt).equals(old)) {
+                    n.inputPicks.put(at, port.keyOf(alt));
+                    break;
+                }
+            }
+        }
+        n.applyPicks();
+    }
+
     Remap to(final Node n) {
         final List<String> now = keys(n.inputs);
         final int[] moved = indexes(inputs, now);
+        // Exact matches take priority. Only accept a unique alternative in both directions.
+        if (n.rotatingInputs()) {
+            final Map<String, Integer> alternatives = new HashMap<>();
+            for (int j = 0; j < now.size(); j++) {
+                if (inputs.contains(now.get(j))) continue;
+                final Port<?> port = n.inputs.get(j);
+                for (final Object alt : port.getAlternatives()) alternatives.merge(key(port, alt), j, (a, b) -> -1);
+            }
+            final int[] matches = new int[now.size()];
+            for (int i = 0; i < moved.length; i++) {
+                if (moved[i] < 0) moved[i] = alternatives.getOrDefault(inputs.get(i), -1);
+                if (moved[i] >= 0) matches[moved[i]]++;
+            }
+            for (int i = 0; i < moved.length; i++) if (moved[i] >= 0 && matches[moved[i]] > 1) moved[i] = -1;
+        }
         // Older keyed saves kept the first token's NBT even for a combined cost. Its tag
         // identifies the old input only if the recipe still has just one aspect.
         int single = -1;

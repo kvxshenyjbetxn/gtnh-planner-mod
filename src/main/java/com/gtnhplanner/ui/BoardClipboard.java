@@ -46,7 +46,7 @@ final class BoardClipboard {
                 new HashMap<>(n.machineConfig.settings),
                 n.isMachineCountFixed(),
                 n.isMachineCountExact(),
-                new HashMap<>(n.inputPicks),
+                n.picksForCopy(),
                 new HashMap<>(n.targetInputRates),
                 new HashMap<>(n.targetOutputRates),
                 new HashMap<>(n.machineConfig.inputConsumption),

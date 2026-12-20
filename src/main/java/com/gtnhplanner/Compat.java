@@ -75,7 +75,7 @@ public enum Compat {
         public static final String DRACONICEVOLUTION = "DraconicEvolution";
         public static final String ENDERIO = "EnderIO";
         public static final String FORESTRY = "Forestry";
-        public static final String GALACTICRAFT = "Galacticraft";
+        public static final String GALACTICRAFT = "GalacticraftCore";
         public static final String GENDUSTRY = "gendustry";
         public static final String GREGTECH = "gregtech";
         public static final String HARVESTCRAFT = "harvestcraft";

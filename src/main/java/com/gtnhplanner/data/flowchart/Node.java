@@ -109,6 +109,21 @@ public class Node {
      */
     public final Map<Integer, String> inputPicks = new TreeMap<>();
 
+    boolean rotatingInputs() {
+        return properties.containsKey(CraftingReturns.GRID)
+            || com.gtnhplanner.data.provider.RecipeMachines.smelting(this);
+    }
+
+    /** A fresh NEI page can show a different permutation even when the player never turned the wheel. */
+    public Map<Integer, String> picksForCopy() {
+        final Map<Integer, String> picks = new TreeMap<>(inputPicks);
+        if (rotatingInputs()) for (int i = 0; i < inputs.size(); i++) {
+            final Port<?> port = inputs.get(i);
+            if (port.hasChoices()) picks.putIfAbsent(i, port.key());
+        }
+        return picks;
+    }
+
     /** An imported PlanNH chance is the final per-port factor, replacing both machine and recipe effects. */
     public double portMultiplier(boolean input, int i, com.gtnhplanner.data.effect.EffectResult effect) {
         if ((input ? inputChances : outputChances).containsKey(i)) return 1;
@@ -238,6 +253,7 @@ public class Node {
         try {
             final Map<RecipeProperty<?>, Object> props = provider.extract(next, handler, recipeIndex);
             if (props != null) next.properties.putAll(props);
+            com.gtnhplanner.data.provider.RecipeMachines.capture(next, handler);
             next.readAlternatives(handler, recipeIndex);
             deduplicate(next.inputs, false);
             deduplicate(next.outputs, true);
@@ -319,6 +335,7 @@ public class Node {
                 .equals(port.key())) inputs.set(i, port.withAlternative(to));
         }
         if (properties.get(CraftingReturns.GRID) instanceof final CraftingReturns grid) grid.update(this);
+        com.gtnhplanner.data.provider.RecipeMachines.update(this);
     }
 
     /**
@@ -331,12 +348,19 @@ public class Node {
         if (!port.hasChoices()) return false;
         final Object to = key == null ? port.own() : port.alternative(key);
         if (to == null) return false;
+        final String previous = inputPicks.get(index);
         if (port.keyOf(to)
             .equals(port.keyOf(port.own()))) inputPicks.remove(index);
         else inputPicks.put(index, port.keyOf(to));
         if (port.keyOf(to)
             .equals(port.key())) return false;
         applyPicks();
+        if (!com.gtnhplanner.data.provider.RecipeMachines.supportsSelection(this)) {
+            if (previous == null) inputPicks.remove(index);
+            else inputPicks.put(index, previous);
+            applyPicks();
+            return false;
+        }
         return true;
     }
 

@@ -75,14 +75,18 @@ public final class CardDefaults {
      * Runs the recipe on another machine, carrying the voltage as the website does: a multiblock becoming a single
      * block takes its hatch tier, a single block becoming a multiblock one hatch of its tier.
      */
-    public static void switchMachine(final Node node, final ItemStack machine, final boolean gregtech) {
-        final com.gtnhplanner.machines.web.Web.Recipe recipe = gregtech
+    public static void switchMachine(final Node node, final ItemStack machine) {
+        final com.gtnhplanner.machines.web.Web.Recipe recipe = CardModel.GT_PROFILE.equals(node.machineConfig.profileId)
             ? com.gtnhplanner.machines.game.WebEffect.recipe(node)
             : null;
         final com.gtnhplanner.machines.web.Web.Node before = recipe == null ? null
             : com.gtnhplanner.machines.game.WebCards.node(node, node.machineConfig, recipe);
-        useMachine(node, machine, gregtech);
-        if (before == null) return;
+        useMachine(node, machine);
+        if (!CardModel.GT_PROFILE.equals(node.machineConfig.profileId)) return;
+        if (before == null) {
+            seedHatches(node);
+            return;
+        }
         final com.gtnhplanner.machines.web.HatchInput.Hatches h = com.gtnhplanner.machines.web.HatchInput
             .carry(recipe, before, com.gtnhplanner.machines.game.WebCards.handlerId(node, recipe));
         if (h == null) return;
@@ -125,12 +129,13 @@ public final class CardDefaults {
      * Runs the recipe on {@code machine}: GregTech single blocks bring their tier, multiblocks their options; a steam
      * machine has no tier (its voltage is left as it was, and nothing reads it).
      */
-    public static void useMachine(final Node node, final ItemStack machine, final boolean gregtech) {
+    public static void useMachine(final Node node, final ItemStack machine) {
         node.machineName = itemKey(machine);
         // A crafting card on the Auto Workbench is a GregTech card, and a plain one again off it.
         com.gtnhplanner.machines.game.AutoWorkbench.choose(node, machine);
-        if (!gregtech && !com.gtnhplanner.machines.game.AutoWorkbench.on(node)) return;
         final GtMachines.Kind kind = GtMachines.of(machine);
+        com.gtnhplanner.data.provider.RecipeMachines.choose(node, machine, kind != null);
+        if (!CardModel.GT_PROFILE.equals(node.machineConfig.profileId)) return;
         if (kind == null) return;
         node.machineConfig.setBoolean("gt_multiblock", kind.multiblock());
         if (!kind.multiblock() && !kind.steam() && kind.tier() >= 0 && kind.tier() < TIERS.length) {
