@@ -122,12 +122,13 @@ public final class BoardSession {
             flash(Severity.WARN, tr("replace.missing"));
             return;
         }
-        if (CardModel.catalystsOf(next)
-            .stream()
-            .anyMatch(
-                stack -> CardDefaults.itemKey(stack)
-                    .equals(old.machineName)))
-            next.machineName = old.machineName;
+        if (!old.machineName.equals(next.machineName)) {
+            for (final ItemStack stack : CardModel.catalystsOf(next)) {
+                if (!CardDefaults.matches(stack, old.machineName)) continue;
+                CardDefaults.useMachine(next, stack);
+                break;
+            }
+        }
         if (sharedOf(old.id) != null && (!old.machineName.equals(next.machineName)
             || !old.machineConfig.profileId.equals(next.machineConfig.profileId))) {
             flash(Severity.WARN, tr("replace.shared"));
@@ -1977,6 +1978,15 @@ public final class BoardSession {
         return RailTotals.power(recipes, peak ? setCount(card.node) : 0, peak, c -> c.euPerTick, c -> c.machines);
     }
 
+    public double nativeDraw(final List<CardModel> recipes) {
+        return RailTotals.power(
+            recipes,
+            peakPower ? setCount(recipes.get(0).node) : 0,
+            peakPower,
+            c -> c.draw == null ? 0 : c.draw.perTick(),
+            c -> c.machines);
+    }
+
     public double power(final CardModel card) {
         return power(List.of(card));
     }
@@ -1987,9 +1997,6 @@ public final class BoardSession {
 
     /** Each section's shared machine, as of the last tick. */
     private Map<UUID, com.gtnhplanner.data.flowchart.MachineGroup> sharedBySection = Map.of();
-
-    /** The settings that belong to the machine rather than the recipe: a shared card keeps them the same throughout. */
-    private static final Set<String> RECIPE_SETTINGS = Set.of("duration_ticks", "recipe_heat", "machines");
 
     /** The shared machine a recipe is a section of, or null when its card is its own. */
     public com.gtnhplanner.data.flowchart.MachineGroup sharedOf(final UUID nodeId) {
@@ -2118,7 +2125,7 @@ public final class BoardSession {
             final boolean hostCommon = hostModel != null && hostModel.machineStack != null
                 && common.stream()
                     .anyMatch(c -> ItemStack.areItemStacksEqual(c, hostModel.machineStack));
-            if (!hostCommon) host.machineName = CardDefaults.itemKey(common.get(0));
+            if (!hostCommon) CardDefaults.useMachine(host, common.get(0));
             for (final UUID s : sections) {
                 final Node n = graph.nodes.get(s);
                 n.setMachineCountFixed(false);
@@ -2139,9 +2146,7 @@ public final class BoardSession {
             final Node n = graph.nodes.get(s);
             if (n == null || n == host) continue;
             n.machineName = host.machineName;
-            for (final Map.Entry<String, Object> e : host.machineConfig.settings.entrySet()) {
-                if (!RECIPE_SETTINGS.contains(e.getKey())) n.machineConfig.settings.put(e.getKey(), e.getValue());
-            }
+            n.machineConfig.shareMachineFrom(host.machineConfig);
             Node.afterRefresh.accept(n);
         }
     }
@@ -2359,9 +2364,9 @@ public final class BoardSession {
     }
 
     /** Picks which machine runs the recipe; GregTech single blocks bring their tier, multiblocks their options. */
-    public void chooseMachine(final Node node, final ItemStack machine, final boolean gregtech) {
+    public void chooseMachine(final Node node, final ItemStack machine) {
         edit(() -> {
-            CardDefaults.switchMachine(node, machine, gregtech);
+            CardDefaults.switchMachine(node, machine);
             syncShared(node);
         });
     }
@@ -2628,7 +2633,7 @@ public final class BoardSession {
             final Node copy = new Node(ref.handler, ref.recipeIndex, at[0], at[1]);
             copy.machineConfig.copySettingsFrom(from.machineConfig);
             copy.machineName = from.machineName;
-            copy.inputPicks.putAll(from.inputPicks);
+            copy.inputPicks.putAll(from.picksForCopy());
             copy.applyPicks();
             copies.add(copy);
         }
@@ -2824,7 +2829,8 @@ public final class BoardSession {
      */
     public record MachineLine(UUID nodeId, String name, ItemStack stack, double machines, boolean pinned, String tier,
         int amps, boolean multiblock, boolean gregtech, double euPerTick, boolean tooLow, double madeEuPerTick,
-        PinRule rule, double set, double runs, @Nullable UpToReadout upTo, double steamPerSecond) {}
+        PinRule rule, double set, double runs, @Nullable UpToReadout upTo, double steamPerSecond, double nativeDraw,
+        String nativeUnit) {}
 
     /**
      * The overview, Factory Flow's resources column: per resource what the plan needs from outside (deficit), what it
@@ -3068,7 +3074,9 @@ public final class BoardSession {
                     setCount(card.node),
                     runs,
                     readout,
-                    RailTotals.steamPerSecond(steamTicks, steamRuns, peakPower)));
+                    RailTotals.steamPerSecond(steamTicks, steamRuns, peakPower),
+                    card.draw == null ? 0 : nativeDraw(recipes),
+                    card.draw == null || card.steam() ? null : card.draw.unit()));
         }
         // What trash voids leaves the plan without being an output of it.
         final Map<String, Double> trashed = new HashMap<>();

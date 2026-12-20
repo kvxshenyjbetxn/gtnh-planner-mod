@@ -14,9 +14,15 @@ import net.minecraftforge.oredict.OreDictionary;
 import com.gtnhplanner.api.PlanAPI;
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Node;
+import com.gtnhplanner.data.flowchart.PinRule;
 import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.data.flowchart.Port;
+import com.gtnhplanner.data.flowchart.Serializer;
+import com.gtnhplanner.data.flowchart.balancer.Balancer;
+import com.gtnhplanner.data.flowchart.balancer.SolveInput;
 import com.gtnhplanner.ui.card.CardDefaults;
+import com.gtnhplanner.ui.card.CardModel;
+import com.gtnhplanner.ui.card.MachineChoices;
 
 import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.GuiCraftingRecipe;
@@ -98,7 +104,8 @@ final class DevRecipes {
      * and
      * other stacks (registry name, meta, size), the catalysts, and the ports a node built from it would have.
      */
-    static Map<String, Object> recipeInfo(final String output, final String handlerFilter, final String inputFilter) {
+    static Map<String, Object> recipeInfo(final String output, final String handlerFilter, final String inputFilter,
+        final Map<String, String> query) {
         final ItemStack stack = resolveStack(output);
         if (stack == null) throw new IllegalArgumentException("no item for '" + output + "'");
         final String hf = handlerFilter.toLowerCase(Locale.ROOT);
@@ -155,10 +162,82 @@ final class DevRecipes {
                 final List<String> props = new ArrayList<>();
                 node.properties.forEach((k, v) -> props.add(k + " = " + v));
                 m.put("properties", props);
+                if (query.containsKey("machine")) m.put("machine", checkMachine(handler, i, query));
                 return m;
             }
         }
         throw new IllegalArgumentException("no matching recipe");
+    }
+
+    /** Check both selectors, switching and native reload in a detached graph. Never edits the open plan. */
+    private static Map<String, Object> checkMachine(final ICraftingHandler handler, final int index,
+        final Map<String, String> query) {
+        final Map<String, Object> result = new LinkedHashMap<>();
+        result.put("plannable", com.gtnhplanner.nei.PlanOverlayHandler.plannable(handler, index));
+        final var choices = MachineChoices.of(handler, index);
+        result.put(
+            "nei",
+            choices.stream()
+                .map(MachineChoices.Choice::key)
+                .toList());
+        final var choice = MachineChoices.find(choices, query.get("machine"));
+        if (choice == null) return result;
+        final Node n = MachineChoices.newNode(handler, index, choice);
+        result.put("neiProfile", n.machineConfig.profileId);
+        final List<ItemStack> machines = CardModel.catalystsOf(n);
+        result.put(
+            "board",
+            machines.stream()
+                .map(CardDefaults::itemKey)
+                .toList());
+        CardDefaults.switchMachine(n, machines.get(0));
+        result.put("base", run(n));
+        CardDefaults.switchMachine(n, choice.machine());
+        if (query.containsKey("setting"))
+            n.machineConfig.setInt(query.get("setting"), Integer.parseInt(query.get("value")));
+        if (query.containsKey("pick"))
+            n.pickInput(Integer.parseInt(query.getOrDefault("slot", "0")), query.get("pick"));
+        PinRule.set(n, PinRule.EXACT, Integer.parseInt(query.getOrDefault("count", "1")));
+        final Graph graph = new Graph();
+        graph.addNode(n);
+        result.put("selected", run(n));
+        final Graph saved = Serializer.decode(Serializer.encode(graph));
+        final Node restored = saved.nodes.get(n.id);
+        result.put("restored", run(restored));
+        final var balance = Balancer.solve(SolveInput.of(saved));
+        result.put(
+            "solve",
+            balance.getClass()
+                .getSimpleName());
+        final var line = balance.nodeBalances()
+            .get(n.id);
+        if (line != null) {
+            result.put("machines", line.operations());
+            result.put("outputPerSecond", line.outputPerSecond(0));
+            result.put("inputPerSecond", line.inputPerSecond(0));
+            final CardModel model = CardModel.of(restored, line, (side, port) -> false);
+            result.put("card", model.machineName);
+            result.put("steamPerSecond", model.steamPerTick * 20 * line.operations());
+        }
+        return result;
+    }
+
+    private static Map<String, Object> run(final Node n) {
+        final var effect = n.machineConfig.computeEffect(n.properties);
+        final Map<String, Object> values = new LinkedHashMap<>();
+        values.put("profile", n.machineConfig.profileId);
+        values.put("machine", n.machineName);
+        values.put("ticks", effect.duration());
+        values.put("eut", effect.energy());
+        values.put("draw", effect.draw());
+        values.put("input", effect.inputMultiplier(0));
+        values.put("output", effect.outputMultiplier(0));
+        values.put(
+            "ports",
+            n.outputs.stream()
+                .map(p -> p.key() + "*" + p.getAmount())
+                .toList());
+        return values;
     }
 
     private static List<String> describe(final List<PositionedStack> stacks) {

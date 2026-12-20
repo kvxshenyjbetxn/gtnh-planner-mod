@@ -9,6 +9,8 @@ import net.minecraft.item.ItemStack;
 
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.provider.GTKeys;
+import com.gtnhplanner.data.provider.RecipeMachines;
+import com.gtnhplanner.machines.game.AutoWorkbench;
 import com.gtnhplanner.ui.gt.GtMachines;
 
 import codechicken.nei.recipe.IRecipeHandler;
@@ -53,7 +55,7 @@ public final class MachineChoices {
                 ? com.gtnhplanner.machines.game.BeeCards.housingOf(use.machine())
                 : null;
             if (housing != null) node.machineConfig.setString(com.gtnhplanner.machines.Bees.HOUSING, housing.key());
-            else CardDefaults.useMachine(node, use.machine(), gregtech(node));
+            else CardDefaults.useMachine(node, use.machine());
         }
         SettingMemory.applyTo(node);
         CardDefaults.seedHatches(node);
@@ -76,16 +78,13 @@ public final class MachineChoices {
                 out.add(new Choice(CardDefaults.itemKey(m), m, m.getDisplayName(), ""));
             return out;
         }
-        final boolean gt = gregtech(node);
-        final int recipeTier = gt ? CardDefaults.recipeTier(euPerTick(node)) : 0;
+        final int recipeTier = hasGtChoices(node) ? CardDefaults.recipeTier(euPerTick(node)) : 0;
         final List<Choice> out = new ArrayList<>();
         int singlesAt = -1, singleTier = -1;
         ItemStack single = null;
         for (final ItemStack m : CardModel.catalystsOf(node)) {
-            // The Auto Workbench on a crafting card folds into one choice as GregTech's single blocks do.
-            final GtMachines.Kind kind = gt || com.gtnhplanner.machines.game.AutoWorkbench.is(m) ? GtMachines.of(m)
-                : null;
-            if (kind != null && !kind.multiblock() && !kind.steam() && kind.tier() >= 0) {
+            final GtMachines.Kind kind = gtKind(node, m);
+            if (isSingle(kind)) {
                 if (singlesAt < 0) {
                     singlesAt = out.size();
                     out.add(null);
@@ -126,6 +125,20 @@ public final class MachineChoices {
 
     private static boolean gregtech(final Node node) {
         return CardModel.GT_PROFILE.equals(node.machineConfig.profileId);
+    }
+
+    private static boolean hasGtChoices(final Node node) {
+        return gregtech(node) || RecipeMachines.smelting(node);
+    }
+
+    /** Both menus group the Auto Workbench by tier even on a plain crafting table. */
+    @Nullable
+    static GtMachines.Kind gtKind(final Node node, final ItemStack machine) {
+        return hasGtChoices(node) || AutoWorkbench.is(machine) ? GtMachines.of(machine) : null;
+    }
+
+    static boolean isSingle(@Nullable final GtMachines.Kind kind) {
+        return kind != null && !kind.multiblock() && !kind.steam() && kind.tier() >= 0;
     }
 
     private static long euPerTick(final Node node) {

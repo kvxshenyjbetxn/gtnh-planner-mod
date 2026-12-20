@@ -12,6 +12,7 @@ import com.gtnhplanner.api.RecipePropertyAPI;
 import com.gtnhplanner.data.MachineProfile;
 import com.gtnhplanner.data.MachineProfileRegistry;
 import com.gtnhplanner.data.Settings;
+import com.gtnhplanner.data.effect.EffectResult;
 import com.gtnhplanner.data.effect.Effects;
 import com.gtnhplanner.data.effect.steps.CoFHCompat;
 import com.gtnhplanner.data.flowchart.Node;
@@ -45,6 +46,13 @@ public final class AE2Provider implements PropertyProvider {
         public static final int MAX_PROCESSING_TIME = 100;
         public static final int[] SPEED = { 10, 13, 17, 20, 25, 50 };
         public static final double[] ACCELERATION_TAX = { 1.0, 1.3, 1.7, 2.0, 2.5, 5.0 };
+
+        public static EffectResult run(final int upgrades) {
+            final int cards = Math.max(0, Math.min(upgrades, SPEED.length - 1));
+            final int speed = SPEED[cards];
+            final int ticks = (MAX_PROCESSING_TIME + speed - 1) / speed;
+            return new EffectResult(ticks, 0, 1).charge("AE", ticks * speed * ACCELERATION_TAX[cards]);
+        }
     }
 
     @Override
@@ -82,27 +90,12 @@ public final class AE2Provider implements PropertyProvider {
                 .build());
 
         MachineProfileRegistry.register(
-            MachineProfile.builder("ae2:molecular_assembler", "Molecular Assembler")
+            MachineProfile.builder(RecipeMachines.ASSEMBLER.profile, "Molecular Assembler")
                 .setting(Settings.MACHINES.def())
-                .setting(Settings.TICK_MODIFIER.def())
                 .setting(Settings.CATALYST_ACCEL_CARD.def())
-                .effect(Effects.durationFromFormula((ctx, s) -> {
-                    final int cards = Math.min(
-                        (int) s.getOrDefault(Settings.CATALYST_ACCEL_CARD.key(), 0),
-                        TileMolecularAssembler.SPEED.length - 1);
-                    final int speed = TileMolecularAssembler.SPEED[cards];
-                    return Math.max(1, (TileMolecularAssembler.MAX_PROCESSING_TIME + speed - 1) / speed);
-                })
-                    .andThen((current, s, ctx) -> {
-                        final int cards = Math.min(
-                            (int) s.getOrDefault(Settings.CATALYST_ACCEL_CARD.key(), 0),
-                            TileMolecularAssembler.SPEED.length - 1);
-                        final int speed = TileMolecularAssembler.SPEED[cards];
-                        final double tax = TileMolecularAssembler.ACCELERATION_TAX[cards];
-                        current.energyPerT(Math.round(speed * tax));
-                        return current;
-                    })
-                    .applyParallelism())
+                .effect(
+                    (s, ctx) -> TileMolecularAssembler
+                        .run(MachineProfile.getInt(s, Settings.CATALYST_ACCEL_CARD.key(), 0)))
                 .build());
     }
 

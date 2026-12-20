@@ -16,6 +16,11 @@ public enum Settings {
     PARALLELS("parallels", 1, 1, 4096, (v, c) -> "\u2225" + v),
     MACHINES("machines", 1, 1, 4096, (v, c) -> "\u00D7" + v),
 
+    STEAM_OVEN_BATCH("steam_oven_batch", 1, 1, 9),
+    CINDER_LOGS("cinder_logs", 0, 0, 26),
+    ARC_POWER_TIER("arc_power_tier", 1, 1, 2),
+    CRAFTER_CAPACITOR("crafter_capacitor", "Basic", List.of("Basic", "Double-Layer", "Octadic"), (_, _) -> null),
+
     MACHINE_HEAT("machine_heat", 0, 0, 100000, (v, c) -> "M" + v),
     RECIPE_HEAT("recipe_heat", 0, 0, 100000, (v, c) -> "R" + v),
     HEAT_DISCOUNT_MULT("heat_discount_mult", 100, 0, 200),

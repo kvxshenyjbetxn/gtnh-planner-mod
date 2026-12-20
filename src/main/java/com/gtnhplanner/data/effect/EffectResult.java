@@ -4,6 +4,22 @@ import javax.annotation.Nullable;
 
 public class EffectResult {
 
+    /** Machine-native power. Keep it out of EU totals and retain an exact per-craft charge. */
+    public record Draw(String unit, double perCraft, double perTick) {}
+
+    @Nullable
+    private Draw draw;
+
+    @Nullable
+    public Draw draw() {
+        return draw;
+    }
+
+    public EffectResult charge(final String unit, final double perCraft) {
+        draw = new Draw(unit, perCraft, perCraft / duration());
+        return this;
+    }
+
     private int durationTicks;
     private long costPerT;
     private int throughputFactor;

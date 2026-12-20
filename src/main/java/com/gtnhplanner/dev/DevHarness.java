@@ -831,7 +831,7 @@ public final class DevHarness {
                 requireWorld();
                 return onClient(
                     () -> DevRecipes
-                        .recipeInfo(arg(q, "output"), q.getOrDefault("handler", ""), q.getOrDefault("input", "")));
+                        .recipeInfo(arg(q, "output"), q.getOrDefault("handler", ""), q.getOrDefault("input", ""), q));
             case "/gtmachines":
                 return onClient(() -> {
                     try {

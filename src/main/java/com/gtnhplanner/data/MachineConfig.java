@@ -2,6 +2,7 @@ package com.gtnhplanner.data;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -131,11 +132,20 @@ public class MachineConfig {
         EffectResult result = profile.effectComputer()
             .compute(settings, new RecipeContext(properties));
         final int tickMod = MachineProfile.getInt(settings, Settings.TICK_MODIFIER.key(), 100);
-        if (tickMod > 0 && tickMod != 100) {
+        if (tickMod > 0 && tickMod != 100
+            && profile.settings()
+                .stream()
+                .anyMatch(d -> d.key.equals(Settings.TICK_MODIFIER.key()))) {
             final double factor = 100.0 / tickMod;
             final int newDuration = Math.max(1, (int) Math.round(result.durationTicks() * factor));
             final long newEnergyPerT = Math.round(result.energyPerT() / factor);
-            result = new EffectResult(newDuration, newEnergyPerT, result.throughputFactor());
+            result.durationTicks(newDuration);
+            result.energyPerT(newEnergyPerT);
+            if (result.draw() != null) result.charge(
+                result.draw()
+                    .unit(),
+                result.draw()
+                    .perCraft());
         }
         return result;
     }
@@ -146,10 +156,22 @@ public class MachineConfig {
      * it is how much of that machine each recipe asks for, not part of what the machine is.
      */
     public void copySettingsFrom(final MachineConfig other) {
+        profileId = other.profileId;
         final Object count = settings.get(Settings.MACHINES.key());
         settings.clear();
         settings.putAll(other.settings);
         if (count != null) settings.put(Settings.MACHINES.key(), count);
+    }
+
+    private static final Set<String> RECIPE_SETTINGS = Set.of("duration_ticks", "recipe_heat", "machines");
+
+    /** Sections share all machine settings. A saved host omits default upgrades, so discard stale ones first. */
+    public void shareMachineFrom(final MachineConfig host) {
+        if (host == this) return;
+        profileId = host.profileId;
+        settings.keySet()
+            .removeIf(key -> !RECIPE_SETTINGS.contains(key));
+        host.settings.forEach((key, value) -> { if (!RECIPE_SETTINGS.contains(key)) settings.put(key, value); });
     }
 
     /** Copy the complete configuration between a live card and its detached recipe reader. */

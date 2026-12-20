@@ -963,6 +963,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         // card's harvesters, beside their picture; an Up to card's what runs.
         final double builds = builds();
         final boolean power = PlannerSettings.glancePower() && !m.steam()
+            && m.draw == null
             && !m.node.isPower()
             && !com.gtnhplanner.ui.canvas.PlanPicture.drawing();
         final String count = power ? Fmt.power(session.power(models)) + " EU/t" : "×" + Fmt.machines(builds);
@@ -1616,6 +1617,16 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             return;
         }
         euIcon(CardLayout.iconX(false), y + CardLayout.ICON_Y, CardLayout.ICON);
+        if (m.draw != null) {
+            CardPaint.words(
+                Fmt.compact(session.nativeDraw(models)),
+                " " + m.draw.unit() + "/t",
+                tr("machine.power"),
+                Hyb.INK,
+                false,
+                y);
+            return;
+        }
         final double eu = powerTotal();
         final int tierIdx = CardDefaults.tierIndex(m.tier);
         final boolean amps = session.powerKey() == BoardSession.PowerKey.AMPS && m.gregtech && tierIdx >= 0;
@@ -2116,6 +2127,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                 if (m.gregtech && !m.steam()) tip.row(tr("machine.configured"), m.tier);
                 tip.row(tr("machine.time"), Fmt.compact(m.durationTicks / 20.0) + " s");
                 if (m.steam()) tip.row(tr("machine.steam_each"), Fmt.compact(m.steamPerTick * 20) + " L/s");
+                else if (m.draw != null) tip.row(tr("machine.draw_each"), Fmt.compact(m.draw.perTick()) + " " + m.draw.unit() + "/t");
                 else tip.row(tr("machine.draw_each"), Fmt.power(m.euPerTick) + " EU/t");
                 if (m.parallels > 1) tip.row(tr("machine.parallel"), Integer.toString(m.parallels));
                 if (shared()) tip.muted(tr("machine.shared"));
@@ -2154,6 +2166,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                     final Tip tip = Tip.of(tr("machine.steam"))
                         .row(tr("machine.steam_each"), Fmt.compact(m.steamPerTick * 20) + " L/s")
                         .row(tr("machine.steam_total"), Fmt.compact(steamTotal()) + " L/s");
+                    if (m.draw != null) tip.row(tr("machine.per_craft"), Fmt.compact(m.draw.perCraft()) + " L");
                     for (final CardModel section : models)
                         if (section.web != null && section.web.stalled()) {
                             tip.note(section.web.stall(), Hyb.RED_INK);
@@ -2161,6 +2174,11 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                         }
                     yield tip.muted(tr("machine.not_wired"));
                 }
+                if (m.draw != null) yield Tip.of(tr("machine.power"))
+                    .row(tr("machine.per_craft"), Fmt.compact(m.draw.perCraft()) + " " + m.draw.unit())
+                    .row(tr("machine.draw_each"), Fmt.compact(m.draw.perTick()) + " " + m.draw.unit() + "/t")
+                    .row(tr("machine.demand"), Fmt.compact(session.nativeDraw(models)) + " " + m.draw.unit() + "/t")
+                    .muted(tr("machine.not_wired"));
                 yield Tip.of(tr("machine.power"))
                     .row(tr("machine.draw_each"), Fmt.power(m.euPerTick) + " EU/t")
                     .row(tr("machine.demand"), Fmt.power(powerTotal()) + " EU/t")
@@ -2665,7 +2683,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             }
             if (next != null) {
                 com.gtnhplanner.ui.sound.Sfx.tier(nextTier);
-                session.chooseMachine(model.node, next, true);
+                session.chooseMachine(model.node, next);
             }
             return;
         }
@@ -2736,11 +2754,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
 
     /** Whether a machine is one of GregTech's electric single blocks: one tier of a machine that comes in many. */
     private boolean isSingle(final ItemStack machine) {
-        if (machine == null || model == null) return false;
-        // The Auto Workbench on a crafting card is one too, on the crafting table as on itself.
-        if (!model.gregtech && !com.gtnhplanner.machines.game.AutoWorkbench.is(machine)) return false;
-        final GtMachines.Kind kind = GtMachines.of(machine);
-        return kind != null && !kind.multiblock() && !kind.steam() && kind.tier() >= 0;
+        return model != null && machine != null && MachineChoices.isSingle(MachineChoices.gtKind(model.node, machine));
     }
 
     /** The machines the card can run on: its recipe's, or on a shared machine those that run every recipe on it. */
@@ -2768,7 +2782,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         else if (bee()) {
             final com.gtnhplanner.machines.Bees.Housing h = com.gtnhplanner.machines.game.BeeCards.housingOf(machine);
             if (h != null) changeMachine(com.gtnhplanner.machines.Bees.HOUSING, h.key());
-        } else session.chooseMachine(model.node, machine, model.gregtech);
+        } else session.chooseMachine(model.node, machine);
     }
 
     /**
@@ -2943,21 +2957,20 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
 
     private void openMachines() {
         final List<PickList.Entry> rows = new ArrayList<>();
+        final boolean currentSingle = isSingle(model.machineStack);
         for (final ItemStack machine : machineMenu()) {
-            String detail = "";
-            if (model.gregtech || com.gtnhplanner.machines.game.AutoWorkbench.is(machine)) {
-                final GtMachines.Kind kind = GtMachines.of(machine);
-                if (kind != null) detail = kind.multiblock() ? tr("machine.multi")
-                    : kind.steam() ? tr("machine.steam") : isSingle(machine) ? tr("machine.one") : "";
-            }
+            final GtMachines.Kind kind = MachineChoices.gtKind(model.node, machine);
+            final boolean single = MachineChoices.isSingle(kind);
+            String detail = kind == null ? ""
+                : kind.multiblock() ? tr("machine.multi")
+                    : kind.steam() ? tr("machine.steam") : single ? tr("machine.one") : "";
             final boolean farm = com.gtnhplanner.machines.game.CropCards.isFarm(machine);
             if (crop()) detail = farm ? "Multiblock, seed bed by the chip" : tr("machine.one");
             final boolean current = crop() ? farm == com.gtnhplanner.machines.game.CropCards.isFarm(model.machineStack)
                 : bee()
                     ? com.gtnhplanner.machines.game.BeeCards.housingOf(machine)
                         == com.gtnhplanner.machines.game.BeeCards.housingOf(model.machineStack)
-                    : ItemStack.areItemStacksEqual(machine, model.machineStack)
-                        || isSingle(machine) && isSingle(model.machineStack);
+                    : ItemStack.areItemStacksEqual(machine, model.machineStack) || single && currentSingle;
             final String name = crop() && !farm ? tr("machine.manager") : machine.getDisplayName();
             rows.add(new PickList.Entry(machine, name, detail, Hyb.INK, current, () -> {
                 if (!current) {

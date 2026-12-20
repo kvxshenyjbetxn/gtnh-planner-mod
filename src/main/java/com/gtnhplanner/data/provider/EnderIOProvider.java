@@ -48,6 +48,16 @@ public class EnderIOProvider implements PropertyProvider {
 
     @Override
     public void register() {
+        MachineProfileRegistry.register(
+            MachineProfile.builder(RecipeMachines.CRAFTER.profile, "Crafter")
+                .setting(Settings.MACHINES.def())
+                .setting(Settings.CRAFTER_CAPACITOR.def())
+                .effect(
+                    (s, ctx) -> com.gtnhplanner.machines.CommonRecipes.crafter(
+                        String.valueOf(s.get(Settings.CRAFTER_CAPACITOR.key())),
+                        crazypants.enderio.config.Config.crafterRfPerCraft,
+                        com.gtnhplanner.data.flowchart.CraftingReturns.returnStacks(ctx)))
+                .build());
         RecipePropertyAPI.registerExtractor(AlloySmelterRecipeHandler.class, this);
         RecipePropertyAPI.registerExtractor(SagMillRecipeHandler.class, this);
         RecipePropertyAPI.registerExtractor(VatRecipeHandler.class, this);

@@ -22,11 +22,20 @@ public class VanillaProvider implements PropertyProvider {
 
     // Vanilla furnace: base cook time of 200 ticks (10 seconds)
     // Matches net.minecraft.tileentity.TileEntityFurnace.furnaceCookTime
-    private static final int FURNACE_COOK_TICKS = 200;
+    static final int FURNACE_COOK_TICKS = 200;
 
     @Override
     public void register() {
         RecipePropertyAPI.registerExtractor(FurnaceRecipeHandler.class, this);
+        MachineProfileRegistry.register(
+            MachineProfile.builder(RecipeMachines.CINDER.profile, "Cinder Furnace")
+                .setting(Settings.MACHINES.def())
+                .setting(Settings.CINDER_LOGS.def())
+                .effect(
+                    (s, ctx) -> com.gtnhplanner.machines.CommonRecipes.cinder(
+                        MachineProfile.getInt(s, Settings.CINDER_LOGS.key(), 0),
+                        ctx.getOrDefault(RecipeMachines.CINDER_BONUS, false)))
+                .build());
         MachineProfileRegistry.register(
             MachineProfile.builder("minecraft", "Default")
                 .setting(Settings.MACHINES.def())
@@ -48,7 +57,8 @@ public class VanillaProvider implements PropertyProvider {
 
     @Override
     public boolean canCraft(final IRecipeHandler handler, final int recipeIndex) {
-        return handler instanceof FurnaceRecipeHandler fh && "crafting.furnace".equals(fh.getOverlayIdentifier());
+        return RecipeMachines.furnace(handler)
+            || handler instanceof FurnaceRecipeHandler fh && "crafting.furnace".equals(fh.getOverlayIdentifier());
     }
 
     @Override

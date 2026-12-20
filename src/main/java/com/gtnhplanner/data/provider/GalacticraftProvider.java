@@ -25,6 +25,24 @@ public final class GalacticraftProvider implements PropertyProvider {
 
     @Override
     public void register() {
+        MachineProfileRegistry.register(
+            MachineProfile.builder(RecipeMachines.ELECTRIC.profile, "Electric Furnace")
+                .setting(Settings.MACHINES.def())
+                .effect(
+                    (s, ctx) -> com.gtnhplanner.machines.CommonRecipes
+                        .electric(false, micdoodle8.mods.galacticraft.core.util.ConfigManagerCore.hardMode, 1, false))
+                .build());
+        MachineProfileRegistry.register(
+            MachineProfile.builder(RecipeMachines.ARC.profile, "Electric Arc Furnace")
+                .setting(Settings.MACHINES.def())
+                .setting(Settings.ARC_POWER_TIER.def())
+                .effect(
+                    (s, ctx) -> com.gtnhplanner.machines.CommonRecipes.electric(
+                        true,
+                        micdoodle8.mods.galacticraft.core.util.ConfigManagerCore.hardMode,
+                        MachineProfile.getInt(s, Settings.ARC_POWER_TIER.key(), 1),
+                        ctx.getOrDefault(RecipeMachines.ARC_BONUS, false)))
+                .build());
         RecipePropertyAPI.registerExtractor(RefineryRecipeHandler.class, this);
         RecipePropertyAPI.registerExtractor(CircuitFabricatorRecipeHandler.class, this);
 

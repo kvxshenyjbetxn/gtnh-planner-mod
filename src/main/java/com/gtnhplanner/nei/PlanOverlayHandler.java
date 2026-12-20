@@ -50,7 +50,7 @@ public class PlanOverlayHandler implements IOverlayHandler {
 
     /** Whether the planner can read the recipe: + and the plan button only show on recipes it can. */
     public static boolean plannable(final IRecipeHandler handler, final int recipeIndex) {
-        return PropertyProvider
+        return com.gtnhplanner.data.provider.RecipeMachines.crafting(handler) || PropertyProvider
             .firstCraftable(RecipePropertyAPI.getExtractors(handler.getClass()), handler, recipeIndex) >= 0;
     }
 

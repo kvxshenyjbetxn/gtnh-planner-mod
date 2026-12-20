@@ -1301,11 +1301,12 @@ final class OverviewRail extends ParentWidget<OverviewRail>
                 final boolean steam = !m.tooLow() && !(m.madeEuPerTick() > 0) && !Double.isNaN(m.steamPerSecond());
                 final String eu = m.tooLow() ? "TIER!"
                     : m.madeEuPerTick() > 0 ? "+" + Fmt.power(m.madeEuPerTick())
-                        : steam ? Fmt.compact(m.steamPerSecond()) : Fmt.power(m.euPerTick());
+                        : steam ? Fmt.compact(m.steamPerSecond())
+                            : m.nativeUnit() != null ? Fmt.compact(m.nativeDraw()) : Fmt.power(m.euPerTick());
                 final int euInk = m.tooLow() ? Hyb.RED_INK : m.madeEuPerTick() > 0 ? 0xFFE0B04A : Hyb.MUTED;
                 // Shortened to fit, never cut: the unit goes first, then the number.
                 final int room = numberRight - countW - 4 - cx;
-                final String unit = steam ? " L/s" : " EU/t";
+                final String unit = steam ? " L/s" : m.nativeUnit() != null ? " " + m.nativeUnit() + "/t" : " EU/t";
                 final String euText = m.tooLow() || Hyb.width(eu + unit) > room ? eu : eu + unit;
                 if (Hyb.width(euText) <= room) Hyb.text(euText, cx, y + 3, euInk);
                 hits.add(new Hit(Kind.MACHINE, 0, y, w - 1, y + ROW_H, m));
@@ -1939,8 +1940,9 @@ final class OverviewRail extends ParentWidget<OverviewRail>
                             + ". "
                             + com.gtnhplanner.ui.card.CardFace.sentence(m.upTo()));
                 lines.add(
-                    hint + (Double.isNaN(m.steamPerSecond()) ? Fmt.power(m.euPerTick()) + " EU/t "
-                        : Fmt.compact(m.steamPerSecond()) + " L/s steam ")
+                    hint + (m.nativeUnit() != null ? Fmt.compact(m.nativeDraw()) + " " + m.nativeUnit() + "/t "
+                        : Double.isNaN(m.steamPerSecond()) ? Fmt.power(m.euPerTick()) + " EU/t "
+                            : Fmt.compact(m.steamPerSecond()) + " L/s steam ")
                         + (session.peakPower() ? "peak" : "average"));
                 lines.add(hint + "Click or middle click: go to the card");
                 yield lines;
