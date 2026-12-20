@@ -30,13 +30,13 @@ a flowchart planner that lives in NEI, builds its cards from NEI's own recipes, 
 
 ## Dependencies
 
-- Minecraft **1.7.10** with Forge, in the GT New Horizons pack (RC2)
+- Minecraft **1.7.10** with Forge in **GT New Horizons 2.9.0-beta-1 through 2.9.3**. The same JAR covers all nine builds.
 - **Not Enough Items** (GTNH's), **ModularUI2**, **GTNHLib**, **Mixin**
 
 ## Building
 
 ```bash
-./gradlew build
+./gradlew build compatCheck
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, PR, and release workflow.
