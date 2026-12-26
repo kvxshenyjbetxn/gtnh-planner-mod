@@ -11,7 +11,11 @@ import javax.annotation.Nullable;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.gtnhplanner.api.RecipePropertyAPI;
 import com.gtnhplanner.data.RecipeHandlerAccess;
+import com.gtnhplanner.data.flowchart.Node;
+import com.gtnhplanner.data.flowchart.Port;
+import com.gtnhplanner.data.provider.GTKeys;
 import com.gtnhplanner.importer.FfIds;
 import com.gtnhplanner.importer.FfPlan.FfRecipe;
 import com.gtnhplanner.importer.RecipeIndex.GameRecipe;
@@ -110,8 +114,33 @@ final class GtRecipeSource {
         return out;
     }
 
+    private static GameStack eyeStack(final Port<?> port) {
+        if (port.getValue() instanceof final FluidStack fluid)
+            return new GameStack("fluid", List.of(GameIds.fluidId(fluid)), port.amount(), port.getChance(), true);
+        return new GameStack("item", GameIds.itemIds((ItemStack) port.getValue()), Math.max(1, port.amount()),
+            port.getChance(), port.amount() > 0);
+    }
+
     /** A GregTech recipe as plain data, read the way GTProvider reads it for a node's ports. */
     private static GameRecipe of(final GTNEIDefaultHandler handler, final int index, final GTRecipe r) {
+        // The Eye's NEI display has zero gas amounts and scaled yields. Match the same ports the card exports.
+        if (r.mSpecialItems instanceof tectech.recipe.EyeOfHarmonyRecipe) {
+            final Node n = new Node(handler, index, 0, 0);
+            return new GameRecipe(
+                handler,
+                index,
+                handler.getRecipeName()
+                    .trim(),
+                n.inputs.stream()
+                    .map(GtRecipeSource::eyeStack)
+                    .toList(),
+                n.outputs.stream()
+                    .map(GtRecipeSource::eyeStack)
+                    .toList(),
+                (Integer) n.properties.get(RecipePropertyAPI.DURATION_TICKS),
+                Math.max(0L, (Long) n.properties.get(GTKeys.EU_PER_TICK)),
+                r.mSpecialValue);
+        }
         final List<GameStack> inputs = new ArrayList<>(), outputs = new ArrayList<>();
         if (r.mInputs != null) for (final ItemStack s : r.mInputs) {
             if (s == null || s.getItem() == null || s.getItem() instanceof ItemFluidDisplay) continue;
