@@ -1232,6 +1232,11 @@ public final class BoardScreen extends ModularScreen {
             return Tip.of(view.name())
                 .sub("Free input")
                 .muted("Never used up. Nothing to supply.");
+        if (giver != null
+            && com.gtnhplanner.data.provider.FreeInputs.nonConsuming(giver.node, view.output(), view.index()))
+            return Tip.of(view.name())
+                .sub("Retained")
+                .muted("Required to run. Never used up.");
         if (slot.overKey()) {
             final CardModel model = session.model(slot.node());
             final boolean set = model != null && session.portTarget(model.node, view.output(), view.index()) != null;

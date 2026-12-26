@@ -1369,8 +1369,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         for (final CardModel.PortView p : ports) {
             final int y = layout.rowY(section, output, p.index());
             // What the game gives for nothing (the Rock Breaker's lava): shown greyed, nothing to wire or set.
-            if (com.gtnhplanner.data.provider.FreeInputs.isFree(models.get(section).node, output, p.index())) {
-                CardPaint.giftRow(p, y, z);
+            if (com.gtnhplanner.data.provider.FreeInputs.nonConsuming(models.get(section).node, output, p.index())) {
+                CardPaint.giftRow(p, y, z, com.gtnhplanner.data.provider.FreeInputs.isFree(models.get(section).node, output, p.index()));
                 continue;
             }
             final boolean hot = hoveredSlot != null && hoveredSlot.section == section
@@ -1487,7 +1487,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      * rate set on a port goes when it is wired ({@link BoardSession#edit}). Never power.
      */
     public boolean showsControls(final int section, final CardModel.PortView p) {
-        return !p.isPower() && !p.wired();
+        return !p.isPower() && !p.wired()
+            && !com.gtnhplanner.data.provider.FreeInputs.nonConsuming(models.get(section).node, p.output(), p.index());
     }
 
     /** EU's icon: the power wing's bolt, at a whole scale, on a dark amber square filling the icon's box. */

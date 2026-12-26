@@ -268,7 +268,7 @@ public final class PortSlot extends Widget<PortSlot>
         if (button != 0) return false;
         pressed = -1;
         // What the game gives for nothing (the Rock Breaker's lava) has no wire to give.
-        if (com.gtnhplanner.data.provider.FreeInputs.isFree(
+        if (com.gtnhplanner.data.provider.FreeInputs.nonConsuming(
             canvas.session()
                 .graph().nodes.get(node()),
             output,
