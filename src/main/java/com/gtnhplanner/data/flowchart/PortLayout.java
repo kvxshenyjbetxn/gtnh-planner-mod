@@ -50,7 +50,8 @@ public record PortLayout(List<String> inputs, List<String> outputs) {
 
     static String key(Port<?> p, Object value) {
         final String key = p.keyOf(value);
-        if (key.startsWith("aspect:")) return key;
+        if (key.startsWith("aspect:") || key.startsWith(com.gtnhplanner.data.properties.ReagentItems.PREFIX))
+            return key;
         if (value instanceof net.minecraft.item.ItemStack s && s.hasTagCompound()) return key + s.getTagCompound();
         if (value instanceof net.minecraftforge.fluids.FluidStack s && s.tag != null) return key + s.tag;
         return key;
