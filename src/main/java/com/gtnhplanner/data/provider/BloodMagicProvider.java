@@ -25,6 +25,7 @@ import com.gtnhplanner.data.properties.RecipeProperty;
 import com.gtnhplanner.data.properties.SummaryProperty;
 
 import WayofTime.alchemicalWizardry.api.alchemy.energy.ReagentRegistry;
+import WayofTime.alchemicalWizardry.api.items.interfaces.IBloodOrb;
 import WayofTime.alchemicalWizardry.client.nei.NEIAlchemyRecipeHandler;
 import WayofTime.alchemicalWizardry.client.nei.NEIAlchemyRecipeHandler.CachedAlchemyRecipe;
 import WayofTime.alchemicalWizardry.client.nei.NEIAltarRecipeHandler;
@@ -35,6 +36,7 @@ import WayofTime.alchemicalWizardry.client.nei.NEIBloodOrbShapelessHandler;
 import WayofTime.alchemicalWizardry.client.nei.NEICalcinatorHandler;
 import WayofTime.alchemicalWizardry.client.nei.NEICalcinatorHandler.CachedReagentInfo;
 import WayofTime.alchemicalWizardry.client.nei.NEIMeteorRecipeHandler;
+import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.IRecipeHandler;
 import codechicken.nei.recipe.TemplateRecipeHandler;
 
@@ -46,9 +48,30 @@ public final class BloodMagicProvider implements PropertyProvider {
 
     @Override
     public SlotRole otherSlot(final Node node, final IRecipeHandler handler, final int index,
-        final codechicken.nei.PositionedStack slot) {
+        final PositionedStack slot) {
         return handler instanceof NEIAlchemyRecipeHandler ? SlotRole.RETAINED
             : PropertyProvider.super.otherSlot(node, handler, index, slot);
+    }
+
+    /** NEI cycles the pictured orb. Start on the lowest usable tier and keep the other choices. */
+    @Override
+    public void retain(final Node node, final PositionedStack slot) {
+        if (slot == null || slot.items == null) return;
+        final List<ItemStack> orbs = java.util.Arrays.stream(slot.items)
+            .filter(s -> s != null && s.getItem() instanceof IBloodOrb)
+            .sorted(java.util.Comparator.comparingInt(s -> ((IBloodOrb) s.getItem()).getOrbLevel()))
+            .map(ItemStack::copy)
+            .toList();
+        if (orbs.isEmpty()) {
+            PropertyProvider.super.retain(node, slot);
+            return;
+        }
+        final ItemStack orb = orbs.getFirst()
+            .copy();
+        orb.stackSize = 0;
+        final Port<ItemStack> port = new Port<>(RecipePropertyAPI.ITEM, orb, 1);
+        if (orbs.size() > 1) port.setAlternatives(orbs);
+        node.inputs.add(port);
     }
 
     public static final RecipeProperty<Integer> LP_AMOUNT = SummaryProperty.builder("bloodmagic.lp_amount", 0)
@@ -74,6 +97,7 @@ public final class BloodMagicProvider implements PropertyProvider {
         RecipePropertyAPI.registerExtractor(NEIBloodOrbShapedHandler.class, this);
         RecipePropertyAPI.registerExtractor(NEIBloodOrbShapelessHandler.class, this);
         RecipePropertyAPI.registerExtractor(NEICalcinatorHandler.class, this);
+        com.gtnhplanner.nei.RecipeRefs.byResult("alchemicalwizardry.calcinator", NEICalcinatorHandler::new);
         RecipePropertyAPI.registerExtractor(NEIMeteorRecipeHandler.class, this);
 
         try {
@@ -156,7 +180,7 @@ public final class BloodMagicProvider implements PropertyProvider {
             final ItemStack source = r.getResult().item;
             final String name = ReagentRegistry.getKeyForReagent(r.getReagent());
             addCalcination(node, source, name, r.getAmount());
-            for (final var orb : r.getIngredients()) PropertyProvider.retain(node, orb);
+            for (final var orb : r.getIngredients()) retain(node, orb);
             props.put(LP_AMOUNT, CALCINATOR_LP);
             props.put(RecipePropertyAPI.DURATION_TICKS, CALCINATOR_TICKS);
         }

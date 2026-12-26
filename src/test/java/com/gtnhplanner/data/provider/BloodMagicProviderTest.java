@@ -17,16 +17,17 @@ import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.PortLayout;
 import com.gtnhplanner.data.flowchart.balancer.SolveInput;
-import com.gtnhplanner.data.properties.PropertyProvider;
 import com.gtnhplanner.harness.ForgeTest;
 import com.gtnhplanner.harness.GtnhFlowLoader;
 import com.gtnhplanner.importer.FfIds;
 import com.gtnhplanner.importer.game.GameIds;
+import com.gtnhplanner.nei.RecipeRefs;
 
 import WayofTime.alchemicalWizardry.client.nei.NEIAlchemyRecipeHandler;
 import WayofTime.alchemicalWizardry.client.nei.NEIAltarRecipeHandler;
 import WayofTime.alchemicalWizardry.client.nei.NEICalcinatorHandler;
 import codechicken.nei.PositionedStack;
+import codechicken.nei.recipe.Recipe;
 
 class BloodMagicProviderTest {
 
@@ -35,12 +36,41 @@ class BloodMagicProviderTest {
         ForgeTest.run(Recipes.class);
     }
 
+    /** Two rows with the same orb list, independent of which reagents the pack registers at startup. */
+    public static class CalcinatorPage extends NEICalcinatorHandler {
+
+        @Override
+        public void loadCraftingRecipes(final ItemStack result) {
+            arecipes.add(new CachedRecipe() {
+
+                @Override
+                public PositionedStack getResult() {
+                    return new PositionedStack(result, 0, 0);
+                }
+            });
+        }
+    }
+
     public static class Recipes implements Runnable {
 
         @Override
         public void run() {
             GtnhFlowLoader.ensureDefaultMachineProfile();
             final BloodMagicProvider provider = new BloodMagicProvider();
+            final String page = new CalcinatorPage().getOverlayIdentifier();
+            RecipeRefs.byResult(page, CalcinatorPage::new);
+            // Only the source varies. Avoid hashing an orb stack, which requires NEI's in-game NBT transformer.
+            final List<ItemStack> orbs = List.of();
+            final var first = Recipe.RecipeId.of(new ItemStack(Items.redstone), page, orbs);
+            final var second = Recipe.RecipeId.of(new ItemStack(Items.glowstone_dust), page, orbs);
+            assertFalse(RecipeRefs.same(first, second));
+            for (final var id : List.of(first, second, first)) {
+                final var ref = RecipeRefs.of(id);
+                assertEquals(
+                    id.getResult()
+                        .getItem(),
+                    ref.handler.getResultStack(ref.recipeIndex).item.getItem());
+            }
             assertEquals("bloodmagic:altar", provider.getProfileId(new NEIAltarRecipeHandler(), 0));
             assertEquals("bloodmagic:alchemy", provider.getProfileId(new NEIAlchemyRecipeHandler(), 0));
             assertEquals("bloodmagic:calcinator", provider.getProfileId(new NEICalcinatorHandler(), 0));
@@ -70,7 +100,10 @@ class BloodMagicProviderTest {
             final ItemStack ingredient = new ItemStack(Items.redstone);
             BloodMagicProvider.addCalcination(node, ingredient, "orbisTerrae", 1000);
             final PositionedStack orb = new PositionedStack(new ItemStack(Items.diamond), 0, 0);
-            PropertyProvider.retain(node, orb);
+            provider.retain(node, orb);
+            assertTrue(FreeInputs.nonConsuming(node, false, 1));
+            assertFalse(FreeInputs.nonConsuming(node, false, 0));
+            assertFalse(FreeInputs.nonConsuming(node, true, 1));
             assertEquals(1, orb.item.stackSize);
             assertEquals(1, ingredient.stackSize);
             final var reagent = node.outputs.get(0);

@@ -69,7 +69,7 @@ public interface PropertyProvider {
         }
     }
 
-    static void retain(final Node node, final PositionedStack slot) {
+    default void retain(final Node node, final PositionedStack slot) {
         if (slot == null || slot.item == null) return;
         final var copy = slot.item.copy();
         copy.stackSize = 0;
