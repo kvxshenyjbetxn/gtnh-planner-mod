@@ -651,6 +651,10 @@ public final class CardPaint {
      * over it the reason's word in its colour, the plain line, and the fraction on the right. FORCED IN has no fill.
      */
     public static void foot(final CardFace.Foot f, final int[] r) {
+        foot(f, r, f.fill());
+    }
+
+    static void foot(final CardFace.Foot f, final int[] r, int fill) {
         final int x = r[0], y = r[1], w = r[2], h = r[3];
         final int tone = f.tone().colour;
         final boolean own = !Hyb.batching();
@@ -663,7 +667,7 @@ public final class CardPaint {
         Hyb.rect(x + 1, y + 1, w - 2, 1, FOOT_SHADE);
         Hyb.rect(x + 1, y + 2, 1, h - 3, FOOT_SHADE);
         final int tx = x + 2, ty = y + 2, th = h - 4;
-        if (f.fill() > 0) Hyb.rect(tx, ty, Math.min(f.fill(), w - 4), th, Hyb.mix(tone, FOOT_BG, 0.30f));
+        if (fill > 0) Hyb.rect(tx, ty, Math.min(fill, w - 4), th, Hyb.mix(tone, FOOT_BG, 0.30f));
         if (f.ghost()) {
             stripes(tx + f.ghostLeft(), ty, f.ghostWidth(), th, Hyb.mix(tone, FOOT_BG, 0.34f), 7, 3);
             Hyb.rect(tx + f.ghostLeft(), ty, 1, th, tone);

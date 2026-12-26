@@ -21,12 +21,12 @@ final class WireTrunks {
         Map<Terminal, List<Wire>> groups = new LinkedHashMap<>();
         Map<Integer, Terminal> first = new HashMap<>();
         var multiple = new java.util.HashSet<Integer>();
-        int[] incoming=new int[boxes.size()];
+        int[] incoming = new int[boxes.size()];
         for (int i = 0; i < wires.size(); i++) {
             Wire w = wires.get(i);
             incoming[w.to()]++;
-            Terminal previous=first.putIfAbsent(w.from(),sources.get(i));
-            if(previous!=null && !previous.equals(sources.get(i)))multiple.add(w.from());
+            Terminal previous = first.putIfAbsent(w.from(), sources.get(i));
+            if (previous != null && !previous.equals(sources.get(i))) multiple.add(w.from());
             if (w.stops()
                 .isEmpty() && w.from() != w.to())
                 groups.computeIfAbsent(sources.get(i), k -> new ArrayList<>())
@@ -35,7 +35,10 @@ final class WireTrunks {
         Map<UUID, List<int[]>> result = new HashMap<>();
         List<Integer> lanes = new ArrayList<>();
         for (List<Wire> group : groups.values()) {
-            if (group.size() < 3 || multiple.contains(group.get(0).from())) continue;
+            if (group.size() < 3 || multiple.contains(
+                group.get(0)
+                    .from()))
+                continue;
             Box source = boxes.get(
                 group.get(0)
                     .from());
@@ -49,14 +52,14 @@ final class WireTrunks {
             }
             if ((long) end - x < 80) continue;
             int lane = x + (end - x) / 2;
-            for(int used:lanes)if(Math.abs((long)used-lane)<20)lane=used+20;
+            for (int used : lanes) if (Math.abs((long) used - lane) < 20) lane = used + 20;
             if (lane >= end - 20 || !clear(boxes, x + 1, y, lane, y) || !clear(boxes, lane, top, lane, bottom))
                 continue;
             Map<UUID, List<int[]>> branches = new HashMap<>();
             for (Wire w : group) {
                 Box target = boxes.get(w.to());
                 int ty = target.y() + target.h() / 2;
-                if (incoming[w.to()]==1 && clear(boxes, lane, ty, target.x() - 1, ty)) {
+                if (incoming[w.to()] == 1 && clear(boxes, lane, ty, target.x() - 1, ty)) {
                     branches.put(
                         w.key(),
                         List.of(

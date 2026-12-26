@@ -1606,9 +1606,15 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     /** Only the local development harness can switch on the overview experiment. */
     private boolean devTrunks;
 
+    public double displayValue(UUID card, boolean output, int index, double target) {
+        return wires.value(card, output, index, target);
+    }
+
     public Map<String, Object> devWireView(Map<String, String> q) {
         if (q.containsKey("trunks")) devTrunks = "1".equals(q.get("trunks"));
         Map<String, Object> info = new java.util.LinkedHashMap<>();
+        if (q.containsKey("flow")) wires.flowMode(q.get("flow"));
+        wires.report(info);
         info.put("trunks", devTrunks);
         info.put("trunkNanos", wires.trunkNanos());
         info.put("routeNanos", wires.routeNanos());

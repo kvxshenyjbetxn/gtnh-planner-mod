@@ -882,7 +882,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         if (emptyCropFarm()) drawPickCrop(hover == Part.PICK);
         drawStrip(m, z, hover);
         final CardFace.Foot f = foot();
-        if (f != null && layout.footY >= 0) CardPaint.foot(f, layout.foot());
+        if (f != null && layout.footY >= 0)
+            CardPaint.foot(f, layout.foot(), (int) Math.round(CardFace.FOOT_TRACK * displayShare(f.share())));
     }
 
     /**
@@ -1026,18 +1027,28 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             canvas().labelCard(headName(m), canvas().shownX(nodeId, m.node.x), canvas().shownY(nodeId, m.node.y), w, h);
     }
 
+    private double displayRate(BoardCanvas board, int section, boolean output, CardModel.PortView p) {
+        double rate = p.hasExtra() ? p.wiredPerSecond() : p.perSecond();
+        return board == null ? rate : board.displayValue(sectionId(section), output, p.index(), rate);
+    }
+
+    private double displayShare(double share) {
+        BoardCanvas board = canvas();
+        return board == null ? share : board.displayValue(nodeId, false, -1, share);
+    }
+
     /**
      * The Up to bar along a zoomed-out card's foot, across the whole card (the website's glance face): the track, the
      * fill to what runs in the reason's tone (45% of it over the track), and the reason's word in its tone on the bar
      * while it reads: three card pixels a font pixel (the website's 24 px), on the screen's own pixels, left out once
      * even one screen pixel a font pixel is too tall for the bar. In card pixels.
      */
-    private static void drawGlanceBar(final CardFace.Glance bar, final int w, final int h) {
+    private void drawGlanceBar(final CardFace.Glance bar, final int w, final int h) {
         final int tone = bar.tone().colour, top = h - GLANCE_BAR_H;
         Hyb.beginBatch();
         Hyb.rect(0, top, w, GLANCE_BAR_H, GLANCE_TRACK);
-        if (bar.fill() > 0)
-            Hyb.rect(0, top, (float) (w * bar.fill()), GLANCE_BAR_H, Hyb.mix(tone, GLANCE_TRACK, 0.45f));
+        double fill = displayShare(bar.fill());
+        if (fill > 0) Hyb.rect(0, top, (float) (w * fill), GLANCE_BAR_H, Hyb.mix(tone, GLANCE_TRACK, 0.45f));
         Hyb.endBatch();
         if (bar.word()
             .isEmpty()) return;
@@ -1509,7 +1520,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                     controls,
                     why != null ? why.colour : Hyb.MUTED);
                 else CardPaint.flowWords(
-                    p.hasExtra() ? p.wiredPerSecond() : p.perSecond(),
+                    displayRate(board,section,output,p),
                     p.isPower(),
                     p.isFluid(),
                     p.name(),

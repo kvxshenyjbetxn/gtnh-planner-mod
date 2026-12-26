@@ -32,9 +32,11 @@ class WireTrunksTest {
             new Wire(UUID.randomUUID(), 0, 3, 1)));
 
     @Test
-    void duplicateTargetWouldMakeBothBranchesUnselectable(){
-        wires.add(new Wire(UUID.randomUUID(),0,1,1));
-        assertTrue(WireTrunks.paths(boxes,wires,Collections.nCopies(4,output)).isEmpty());
+    void duplicateTargetWouldMakeBothBranchesUnselectable() {
+        wires.add(new Wire(UUID.randomUUID(), 0, 1, 1));
+        assertTrue(
+            WireTrunks.paths(boxes, wires, Collections.nCopies(4, output))
+                .isEmpty());
     }
 
     @Test

@@ -62,6 +62,48 @@ final class WireLayer {
     private List<Wire> overviewFor, overview;
     private Map<UUID, List<int[]>> branches = Map.of();
     private boolean shared;
+    private WireMotion motion;
+    private String mode = "static";
+
+    void flowMode(String next) {
+        if (mode.equals(next)) return;
+        motion = switch (next) {
+            case "static" -> null;
+            case "dashes" -> new WireMotion(false);
+            case "full" -> new WireMotion(true);
+            default -> throw new IllegalArgumentException("Expected static, dashes or full");
+        };
+        mode = next;
+    }
+
+    double value(UUID card, boolean output, int index, double target) {
+        return motion == null || PlanPicture.drawing() ? target : motion.value(card, output, index, target);
+    }
+
+    void report(Map<String, Object> info) {
+        info.put("flow", mode);
+        info.put("movement", com.gtnhplanner.ui.PlannerSettings.animateMovement());
+        info.put("values", com.gtnhplanner.ui.PlannerSettings.animateValues());
+        if (motion != null) {
+            Map<UUID, double[]> state = new HashMap<>();
+            for (Wire w : displayed) state.put(
+                w.key(),
+                new double[] { w.perSecond(), w.width(), motion.phase(w.key()),
+                    com.gtnhplanner.ui.PlannerSettings.animateMovement() ? WireMotion.speed(w.perSecond()) : 0 });
+            info.put("state", state);
+        }
+    }
+
+    private List<Wire> show(List<Wire> frame, boolean direct) {
+        if (motion == null) return displayed = frame;
+        return displayed = motion.frame(
+            frame,
+            System.nanoTime(),
+            com.gtnhplanner.ui.PlannerSettings.animateMovement(),
+            com.gtnhplanner.ui.PlannerSettings.animateValues(),
+            direct);
+    }
+
     private long trunkNanos;
 
     List<Wire> displayed() {
@@ -625,8 +667,9 @@ final class WireLayer {
 
     /** The board and its hit tests see the glide. The minimap and exports use the committed routes. */
     List<Wire> forDisplay(final List<Wire> routed, @Nullable final ArrangeGlide glide, boolean trunks) {
+        boolean wasShared = shared;
         shared = trunks && glide == null;
-        if (glide == null) return displayed = shared ? overview(routed) : routed;
+        if (glide == null) return show(shared ? overview(routed) : routed, shared || wasShared || draftKey != null);
         final List<Wire> frame = new ArrayList<>(routed.size());
         for (final Wire wire : routed) {
             final UUID from, to;
@@ -661,7 +704,7 @@ final class WireLayer {
                     wire.resource(),
                     com.gtnhplanner.data.flowchart.Waypoints.shifted(wire.stops(), dx, dy)));
         }
-        return displayed = frame;
+        return show(frame, true);
     }
 
     /** A wire not routed yet: square out of its source's side facing the target, across, and into the target. */
@@ -811,7 +854,9 @@ final class WireLayer {
         org.lwjgl.opengl.GL11.glCallList(listId);
         drawRings(wires, hopped);
         final float flow = PlanPicture.flowPhase();
-        if (flow >= 0) drawFlow(wires, flow);
+        if (flow >= 0 || (motion != null && wires == displayed
+            && !PlanPicture.drawing()
+            && com.gtnhplanner.ui.PlannerSettings.animateMovement())) drawFlow(wires, flow, hopped);
         // The dots are for steering on the board: a picture of the plan leaves them out.
         if (!PlanPicture.drawing()) drawStops(wires);
     }
@@ -819,14 +864,19 @@ final class WireLayer {
     /**
      * The flow along every wire something runs through, in a GIF's frame: short bright dashes spaced evenly along the
      * wire, moved on a whole dash period over one loop ({@code phase} 0 to under 1) so the last frame leads into the
-     * first. Not drawn on the board itself.
+     * first. The live prototype uses a separate phase per active wire.
      */
-    private void drawFlow(final List<Wire> wires, final float phase) {
+    private void drawFlow(final List<Wire> wires, final float phase, Map<Wire, WireHops.Hopped> hopped) {
         // Never narrower than 4 screen pixels a dash, nor the period's dash than a third of it.
-        final float period = Math.max(32f, 14f / pixels), dash = period * 0.35f, offset = phase * period;
+        final float period = Math.max(32f, 14f / pixels), dash = period * 0.35f;
         Hyb.beginBatch();
         for (final Wire w : wires) {
             if (w.perSecond() <= 0) continue;
+            // Live dashes belong to a single branch and must not bridge a crossing.
+            List<float[]> gaps = phase < 0 ? hopped.get(w)
+                .spans() : List.of();
+            boolean branch = phase < 0 && shared && branches.containsKey(w.key());
+            final float offset = (phase < 0 ? motion.phase(w.key()) : phase) * period;
             final float width = Math.max(1.5f, atLeast(w.width()) * 0.5f);
             final int color = 0xE0000000 | brighter(w.color(), 0.75f) & 0xFFFFFF;
             final List<int[]> path = w.path();
@@ -836,10 +886,15 @@ final class WireLayer {
                 final float len = dist(a, b);
                 if (len > 0) {
                     final float ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
-                    for (float s = (float) Math.floor((at - offset - dash) / period) * period + offset; s
+                    if (branch && i < path.size() - 1) {
+                        at += len;
+                        continue;
+                    }
+                    dashLoop: for (double s = Math.floor((at - offset - dash) / period) * period + offset; s
                         < at + len; s += period) {
-                        final float from = Math.max(s, at), to = Math.min(s + dash, at + len);
+                        final float from = (float) Math.max(s, at), to = (float) Math.min(s + dash, at + len);
                         if (to <= from) continue;
+                        for (float[] gap : gaps) if (from < gap[1] && to > gap[0]) continue dashLoop;
                         segment(
                             a[0] + ux * (from - at),
                             a[1] + uy * (from - at),
@@ -1320,7 +1375,7 @@ final class WireLayer {
 
     /** How near a wire a point is still on it. */
     private double tolerance(final Wire w) {
-        if(shared && branches.containsKey(w.key()))return 7;
+        if (shared && branches.containsKey(w.key())) return 7;
         return Math.max(3, w.width() / 2 + 2);
     }
 
