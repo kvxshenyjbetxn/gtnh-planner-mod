@@ -124,11 +124,7 @@ public final class Balancer {
 
     /** The shared context each entry point runs its mode's chain under; see {@link #run}. */
     private static SolveContext ctxOf(final SolveInput input, final Profiler profiler) {
-        return ctxOf(input, profiler, NEVER);
-    }
-
-    private static SolveContext ctxOf(final SolveInput input, final Profiler profiler, final BooleanSupplier stop) {
-        return ctxOf(input, profiler, stop, Set.of());
+        return ctxOf(input, profiler, NEVER, Set.of());
     }
 
     private static SolveContext ctxOf(final SolveInput input, final Profiler profiler, final BooleanSupplier stop,
@@ -246,7 +242,7 @@ public final class Balancer {
         }
     }
 
-    /** The two forced variants are for the parity suite and benchmark only. */
+    /** AUTO chooses per island. The fallback forces PAIRS, and tests can force either model. */
     enum Buffers {
         AUTO,
         PAIRS,

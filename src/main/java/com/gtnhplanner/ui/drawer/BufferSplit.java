@@ -43,10 +43,7 @@ final class BufferSplit extends Widget<BufferSplit> implements Interactable, IFo
             return;
         int[] room = Popup.room(session.panel());
         int w = Math.min(314, room[2] - 4);
-        int rows = Math.min(
-            drawer.held()
-                .size(),
-            Math.max(1, (room[3] - 4 - 2 * PAD - FIRST - FOOT) / ROW));
+        int rows = Math.min(drawer.heldCount(), Math.max(1, (room[3] - 4 - 2 * PAD - FIRST - FOOT) / ROW));
         int h = FIRST + ROW * rows + FOOT + 2 * PAD;
         Popup popup = new Popup("gtnhplanner_buffer_split", w, h);
         popup.child(
@@ -115,28 +112,32 @@ final class BufferSplit extends Widget<BufferSplit> implements Interactable, IFo
         Hyb.textRight(Hyb.fitWords(tr("buffer.actual"), ACTUAL - 6), w - 5, 20, Hyb.MUTED);
         Hyb.rect(0, HEADER - 2, w, 1, Hyb.RING);
 
-        List<Drawer.Held> links = drawer.held();
-        scroll = Math.min(scroll, Math.max(0, links.size() - visible));
+        scroll = Math.min(scroll, Math.max(0, drawer.heldCount() - visible));
         int mouse = row();
-        Drawer.Held over = mouse >= 0 && mouse < links.size() ? links.get(mouse) : null;
+        Drawer.Held over = mouse >= 0 && mouse < drawer.heldCount() ? drawer.heldAt(mouse) : null;
         if (!Objects.equals(hovered, over)) {
             hovered = over;
             session.setBufferHover(over == null ? HoverScope.NONE : HoverScope.ofLink(drawer, over.link()));
         }
         DrawerReadout rates = session.currentDrawerRates();
         drawRow(context, model, rates, null, HEADER, mouse == -1, 0);
-        for (int r = 0; r < visible && r + scroll < links.size(); r++) {
+        int makers = drawer.getLinks()
+            .size();
+        for (int r = 0; r < visible && r + scroll < drawer.heldCount(); r++) {
             int i = r + scroll;
-            Drawer.Held held = links.get(i);
-            int number = 1 + i
-                - (held.input() ? drawer.getLinks()
-                    .size() : 0);
+            Drawer.Held held = drawer.heldAt(i);
+            int number = i + 1 - (held.input() ? makers : 0);
             drawRow(context, model, rates, held, FIRST + r * ROW, i == mouse, number);
         }
         int bottom = FIRST + visible * ROW;
-        if (links.size() > visible) {
-            int thumb = Math.max(6, ROW * visible * visible / links.size());
-            Hyb.rect(w - 2, FIRST + (ROW * visible - thumb) * scroll / (links.size() - visible), 2, thumb, Hyb.MUTED);
+        if (drawer.heldCount() > visible) {
+            int thumb = Math.max(6, ROW * visible * visible / drawer.heldCount());
+            Hyb.rect(
+                w - 2,
+                FIRST + (ROW * visible - thumb) * scroll / (drawer.heldCount() - visible),
+                2,
+                thumb,
+                Hyb.MUTED);
         }
         Hyb.rect(0, bottom + 1, w, 1, Hyb.RING);
         Hyb.text(Hyb.fitWords(tr("buffer.rule"), w - 4), 2, bottom + 6, Hyb.INK);
@@ -168,7 +169,7 @@ final class BufferSplit extends Widget<BufferSplit> implements Interactable, IFo
             setting = DrawerModel.weightLabel(drawer, held);
             if (rates != null) actual = model.rate(DrawerModel.branchRate(drawer, held, rates), session.rateUnit());
         }
-        if (edit.editing(key(held))) {
+        if (edit.active() && edit.editing(key(held))) {
             Stencil.apply(x, y, WEIGHT, ROW, context);
             edit.drawBox(x, y + 1, WEIGHT, ROW - 2, y + 5);
             Stencil.remove();
@@ -177,6 +178,12 @@ final class BufferSplit extends Widget<BufferSplit> implements Interactable, IFo
             Hyb.textCentered(Hyb.fit(setting, WEIGHT - 4), x + WEIGHT / 2, y + 5, ink);
         }
         Hyb.textRight(Hyb.fit(actual, ACTUAL - 8), w - 5, y + 5, Hyb.INK);
+    }
+
+    private Double setting(Drawer.Held held) {
+        if (held == null) return drawer.getRetainedPercent();
+        return held.link()
+            .weight();
     }
 
     private static String key(Drawer.Held held) {
@@ -192,14 +199,11 @@ final class BufferSplit extends Widget<BufferSplit> implements Interactable, IFo
             return Result.SUCCESS;
         }
         int i = row();
-        List<Drawer.Held> links = drawer.held();
-        if (i == -2 || i >= links.size()) return Result.SUCCESS;
-        Drawer.Held held = i < 0 ? null : links.get(i);
+        if (i == -2 || i >= drawer.heldCount()) return Result.SUCCESS;
+        Drawer.Held held = i < 0 ? null : drawer.heldAt(i);
         if (button == 2) change(held, null);
         else if (button == 0) {
-            Double value = held == null ? Double.valueOf(drawer.getRetainedPercent())
-                : held.link()
-                    .weight();
+            Double value = setting(held);
             edit.start(
                 key(held),
                 value == null ? 0 : value,
@@ -243,11 +247,8 @@ final class BufferSplit extends Widget<BufferSplit> implements Interactable, IFo
     }
 
     static void reset(BoardSession session, Drawer drawer) {
-        if (!DrawerModel.splitActive(drawer)) return;
-        session.edit(() -> {
-            for (Drawer.Held h : drawer.held()) drawer.setWeight(h.link(), h.input(), null);
-            drawer.setRetainedPercent(0);
-        });
+        if (!drawer.hasSplit()) return;
+        session.edit(drawer::clearSplit);
         Hyb.click();
     }
 
@@ -265,19 +266,15 @@ final class BufferSplit extends Widget<BufferSplit> implements Interactable, IFo
         int right = getArea().width - ACTUAL;
         int i = row();
         if (PlannerSettings.scrollChangesValues() && x >= right - WEIGHT && x < right && i >= -1) {
-            var links = drawer.held();
-            if (i >= links.size()) return true;
-            Drawer.Held held = i == -1 ? null : links.get(i);
-            Double value = held == null ? Double.valueOf(drawer.getRetainedPercent())
-                : held.link()
-                    .weight();
+            if (i >= drawer.heldCount()) return true;
+            Drawer.Held held = i == -1 ? null : drawer.heldAt(i);
+            Double value = setting(held);
             int by = net.minecraft.client.gui.GuiScreen.isShiftKeyDown() ? 100
                 : net.minecraft.client.gui.GuiScreen.isCtrlKeyDown() ? 10 : 1;
             change(held, step(value, held == null, direction == UpOrDown.UP ? by : -by), true);
             return true;
         }
-        int max = drawer.held()
-            .size() - visible;
+        int max = drawer.heldCount() - visible;
         scroll = Math.max(0, Math.min(max, scroll + (direction == UpOrDown.UP ? -1 : 1)));
         return true;
     }

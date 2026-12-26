@@ -30,11 +30,16 @@ class BufferDrawerModelTest {
     void customNamesSurviveSaveAndClearToTheResourceOnEveryKind() {
         for (Kind kind : Kind.values()) {
             Drawer d = new Drawer(kind, "item:dust");
+            if (kind == Kind.BUFFER) {
+                d.addPort(new Link(MAKER, 0), false);
+                d.addPort(new Link(USER, 0), true);
+            }
             d.setLabel("Dust");
             d.rename("  West  ");
             Drawer back = Serializer.readDrawer(
                 Serializer.GSON.toJsonTree(d, Drawer.class)
                     .getAsJsonObject());
+            assertEquals(kind == Kind.BYPRODUCT ? Kind.PRODUCT : kind, back.getKind());
             assertEquals("West", back.getLabel());
             back.rename("   ");
             assertEquals("Dust", back.getLabel());
@@ -128,6 +133,47 @@ class BufferDrawerModelTest {
         assertFalse(again.weighted(false));
         assertFalse(again.weighted(true));
         assertEquals(0, again.getRetainedPercent());
+    }
+
+    @Test
+    void resettingBothSidesPreservesWireRoutesAndTheTarget() {
+        Drawer drawer = new Drawer(Kind.BUFFER, "item:dust");
+        drawer.addPort(
+            new Link(MAKER, 0).withWeight(0.0)
+                .withWaypoints(List.of(new int[] { 15, 25 })),
+            false);
+        drawer.addPort(
+            new Link(USER, 0).withWeight(3.0)
+                .withWaypoints(List.of(new int[] { 35, 45 })),
+            true);
+        drawer.setRetainedPercent(25);
+        drawer.setTarget(Rule.EXACTLY, 40);
+        assertTrue(drawer.hasSplit());
+        drawer.clearSplit();
+        assertFalse(drawer.hasSplit());
+        assertEquals(2, drawer.heldCount());
+        assertNull(
+            drawer.heldAt(0)
+                .link()
+                .weight());
+        assertNull(
+            drawer.heldAt(1)
+                .link()
+                .weight());
+        assertEquals(
+            15,
+            drawer.heldAt(0)
+                .link()
+                .waypoints()
+                .getFirst()[0]);
+        assertEquals(
+            35,
+            drawer.heldAt(1)
+                .link()
+                .waypoints()
+                .getFirst()[0]);
+        assertEquals(Rule.EXACTLY, drawer.getRule());
+        assertEquals(40, drawer.getRate());
     }
 
     @Test

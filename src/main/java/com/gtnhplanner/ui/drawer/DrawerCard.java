@@ -46,7 +46,7 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
     public static final int W = DrawerPaint.W;
     public static final int H = DrawerPaint.H;
     /** The row's middle, level with the port a drawer is made for when it is placed beside a card. */
-    public static final int ANCHOR_Y = DrawerPaint.BAR + com.gtnhplanner.ui.card.CardLayout.BOX_H / 2;
+    public static final int ANCHOR_Y = DrawerPaint.BAR + CardLayout.BOX_H / 2;
     /** The rule menu's rows that turn a product into trash, and trash back into a product. */
     public static final String TO_TRASH = "Void it (trash)", TO_PRODUCT = "Keep it (product)";
 
@@ -158,7 +158,7 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
 
     /** How far a card's coordinates move to put its row on the drawer. */
     private int shiftX() {
-        return 2 - com.gtnhplanner.ui.card.CardLayout.railX(outputLook());
+        return 2 - CardLayout.railX(outputLook());
     }
 
     private static final int SPLIT_W = 30;
@@ -171,8 +171,7 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
     public int[] partRect(final Part part) {
         if (model == null) return null;
         final boolean out = outputLook();
-        final int dx = shiftX(), cy = com.gtnhplanner.ui.card.CardLayout.ctrlY(ROW_Y),
-            h = com.gtnhplanner.ui.card.CardLayout.CTRL_H;
+        final int dx = shiftX(), cy = CardLayout.ctrlY(ROW_Y), h = CardLayout.CTRL_H;
         return switch (part) {
             // At the bar's left end, whichever side the resource is on.
             case DELETE -> new int[] { DrawerPaint.DELETE_IN, DrawerPaint.DELETE_IN, DrawerPaint.DELETE,
@@ -181,11 +180,9 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
             // Product and trash take turns from the rule's menu now.
             case CYCLE -> null;
             case RULE -> hasRule() || model.kind == Drawer.Kind.TRASH
-                ? new int[] { com.gtnhplanner.ui.card.CardLayout.keyX(out) + dx, cy,
-                    com.gtnhplanner.ui.card.CardLayout.CTRL_KEY, h }
+                ? new int[] { CardLayout.keyX(out) + dx, cy, CardLayout.CTRL_KEY, h }
                 : null;
-            case RATE -> hasRule() ? new int[] { com.gtnhplanner.ui.card.CardLayout.boxX(out) + dx, cy, rateWidth(), h }
-                : null;
+            case RATE -> hasRule() ? new int[] { CardLayout.boxX(out) + dx, cy, rateWidth(), h } : null;
             case SPLIT -> model.showSplit
                 ? new int[] { CardLayout.boxX(out) + dx + CardLayout.CTRL_BOX - SPLIT_W, cy, SPLIT_W, h }
                 : null;
@@ -424,7 +421,7 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
     }
 
     /** The tooltip for the part under the mouse: what it is, its figures, what the mouse does. */
-    public com.gtnhplanner.ui.popup.Tip tip() {
+    public Tip tip() {
         if (model == null || !isHovering()) return null;
         final Part part = partAt(localX(), localY());
         final Fmt.RateUnit unit = session.rateUnit();
@@ -441,32 +438,31 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
                 if (m.splitActive) tip.action(Tip.Input.MIDDLE, tr("buffer.reset"));
                 yield tip;
             }
-            case DELETE -> com.gtnhplanner.ui.popup.Tip.of("Delete this drawer")
-                .action(com.gtnhplanner.ui.popup.Tip.Input.LEFT, "Delete");
-            case BAR -> com.gtnhplanner.ui.popup.Tip.of(m.label)
+            case DELETE -> Tip.of("Delete this drawer")
+                .action(Tip.Input.LEFT, "Delete");
+            case BAR -> Tip.of(m.label)
                 .sub(kindName(m.kind))
-                .action(com.gtnhplanner.ui.popup.Tip.Input.DRAG, "Move")
-                .action(com.gtnhplanner.ui.popup.Tip.Input.LEFT, "Select");
-            case RULE -> m.kind == Drawer.Kind.TRASH ? com.gtnhplanner.ui.popup.Tip.of("Trash")
+                .action(Tip.Input.DRAG, "Move")
+                .action(Tip.Input.LEFT, "Select");
+            case RULE -> m.kind == Drawer.Kind.TRASH ? Tip.of("Trash")
                 .muted("It voids what comes in: it leaves the plan without being one of its outputs.")
-                .action(com.gtnhplanner.ui.popup.Tip.Input.LEFT, "Keep it instead")
-                : com.gtnhplanner.ui.popup.Tip.of("Rule")
+                .action(Tip.Input.LEFT, "Keep it instead")
+                : Tip.of("Rule")
                     .sub(ruleLabel(m.rule))
                     .muted(ruleMeaning(m.kind, m.rule))
-                    .action(com.gtnhplanner.ui.popup.Tip.Input.LEFT, "Pick")
-                    .action(com.gtnhplanner.ui.popup.Tip.Input.WHEEL, "Next")
-                    .action(com.gtnhplanner.ui.popup.Tip.Input.MIDDLE, "Clear");
+                    .action(Tip.Input.LEFT, "Pick")
+                    .action(Tip.Input.WHEEL, "Next")
+                    .action(Tip.Input.MIDDLE, "Clear");
             case RATE -> {
-                final com.gtnhplanner.ui.popup.Tip tip = com.gtnhplanner.ui.popup.Tip
-                    .of(m.rule == Drawer.Rule.ANY ? "No rate yet" : "Target rate");
+                final Tip tip = Tip.of(m.rule == Drawer.Rule.ANY ? "No rate yet" : "Target rate");
                 if (m.rule != Drawer.Rule.ANY) tip.row(ruleLabel(m.rule), m.rate(m.target, unit));
                 if (m.shortfall != null) tip.row("Reaches", m.rate(m.shortfall.reachable(), unit), Hyb.RED_INK);
-                yield tip.action(com.gtnhplanner.ui.popup.Tip.Input.LEFT, "Type (2.5k, 1/3)")
-                    .action(com.gtnhplanner.ui.popup.Tip.Input.WHEEL, "+1, Ctrl 10, Shift 100")
-                    .action(com.gtnhplanner.ui.popup.Tip.Input.MIDDLE, "Clear");
+                yield tip.action(Tip.Input.LEFT, "Type (2.5k, 1/3)")
+                    .action(Tip.Input.WHEEL, "+1, Ctrl 10, Shift 100")
+                    .action(Tip.Input.MIDDLE, "Clear");
             }
             default -> {
-                final com.gtnhplanner.ui.popup.Tip tip = com.gtnhplanner.ui.popup.Tip.of(m.label)
+                final Tip tip = Tip.of(m.label)
                     .sub(kindName(m.kind))
                     .row(
                         m.kind == Drawer.Kind.SOURCE ? "Supplies" : m.kind == Drawer.Kind.BUFFER ? "Passes" : "Takes",
@@ -474,17 +470,17 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
                 if (m.kind == Drawer.Kind.BUFFER) {
                     if (m.drawer.getRetainedPercent() > 0)
                         tip.row(tr("buffer.retain"), Fmt.compact(m.drawer.getRetainedPercent()) + "%");
-                    tip.action(com.gtnhplanner.ui.popup.Tip.Input.RIGHT, tr("buffer.menu"));
+                    tip.action(Tip.Input.RIGHT, tr("buffer.menu"));
                 }
-                if (!m.linked) tip.note("Unconnected", com.gtnhplanner.ui.popup.Tip.WARN);
+                if (!m.linked) tip.note("Unconnected", Tip.WARN);
                 if (m.shortfall != null) tip.note(
                     "Reaches only " + m.rate(m.shortfall.reachable(), unit)
                         + " of its "
                         + m.rate(m.shortfall.target(), unit)
                         + " target",
                     Hyb.RED_INK);
-                yield tip.action(com.gtnhplanner.ui.popup.Tip.Input.DRAG, "Wire to a card")
-                    .action(com.gtnhplanner.ui.popup.Tip.Input.KEY, "R, U");
+                yield tip.action(Tip.Input.DRAG, "Wire to a card")
+                    .action(Tip.Input.KEY, "R, U");
             }
         };
     }

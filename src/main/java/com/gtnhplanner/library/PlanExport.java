@@ -924,7 +924,7 @@ public final class PlanExport {
         if (!d.getKind()
             .linksInputs() && !d.isBuffer())
             o.addProperty("drainMode", d.getKind() == Drawer.Kind.TRASH ? "trash" : "product");
-        if (d.isBuffer() && (d.weighted(false) || d.weighted(true) || d.getRetainedPercent() > 0)) {
+        if (d.hasSplit()) {
             o.addProperty("bufferMode", "ratio");
             if (d.getRetainedPercent() > 0) o.addProperty("ratioExportPercent", d.getRetainedPercent());
         }

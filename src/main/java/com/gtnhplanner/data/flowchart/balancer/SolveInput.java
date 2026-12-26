@@ -185,6 +185,10 @@ public record SolveInput(BalanceMode mode, @Nullable ChoiceKey choice, List<Mach
             weights = Map.copyOf(weights);
         }
 
+        boolean hasSplit() {
+            return retainedPercent > 0 || !weights.isEmpty();
+        }
+
         /** Links compare by port for editing. Include their weights in snapshot equality for the island cache. */
         public DrawerIn(final UUID id, final String label, final Drawer.Kind kind, final Drawer.Rule rule,
             final double rate, final List<Drawer.Link> links, final List<Drawer.Link> takers,

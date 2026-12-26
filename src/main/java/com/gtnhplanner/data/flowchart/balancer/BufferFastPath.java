@@ -19,13 +19,8 @@ final class BufferFastPath {
 
     static Set<UUID> ids(SolveInput input) {
         Set<UUID> ids = new HashSet<>();
-        for (var d : input.drawers()) if (d.kind() == Drawer.Kind.BUFFER && !configured(d)) ids.add(d.id());
+        for (var d : input.drawers()) if (d.kind() == Drawer.Kind.BUFFER && !d.hasSplit()) ids.add(d.id());
         return ids;
-    }
-
-    private static boolean configured(SolveInput.DrawerIn d) {
-        return d.retainedPercent() > 0 || !d.weights()
-            .isEmpty();
     }
 
     static boolean candidate(SolveInput input) {
@@ -39,7 +34,7 @@ final class BufferFastPath {
         for (var d : input.drawers()) {
             if (d.kind() != Drawer.Kind.BUFFER) continue;
             // BufferSplits uses the original pair edges on both sides of a configured drawer.
-            if (configured(d)) return false;
+            if (d.hasSplit()) return false;
             int m = d.links()
                 .size(),
                 n = d.takers()

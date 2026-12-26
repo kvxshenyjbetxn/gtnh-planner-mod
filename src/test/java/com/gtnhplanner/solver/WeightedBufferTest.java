@@ -103,6 +103,12 @@ class WeightedBufferTest {
     }
 
     private static void check(SolutionView view, boolean downstream, double retained, double... expected) {
+        assertEquals(
+            expected.length + 1,
+            view.drawers.ports()
+                .get(BUFFER)
+                .size(),
+            "include idle branches");
         double net = Arrays.stream(expected)
             .sum();
         assertEquals(net, view.drawers.rate(BUFFER), EPS, "throughput");

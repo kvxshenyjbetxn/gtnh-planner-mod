@@ -703,10 +703,7 @@ final class PlanRead {
             final boolean same = had != null && sameResource(had, s);
             final String key = same ? had.getResourceKey() : game.key(s.kind(), s.resourceId());
             d = new Drawer(uuid, kind, key == null ? "" : key);
-            if (same) {
-                d.copyNameFrom(had);
-                d.rename("");
-            }
+            if (same) d.setLabel(had.getResourceLabel());
             if (s.displayName() != null && !s.displayName()
                 .equals(d.getLabel())) d.rename(s.displayName());
             if (had != null) d.setHeader(had.getHeader());

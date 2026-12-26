@@ -41,7 +41,7 @@ public record Preference(SolverMessage name, Measure measure, @Nullable Rank whe
         new Preference(SolverMessage.PREF_LEAST_SELLING, levels(false), Rank.SELLS_MORE, null),
         new Preference(
             SolverMessage.PREF_LEAST_FLOW,
-            (ctx, externals, flows) -> { return new double[] { ctx.model.totalFlow(flows) }; },
+            (ctx, externals, flows) -> new double[] { ctx.model.totalFlow(flows) },
             Rank.MOVES_MORE,
             Rank.MOVES_LESS));
 

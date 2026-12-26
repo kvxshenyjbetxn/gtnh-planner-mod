@@ -46,12 +46,15 @@ class BufferParityTest {
             SolveInput input = c.input();
             Balancer.Answer pairs = BufferModels.solve(input, false);
             Balancer.Answer legs = BufferModels.solve(input, true);
-            var differences = SolverCorpus
-                .differences(SolverCorpus.digest(pairs), SolverCorpus.digest(Balancer.solveWithAlternatives(input)));
-            assertTrue(differences.isEmpty(), () -> c.name() + " production differences " + differences);
+            compareProduction(c.name(), pairs, Balancer.solveWithAlternatives(input));
             compare(c.name(), input, pairs, legs);
         }));
         return tests;
+    }
+
+    static void compareProduction(String name, Balancer.Answer pairs, Balancer.Answer automatic) {
+        var differences = SolverCorpus.differences(SolverCorpus.digest(pairs), SolverCorpus.digest(automatic));
+        assertTrue(differences.isEmpty(), () -> name + " production differences " + differences);
     }
 
     static void compare(String name, SolveInput input, Balancer.Answer pairs, Balancer.Answer legs) {

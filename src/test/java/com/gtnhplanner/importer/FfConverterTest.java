@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -173,15 +174,14 @@ class FfConverterTest {
 
     @Test
     void weightedBufferKeepsBothSidesAndRetentionOnExportAndReimport() {
-        final String plan = FakeGame.fixture("ratio-buffers.json")
-            .replace("\"id\": \"store\"", "\"ratioInputWeight\": 0, \"id\": \"store\"");
+        final JsonObject plan = ratioPlan();
+        byId(plan, "edges", "store").addProperty("ratioInputWeight", 0);
         final FakeGame game = new FakeGame();
-        final FfConverter.Result imported = convert(plan, game);
+        final FfConverter.Result imported = convert(plan.toString(), game);
         assertTrue(
             imported.report()
                 .entries(Kind.DROPPED)
                 .isEmpty());
-        checkShares(imported.graph());
         drawer(imported.graph(), "fluid:phosphoricacid_gt5u").rename("West acid");
         final JsonObject posted = PlanExport
             .project(imported.graph(), "Split", LibraryRoundTripTest.world(game, imported.graph()));
@@ -191,22 +191,13 @@ class FfConverterTest {
                 .entries(Kind.DROPPED)
                 .isEmpty());
         checkShares(reopened.graph());
-        Drawer restored = drawer(reopened.graph(), "fluid:phosphoricacid_gt5u");
-        assertEquals("West acid", restored.getLabel());
-        restored.rename("");
-        assertFalse(
-            restored.getLabel()
-                .equals("West acid"));
-        Graph cached = CloudPlans.read(posted, new TestGame())
-            .graph();
-        checkShares(cached);
-        Drawer fromCache = drawer(cached, "fluid:phosphoricacid_gt5u");
-        assertTrue(fromCache.hasCustomName());
-        assertEquals("West acid", fromCache.getLabel());
-        fromCache.rename("");
-        assertFalse(
-            fromCache.getLabel()
-                .equals("West acid"));
+        checkShares(
+            CloudPlans.read(posted, new TestGame())
+                .graph());
+    }
+
+    private static JsonObject ratioPlan() {
+        return new Gson().fromJson(FakeGame.fixture("ratio-buffers.json"), JsonObject.class);
     }
 
     private static void checkShares(final Graph graph) {
@@ -214,6 +205,11 @@ class FfConverterTest {
         assertEquals(2, graph.drawers.size());
         final Drawer split = drawer(graph, "fluid:phosphoricacid_gt5u");
         assertNotNull(split);
+        assertTrue(split.hasCustomName());
+        assertEquals("West acid", split.getLabel());
+        split.rename("");
+        assertFalse(split.hasCustomName());
+        assertEquals("phosphoricacid_gt5u", split.getLabel());
         assertFalse(split.weighted(false));
         assertEquals(
             2,
@@ -242,9 +238,9 @@ class FfConverterTest {
     @Test
     void weightedBufferSolvesTheSameAfterRoundTrip() {
         final FakeGame game = new FakeGame();
-        final String sparse = FakeGame.fixture("ratio-buffers.json")
-            .replace("\"ratioWeight\": 1,", "");
-        final Graph first = convert(sparse, game).graph();
+        final JsonObject sparse = ratioPlan();
+        byId(sparse, "edges", "east-feed").remove("ratioWeight");
+        final Graph first = convert(sparse.toString(), game).graph();
         final Drawer split = drawer(first, "fluid:phosphoricacid_gt5u");
         assertNotNull(split);
         split.setTarget(Drawer.Rule.EXACTLY, 40);
@@ -267,6 +263,10 @@ class FfConverterTest {
             final UUID west = bank.getLinks()
                 .getFirst()
                 .nodeId();
+            for (var link : acid.getTakers()) {
+                if (west.equals(link.nodeId())) assertEquals(3.0, link.weight());
+                else assertNull(link.weight(), "an omitted weight stays unset");
+            }
             assertEquals(
                 3,
                 solved.drawers()
@@ -290,11 +290,11 @@ class FfConverterTest {
 
     @Test
     void importNamesOnlyUnsupportedBufferShares() {
-        final String plan = FakeGame.fixture("ratio-buffers.json");
+        final JsonObject plan = ratioPlan();
+        final JsonObject east = byId(plan, "edges", "east-feed");
         // The west canner cannot inherit the east canner's weight when its wire is missing.
-        final FfConverter.Result imported = convert(
-            plan.replace("\"target\": \"east\"", "\"target\": \"missing\""),
-            new FakeGame());
+        east.addProperty("target", "missing");
+        final FfConverter.Result imported = convert(plan.toString(), new FakeGame());
         final List<ImportReport.Entry> lost = imported.report()
             .entries(Kind.DROPPED);
         assertEquals(1, lost.size());
@@ -311,13 +311,20 @@ class FfConverterTest {
             imported.report()
                 .isClean());
 
-        final String collision = plan.replace("\"target\": \"east\"", "\"target\": \"west\"");
-        assertTrue(has(convert(collision, new FakeGame()).report(), Kind.DROPPED, "Buffer rule lost"));
-        final String malformed = plan.replace("\"ratioWeight\": 1", "\"ratioWeight\": \"oops\"");
-        assertTrue(has(convert(malformed, new FakeGame()).report(), Kind.DROPPED, "invalid ratio"));
-        final String unknown = plan.replace("\"ratio\"", "\"priority\"");
-        assertTrue(has(convert(unknown, new FakeGame()).report(), Kind.DROPPED, "unsupported buffer mode priority"));
-        final FfConverter.Result ordinary = convert(plan.replace("\"ratio\"", "\"strict\""), new FakeGame());
+        east.addProperty("target", "west");
+        assertTrue(has(convert(plan.toString(), new FakeGame()).report(), Kind.DROPPED, "Buffer rule lost"));
+
+        final JsonObject malformed = ratioPlan();
+        byId(malformed, "edges", "east-feed").addProperty("ratioWeight", "oops");
+        assertTrue(has(convert(malformed.toString(), new FakeGame()).report(), Kind.DROPPED, "invalid ratio"));
+
+        final JsonObject modes = ratioPlan();
+        byId(modes, "storages", "split").addProperty("bufferMode", "priority");
+        assertTrue(
+            has(convert(modes.toString(), new FakeGame()).report(), Kind.DROPPED, "unsupported buffer mode priority"));
+        for (var storage : modes.getAsJsonArray("storages")) storage.getAsJsonObject()
+            .addProperty("bufferMode", "strict");
+        final FfConverter.Result ordinary = convert(modes.toString(), new FakeGame());
         assertTrue(
             ordinary.report()
                 .entries(Kind.DROPPED)
@@ -626,11 +633,15 @@ class FfConverterTest {
     }
 
     private static JsonObject card(final JsonObject plan, final String id) {
-        for (final var e : plan.getAsJsonArray("nodes")) if (e.getAsJsonObject()
+        return byId(plan, "nodes", id);
+    }
+
+    private static JsonObject byId(JsonObject plan, String collection, String id) {
+        for (final var e : plan.getAsJsonArray(collection)) if (e.getAsJsonObject()
             .get("id")
             .getAsString()
             .equals(id)) return e.getAsJsonObject();
-        throw new AssertionError("no card " + id);
+        throw new AssertionError("missing " + id + " in " + collection);
     }
 
     @Test

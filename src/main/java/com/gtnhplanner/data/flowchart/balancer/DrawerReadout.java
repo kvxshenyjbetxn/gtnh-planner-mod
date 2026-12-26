@@ -2,6 +2,7 @@ package com.gtnhplanner.data.flowchart.balancer;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,6 +29,7 @@ import com.gtnhplanner.data.flowchart.Drawer;
  * @param banked     Up to plans only (docs/design/up-to.md, "Buffers"): per BUFFER with rule ANY, what it banks in
  *                   units per second, what its makers put into it beyond what its takers take (old Build's
  *                   overflow); never a forced flow. Null when the plan has no Up to pool or no such buffer.
+ * @param retained   supply kept before distributing the rest to users. Null when no maker has a reserve.
  */
 public record DrawerReadout(Map<UUID, Double> rates, Set<UUID> unmet, List<Shortfall> shortfalls,
     Map<UUID, List<External>> ports, @Nullable Map<UUID, Double> banked, @Nullable Map<UUID, Double> retained) {
@@ -113,17 +115,15 @@ public record DrawerReadout(Map<UUID, Double> rates, Set<UUID> unmet, List<Short
         final Map<UUID, Double> rates = new LinkedHashMap<>();
         final Set<UUID> unmet = new LinkedHashSet<>(ctx.unmetDrawers);
         final Map<UUID, List<External>> ports = new LinkedHashMap<>();
+        final Map<UUID, Double> retained = new LinkedHashMap<>();
         for (int d = 0; d < ctx.model.drawers.size(); d++) {
             final ModelData.DrawerRow row = ctx.model.drawers.get(d);
             final UUID id = row.id();
             final double total = ctx.drawerTotal(d, extents, flows, externals);
             rates.put(id, total);
             if (!ctx.drawerHolds(d, total)) unmet.add(id);
-            if (row.kind() == com.gtnhplanner.data.flowchart.Drawer.Kind.BUFFER)
-                ports.put(id, bufferPorts(ctx, row, flows));
+            if (row.kind() == Drawer.Kind.BUFFER) ports.put(id, bufferPorts(ctx, row, extents, flows, retained));
         }
-        final Map<UUID, Double> retained = ctx.splits.retained(flows, extents, ports, ctx);
-        if (ctx.bankPorts.isEmpty()) return new DrawerReadout(rates, unmet, ctx.shortfalls, ports, null, retained);
         // With Up to pools a buffer of rule ANY banks what its takers do not take (docs/design/up-to.md, "Buffers").
         final Map<UUID, Double> banked = new LinkedHashMap<>();
         for (final Map.Entry<Integer, Integer> e : ctx.bankPorts.entrySet()) banked.merge(
@@ -131,25 +131,49 @@ public record DrawerReadout(Map<UUID, Double> rates, Set<UUID> unmet, List<Short
                 .id(),
             externals[e.getKey()],
             Double::sum);
-        return new DrawerReadout(rates, unmet, ctx.shortfalls, ports, banked, retained);
+        return new DrawerReadout(
+            rates,
+            unmet,
+            ctx.shortfalls,
+            ports,
+            banked.isEmpty() ? null : banked,
+            retained.isEmpty() ? null : retained);
     }
 
-    /** Each port of a buffer and the flow on its edges at that port. */
-    private static List<External> bufferPorts(final SolveContext ctx, final ModelData.DrawerRow row,
-        final double[] flows) {
-        final List<External> out = new ArrayList<>();
-        final Map<PortRef, Integer> legs = ctx.model.bufferLegs.get(row.id());
-        for (final PortRef ref : row.links()) {
-            if (legs != null) {
-                final Integer e = legs.get(ref);
+    /** Sum each pair once, then report the linked ports in drawer order, including unmatched ports at zero. */
+    private static List<External> bufferPorts(SolveContext ctx, ModelData.DrawerRow row, double[] extents,
+        double[] flows, Map<UUID, Double> retained) {
+        ModelData model = ctx.model;
+        List<External> out = new ArrayList<>(
+            row.links()
+                .size());
+        Map<PortRef, Integer> legs = model.bufferLegs.get(row.id());
+        if (legs != null) {
+            for (PortRef ref : row.links()) {
+                Integer e = legs.get(ref);
                 out.add(new External(ref, e == null ? 0 : flows[e]));
-                continue;
             }
-            double rate = 0;
-            for (final int e : row.flowEdges()) {
-                final ModelData.EdgeData edge = ctx.model.edges.get(e);
-                if (ctx.refOf(ref.input() ? edge.dstPort() : edge.srcPort())
-                    .equals(ref)) rate += flows[e];
+            return out;
+        }
+
+        Map<Integer, Double> net = new HashMap<>();
+        for (int e : row.flowEdges()) {
+            if (flows[e] == 0) continue;
+            var edge = model.edges.get(e);
+            net.merge(edge.srcPort(), flows[e], Double::sum);
+            net.merge(edge.dstPort(), flows[e], Double::sum);
+        }
+        for (PortRef ref : row.links()) {
+            int machine = model.machineIndex.get(ref.nodeId());
+            Integer p = model.portLookup.get(ModelData.portKey(machine, ref.portIndex(), ref.input()));
+            double rate = p == null ? 0 : net.getOrDefault(p, 0.0);
+            // Incoming wires include the reserve. The drawer total and outgoing wires exclude it.
+            if (!ref.input() && p != null && ctx.splits.retains(row.id(), p)) {
+                double made = extents[machine] * model.connectedPorts.get(p)
+                    .qtyPerCraft();
+                double kept = ctx.splits.kept(p, made, flows);
+                retained.merge(row.id(), kept, Double::sum);
+                rate += kept;
             }
             out.add(new External(ref, rate));
         }

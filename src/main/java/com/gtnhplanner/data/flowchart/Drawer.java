@@ -252,6 +252,10 @@ public class Drawer extends GraphData {
         retainedPercent = isBuffer() && Double.isFinite(percent) && percent > 0 ? Math.min(100, percent) : null;
     }
 
+    public boolean hasSplit() {
+        return isBuffer() && (getRetainedPercent() > 0 || weighted(false) || weighted(true));
+    }
+
     /** The side is the port's side on its machine. Inputs draw from this buffer. */
     public boolean weighted(final boolean input) {
         if (!isBuffer()) return false;
@@ -343,10 +347,11 @@ public class Drawer extends GraphData {
         clearSplit();
     }
 
-    /** After losing a side, the surviving wires still belong to the end drawer, but its split no longer applies. */
-    private void clearSplit() {
+    /** Restore automatic distribution without disturbing the wire routes. */
+    public void clearSplit() {
         retainedPercent = null;
         links.replaceAll(link -> link.withWeight(null));
+        takers.replaceAll(link -> link.withWeight(null));
     }
 
     /** A byproduct (an older save's, a plan's) is a product with no rule. */
@@ -446,6 +451,10 @@ public class Drawer extends GraphData {
         return hasCustomName() ? customName : label;
     }
 
+    public String getResourceLabel() {
+        return label;
+    }
+
     public boolean hasCustomName() {
         return customName != null && !customName.isBlank();
     }
@@ -518,15 +527,22 @@ public class Drawer extends GraphData {
     /** One port a drawer holds, and on which side of its card: an input it supplies, or an output it takes. */
     public record Held(Link link, boolean input) {}
 
+    public int heldCount() {
+        return links.size() + takers.size();
+    }
+
+    public Held heldAt(final int index) {
+        return index < links.size() ? new Held(links.get(index), kind.linksInputs())
+            : new Held(takers.get(index - links.size()), true);
+    }
+
     /**
      * Every port the drawer holds with its side: its links on its kind's side, then a buffer's takers (inputs). Read
      * this, not {@link #getLinks()}, wherever both sides of a buffer count.
      */
     public List<Held> held() {
-        final boolean input = kind.linksInputs();
-        final List<Held> out = new ArrayList<>(links.size() + takers.size());
-        for (final Link l : links) out.add(new Held(l, input));
-        for (final Link l : takers) out.add(new Held(l, true));
+        final List<Held> out = new ArrayList<>(heldCount());
+        for (int i = 0; i < heldCount(); i++) out.add(heldAt(i));
         return out;
     }
 

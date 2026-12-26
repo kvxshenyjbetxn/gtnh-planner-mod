@@ -342,7 +342,7 @@ public final class ModelData {
 
     /**
      * By default a buffer adds an edge from each maker to each user of the same ingredient, after the drawn edges,
-     * in drawer, link and taker order. The benchmark can connect the same ports through a junction instead.
+     * in drawer, link and taker order. AUTO can connect dense buffers through a junction instead.
      * Both layouts share one network's gates and use stable edge ids so islands solved apart merge by id.
      */
     private void buildBuffers(final SolveInput in, Set<UUID> compact) {

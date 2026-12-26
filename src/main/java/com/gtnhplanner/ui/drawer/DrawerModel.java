@@ -37,7 +37,7 @@ public final class DrawerModel {
     private DrawerModel(final Drawer drawer, final double rate, final boolean unmet,
         @Nullable final DrawerReadout.Shortfall shortfall) {
         this.drawer = drawer;
-        splitActive = splitActive(drawer);
+        splitActive = drawer.hasSplit();
         showSplit = showSplit(drawer);
         makerWeights = ratio(drawer, false);
         takerWeights = ratio(drawer, true);
@@ -70,17 +70,12 @@ public final class DrawerModel {
         return fluid != null;
     }
 
-    static boolean splitActive(Drawer drawer) {
-        return drawer.isBuffer()
-            && (drawer.weighted(true) || drawer.weighted(false) || drawer.getRetainedPercent() > 0);
-    }
-
     static boolean showSplit(Drawer drawer) {
         return drawer.isBuffer() && (drawer.getLinks()
             .size() > 1
             || drawer.getTakers()
                 .size() > 1
-            || splitActive(drawer));
+            || drawer.hasSplit());
     }
 
     static String ratio(Drawer drawer, boolean input) {

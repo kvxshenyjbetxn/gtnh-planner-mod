@@ -137,18 +137,19 @@ Full AUTO compares forced pairs against the production selection, including cons
 
 ### Full AUTO median in milliseconds
 
-Measured on the standalone 5B branch. Each synthetic port is pinned to one unit/s on a single buffer. Windows 11, Java 25.0.5.1, eleven measured
-runs in one JVM. Both paths use pairs below 8×8 in these examples. Small timing differences there are noise.
+Each port on the synthetic buffer is pinned to one unit/s. These are medians over eleven runs in one JVM
+on Windows 11, Java 25.0.5.1. Both paths use pairs below 8×8 in these cases. There is no consistent
+speedup at those sizes. The benchmark checks which model AUTO selects separately from the timings.
 
 | Ports | Pairs | Production |
 | --- | ---: | ---: |
-| 1×1 | 1.091 | 1.324 |
-| 2×2 | 0.889 | 0.870 |
-| 4×4 | 1.321 | 1.324 |
-| 8×8 | 2.326 | 1.208 |
-| 12×12 | 4.889 | 2.025 |
-| 20×20 | 7.626 | 1.339 |
-| 100×100 | 232.876 | 6.579 |
+| 1×1 | 0.995 | 0.913 |
+| 2×2 | 1.212 | 1.180 |
+| 4×4 | 1.116 | 1.199 |
+| 8×8 | 2.088 | 1.477 |
+| 12×12 | 3.330 | 1.610 |
+| 20×20 | 7.624 | 1.520 |
+| 100×100 | 225.571 | 5.357 |
 
 ### Why the fallback matters
 

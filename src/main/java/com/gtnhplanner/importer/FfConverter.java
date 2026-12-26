@@ -1085,53 +1085,36 @@ public final class FfConverter {
         }
 
         void makeDrawer(final String id, final PendingDrawer d) {
-            {
-                if (d.links.isEmpty() && d.takers.isEmpty()) {
-                    report.add(Kind.DROPPED, d.subject, "a drawer with no wires left in GTNH Planner; left out");
-                    return;
-                }
-                if (d.kind == Drawer.Kind.BUFFER) {
-                    buffers.put(id, makeBuffer(d));
-                    return;
-                }
-                final PortInfo first = d.infos.getFirst();
-                if (d.dial != null && makeCustomRate(d, first)) return;
-                final Drawer drawer = new Drawer(d.kind, first.key());
-                drawer.setLabel(first.label());
-                if (d.label != null && !d.label.equals(first.label())) drawer.rename(d.label);
-                drawer.setX(d.x);
-                drawer.setY(d.y);
-                drawer.setTarget(d.target.rule(), d.target.rate());
-                graph.addDrawer(drawer);
-                for (final Drawer.Link link : d.links) {
-                    final Drawer holder = graph.drawerAt(link.nodeId(), link.portIndex(), d.kind.linksInputs());
-                    if (holder != null && holder != drawer) report.add(
-                        Kind.WIRE,
-                        d.subject,
-                        "a port it shares with drawer " + holder.getLabel()
-                            + " went to this one (a port has one drawer)");
-                    graph.linkDrawer(drawer.getId(), link);
-                }
-                if (d.converted != null) report.add(Kind.CONVERTED, d.subject, d.converted);
+            if (d.links.isEmpty() && d.takers.isEmpty()) {
+                report.add(Kind.DROPPED, d.subject, "a drawer with no wires left in GTNH Planner; left out");
+                return;
             }
-        }
-
-        /**
-         * A buffer: made a product, its makers linked, then its users, so it is a buffer when it has both and the end
-         * it still is when a side found no port ({@link Graph#linkDrawerPort}).
-         */
-        Drawer makeBuffer(final PendingDrawer d) {
             final PortInfo first = d.infos.getFirst();
-            final Drawer drawer = new Drawer(Drawer.Kind.PRODUCT, first.key());
+            final boolean buffer = d.kind == Drawer.Kind.BUFFER;
+            if (!buffer && d.dial != null && makeCustomRate(d, first)) return;
+            // Start a buffer as a product. Linking an input converts it only if a maker was resolved too.
+            final Drawer drawer = new Drawer(buffer ? Drawer.Kind.PRODUCT : d.kind, first.key());
             drawer.setLabel(first.label());
             if (d.label != null && !d.label.equals(first.label())) drawer.rename(d.label);
             drawer.setX(d.x);
             drawer.setY(d.y);
             drawer.setTarget(d.target.rule(), d.target.rate());
             graph.addDrawer(drawer);
-            for (final Drawer.Link link : d.links) graph.linkDrawerPort(drawer.getId(), link, false);
-            for (final Drawer.Link link : d.takers) graph.linkDrawerPort(drawer.getId(), link, true);
-            return drawer;
+            if (buffer) {
+                for (final Drawer.Link link : d.links) graph.linkDrawerPort(drawer.getId(), link, false);
+                for (final Drawer.Link link : d.takers) graph.linkDrawerPort(drawer.getId(), link, true);
+                buffers.put(id, drawer);
+                return;
+            }
+            for (final Drawer.Link link : d.links) {
+                final Drawer holder = graph.drawerAt(link.nodeId(), link.portIndex(), d.kind.linksInputs());
+                if (holder != null && holder != drawer) report.add(
+                    Kind.WIRE,
+                    d.subject,
+                    "a port it shares with drawer " + holder.getLabel() + " went to this one (a port has one drawer)");
+                graph.linkDrawer(drawer.getId(), link);
+            }
+            if (d.converted != null) report.add(Kind.CONVERTED, d.subject, d.converted);
         }
 
         /**

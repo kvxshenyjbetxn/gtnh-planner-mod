@@ -38,7 +38,7 @@ class BufferSplitTest {
     @Test
     void splitButtonOnlyAppearsForBranchesOrSavedSettings() {
         assertTrue(DrawerModel.showSplit(drawer));
-        assertFalse(DrawerModel.splitActive(drawer));
+        assertFalse(drawer.hasSplit());
         drawer.setWeight(new Drawer.Link(loop, 0), true, 3.0);
         assertEquals("3:1", DrawerModel.ratio(drawer, true));
         assertEquals("", DrawerModel.ratio(drawer, false));
@@ -49,7 +49,7 @@ class BufferSplitTest {
         drawer.setWeight(new Drawer.Link(loop, 0), true, null);
         assertFalse(DrawerModel.showSplit(drawer));
         drawer.setRetainedPercent(25);
-        assertTrue(DrawerModel.splitActive(drawer));
+        assertTrue(drawer.hasSplit());
         assertTrue(DrawerModel.showSplit(drawer));
         assertFalse(DrawerModel.showSplit(new Drawer(Drawer.Kind.PRODUCT, "test")));
     }

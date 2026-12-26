@@ -2,7 +2,6 @@ package com.gtnhplanner.data.flowchart.balancer;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,65 +25,68 @@ final class BufferSplits {
 
     private record Side(int[] edges, List<Branch> branches) {}
 
-    private record Reserve(UUID drawer, Branch maker, double fraction, int[] direct) {}
+    private record Reserve(UUID drawer, int port, double fraction, int[] direct) {}
 
     private final List<Side> sides = new ArrayList<>();
     private final Map<Integer, Reserve> reserves = new LinkedHashMap<>();
     private final Set<Integer> closed = new HashSet<>();
 
     BufferSplits(SolveInput input, ModelData model) {
-        for (int i = 0; i < input.drawers()
-            .size(); i++) {
-            SolveInput.DrawerIn drawer = input.drawers()
-                .get(i);
-            if (drawer.weights()
-                .isEmpty() && drawer.retainedPercent() == 0) continue;
+        List<SolveInput.DrawerIn> drawers = input.drawers();
+        for (int i = 0; i < drawers.size(); i++) {
+            var drawer = drawers.get(i);
+            if (!drawer.hasSplit()) continue;
             int[] edges = model.drawers.get(i)
                 .flowEdges();
-            for (boolean taker : new boolean[] { false, true }) {
-                Map<Integer, List<Integer>> byPort = new LinkedHashMap<>();
-                for (int e : edges) {
-                    ModelData.EdgeData edge = model.edges.get(e);
-                    byPort.computeIfAbsent(taker ? edge.dstPort() : edge.srcPort(), k -> new ArrayList<>())
-                        .add(e);
-                }
-                List<Branch> branches = new ArrayList<>();
-                boolean configured = drawer.weights()
-                    .keySet()
+            addSide(model, drawer, edges, false);
+            addSide(model, drawer, edges, true);
+        }
+    }
+
+    private void addSide(ModelData model, SolveInput.DrawerIn drawer, int[] edges, boolean input) {
+        var weights = drawer.weights();
+        boolean weighted = weights.keySet()
+            .stream()
+            .anyMatch(ref -> ref.input() == input);
+        double retained = input ? 0 : drawer.retainedPercent() / 100;
+        if (!weighted && retained == 0) return;
+
+        Map<Integer, List<Integer>> byPort = new LinkedHashMap<>();
+        for (int e : edges) {
+            var edge = model.edges.get(e);
+            int port = input ? edge.dstPort() : edge.srcPort();
+            byPort.computeIfAbsent(port, k -> new ArrayList<>())
+                .add(e);
+        }
+        List<Branch> branches = new ArrayList<>();
+        for (var entry : byPort.entrySet()) {
+            int p = entry.getKey();
+            var port = model.connectedPorts.get(p);
+            UUID node = model.machines.get(port.machine())
+                .spec()
+                .id();
+            double weight = weights.getOrDefault(new PortRef(node, port.portIndex(), input), 1.0);
+            if (weight == 0) {
+                closed.addAll(entry.getValue());
+                continue;
+            }
+            if (weighted) {
+                int[] flows = entry.getValue()
                     .stream()
-                    .anyMatch(ref -> ref.input() == taker);
-                for (var entry : byPort.entrySet()) {
-                    var port = model.connectedPorts.get(entry.getKey());
-                    UUID node = model.machines.get(port.machine())
-                        .spec()
-                        .id();
-                    Double weight = drawer.weights()
-                        .get(new PortRef(node, port.portIndex(), taker));
-                    if (weight != null && weight == 0) {
-                        closed.addAll(entry.getValue());
-                        continue;
-                    }
-                    Branch branch = new Branch(
-                        entry.getKey(),
-                        entry.getValue()
-                            .stream()
-                            .mapToInt(Integer::intValue)
-                            .toArray(),
-                        weight == null ? 1 : weight);
-                    branches.add(branch);
-                    if (!taker && drawer.retainedPercent() > 0) {
-                        int[] direct = port.edges()
-                            .stream()
-                            .filter(e -> e < model.drawnEdges)
-                            .mapToInt(Integer::intValue)
-                            .toArray();
-                        reserves
-                            .put(branch.port, new Reserve(drawer.id(), branch, drawer.retainedPercent() / 100, direct));
-                    }
-                }
-                if (configured && branches.size() > 1) sides.add(new Side(edges, branches));
+                    .mapToInt(Integer::intValue)
+                    .toArray();
+                branches.add(new Branch(p, flows, weight));
+            }
+            if (retained > 0) {
+                int[] direct = port.edges()
+                    .stream()
+                    .filter(e -> e < model.drawnEdges)
+                    .mapToInt(Integer::intValue)
+                    .toArray();
+                reserves.put(p, new Reserve(drawer.id(), p, retained, direct));
             }
         }
+        if (branches.size() > 1) sides.add(new Side(edges, branches));
     }
 
     boolean hasShares() {
@@ -115,7 +117,7 @@ final class BufferSplits {
         ModelData data) {
         for (int e : closed) flows[e].upper(0);
         for (Reserve r : reserves.values()) {
-            int p = r.maker.port;
+            int p = r.port;
             var port = data.connectedPorts.get(p);
             double scale = 1 / Math.max(1, port.qtyPerCraft());
             Variable keep = model.addVariable("keep_" + p)
@@ -140,22 +142,9 @@ final class BufferSplits {
         return r == null ? 0 : (through - sum(r.direct, flows)) * r.fraction;
     }
 
-    Map<UUID, Double> retained(double[] flows, double[] extents, Map<UUID, List<External>> ports, SolveContext ctx) {
-        if (reserves.isEmpty()) return null;
-        Map<UUID, Double> retained = new HashMap<>();
-        for (Reserve r : reserves.values()) {
-            double net = sum(r.maker.edges, flows);
-            var port = ctx.model.connectedPorts.get(r.maker.port);
-            double kept = kept(r.maker.port, extents[port.machine()] * port.qtyPerCraft(), flows);
-            retained.merge(r.drawer, kept, Double::sum);
-            PortRef maker = ctx.refOf(r.maker.port);
-            // The maker's wire includes the retained share. Taker wires and the drawer's net rate exclude it.
-            ports.get(r.drawer)
-                .replaceAll(
-                    p -> p.port()
-                        .equals(maker) ? new External(maker, net + kept) : p);
-        }
-        return retained;
+    boolean retains(UUID drawer, int port) {
+        Reserve r = reserves.get(port);
+        return r != null && r.drawer.equals(drawer);
     }
 
     private static double sum(int[] edges, double[] flows) {
