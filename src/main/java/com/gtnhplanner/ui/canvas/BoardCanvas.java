@@ -35,6 +35,7 @@ import com.gtnhplanner.ui.BoardSession;
 import com.gtnhplanner.ui.card.CardLayout;
 import com.gtnhplanner.ui.card.CardModel;
 import com.gtnhplanner.ui.card.CardPaint;
+import com.gtnhplanner.ui.card.EyeOutputs;
 import com.gtnhplanner.ui.card.RecipeCard;
 import com.gtnhplanner.ui.drawer.DrawerCard;
 import com.gtnhplanner.ui.drawer.DrawerModel;
@@ -66,6 +67,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     private final BoardSession session;
     private final ModularPanel panel;
     private final Map<UUID, RecipeCard> cards = new HashMap<>();
+    // A new drawer rebuilds the widgets. Keep the open search and scroll position on the board.
+    private final Map<UUID, EyeOutputs> eyeOutputs = new HashMap<>();
     private final Map<UUID, DrawerCard> drawers = new HashMap<>();
     private final Map<UUID, com.gtnhplanner.ui.note.NoteCard> notes = new HashMap<>();
     /** The groups on show (docs/design/groups.md): open frames and collapsed summary cards. */
@@ -307,6 +310,10 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         builtAt = System.currentTimeMillis();
         removeAll();
         cards.clear();
+        eyeOutputs.keySet()
+            .retainAll(
+                session.models()
+                    .keySet());
         drawers.clear();
         notes.clear();
         groupCards.clear();
@@ -358,7 +365,10 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             final UUID host = session.hostOf(model.node.id);
             if (!host.equals(model.node.id)) continue;
             if (com.gtnhplanner.ui.group.GroupEdits.hidden(g, model.node)) continue;
-            final RecipeCard card = new RecipeCard(session, host);
+            final EyeOutputs outputs = EyeOutputs.applies(model)
+                ? eyeOutputs.computeIfAbsent(host, id -> new EyeOutputs())
+                : null;
+            final RecipeCard card = new RecipeCard(session, host, outputs);
             card.transform((w, stack) -> glideWidget(host, w, stack, 0));
             for (final UUID section : session.sectionsOf(host)) cards.put(section, card);
             child(card);
@@ -981,8 +991,14 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         return (long) cx << 32 | cy & 0xFFFFFFFFL;
     }
 
+    /** A different page of outputs changes the preview, but the obstacle used by the router is unchanged. */
+    public void cardRowsChanged() {
+        snapshotModels = null;
+    }
+
     /** A card's size changed (a solve, its pinned settings): its wires and where it is filed look again. */
     public void cardResized() {
+        cardRowsChanged();
         placedMoves++;
         wires.moved();
     }

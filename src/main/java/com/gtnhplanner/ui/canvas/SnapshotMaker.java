@@ -86,7 +86,8 @@ final class SnapshotMaker {
                     com.gtnhplanner.machines.game.CropCards.isCrop(n),
                     com.gtnhplanner.power.FluidTank.is(n),
                     count,
-                    card.foot()));
+                    card.foot(),
+                    card.layout().eye));
         }
         final List<PlanSnapshot.Box> boxes = new ArrayList<>();
         for (final Drawer d : graph.getDrawers()) {

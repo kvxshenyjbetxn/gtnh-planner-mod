@@ -131,8 +131,13 @@ final class DevBoard {
                 }
                 for (final CardModel.PortView p : model.inputs) parts
                     .put("IN" + p.index(), slot(canvas, card.layout(), model.node.x, model.node.y, false, p.index()));
-                for (final CardModel.PortView p : model.outputs) parts
-                    .put("OUT" + p.index(), slot(canvas, card.layout(), model.node.x, model.node.y, true, p.index()));
+                for (final CardModel.PortView p : model.outputs) {
+                    if (card.layout()
+                        .visible(0, true, p.index()))
+                        parts.put(
+                            "OUT" + p.index(),
+                            slot(canvas, card.layout(), model.node.x, model.node.y, true, p.index()));
+                }
                 c.put("parts", parts);
             }
             cards.add(c);

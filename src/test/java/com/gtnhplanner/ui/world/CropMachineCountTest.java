@@ -199,6 +199,7 @@ class CropMachineCountTest {
             crop,
             false,
             null,
+            null,
             null);
     }
 

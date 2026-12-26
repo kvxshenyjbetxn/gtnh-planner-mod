@@ -94,6 +94,7 @@ public final class CardLayout {
 
     /** Each recipe on the card: one, or several on a shared machine. */
     private final int sections;
+    public final EyeOutputs.Page eye;
     /** Rows per side (ports and their extra rows), and per port the row it starts on and whether an extra follows. */
     private final int[] inRows, outRows, ruleY, railsY;
     private final int[][] inSlot, outSlot;
@@ -116,9 +117,15 @@ public final class CardLayout {
      */
     public CardLayout(final List<CardModel> models, final com.gtnhplanner.data.flowchart.Graph plan,
         final boolean foot) {
+        this(models, plan, foot, EyeOutputs.applies(models.get(0)) ? new EyeOutputs() : null);
+    }
+
+    CardLayout(final List<CardModel> models, final com.gtnhplanner.data.flowchart.Graph plan, final boolean foot,
+        final EyeOutputs outputs) {
         sections = models.size();
         final boolean shared = sections > 1;
         final CardModel first = models.get(0);
+        eye = !shared && outputs != null ? outputs.page(first.outputs, first.node.targetOutputRates.keySet()) : null;
         // A steam machine's row bills its steam where an electric one's bills EU.
         final boolean powerRow = !first.isPower() && (first.euPerTick > 0 || first.steamPerTick > 0
             || first.draw != null
@@ -137,9 +144,9 @@ public final class CardLayout {
             inExtra[s] = extras(model.inputs);
             outExtra[s] = extras(model.outputs);
             inSlot[s] = slots(inExtra[s]);
-            outSlot[s] = slots(outExtra[s]);
+            outSlot[s] = eye == null ? slots(outExtra[s]) : eye.rows();
             inRows[s] = rowsOf(inExtra[s]);
-            outRows[s] = rowsOf(outExtra[s]);
+            outRows[s] = eye == null ? rowsOf(outExtra[s]) : eye.heightInRows();
             if (shared) {
                 if (s > 0) y += SECTION_GAP;
                 ruleY[s] = y;
@@ -247,7 +254,7 @@ public final class CardLayout {
 
     /** The machine's well, card-local {x, y, w, h}: beside the rails, or beside a shared machine's first recipe. */
     public int[] well() {
-        if (sections > 1) return new int[] { WELL_X, railsY[0] + 1, WELL_W, WELL_SHARED_H };
+        if (sections > 1 || eye != null) return new int[] { WELL_X, railsY[0] + 1, WELL_W, WELL_SHARED_H };
         return well(railsH);
     }
 
@@ -303,12 +310,21 @@ public final class CardLayout {
         return Math.max(0, Math.min(section, sections - 1));
     }
 
-    /** Top of a port's row, card-local. */
+    public boolean visible(final int section, final boolean output, final int index) {
+        return !output || eye == null || outSlot[section][index] >= 0;
+    }
+
+    int toggleY() {
+        return RAILS_Y + eye.pinnedRows() * ROW;
+    }
+
+    /** Top of a port's row, card-local. Hidden ports snap to the toggle when wiring by resource. */
     public int rowY(final int section, final boolean output, final int index) {
         final int s = clampSection(section);
         final int[] slots = (output ? outSlot : inSlot)[s];
         if (slots.length == 0) return railsY[s];
-        return railsY[s] + slots[Math.max(0, Math.min(index, slots.length - 1))] * ROW;
+        final int row = slots[Math.max(0, Math.min(index, slots.length - 1))];
+        return row < 0 ? toggleY() : railsY[s] + row * ROW;
     }
 
     public int rowY(final boolean output, final int index) {

@@ -73,7 +73,8 @@ public record PlanSnapshot(Graph graph, String planName, long graphVersion, List
         List<Flow> inputs, List<Flow> outputs, double euPerTick, double madeEuPerTick, List<int[]> links, String tier,
         int amps, @Nullable ItemStack circuit, List<Setting> settings,
         com.gtnhplanner.ui.gt.StructureGhosts.Needs needs, double builds, boolean crop, boolean countless,
-        @Nullable com.gtnhplanner.ui.card.CardFace.Count count, @Nullable com.gtnhplanner.ui.card.CardFace.Foot foot) {}
+        @Nullable com.gtnhplanner.ui.card.CardFace.Count count, @Nullable com.gtnhplanner.ui.card.CardFace.Foot foot,
+        @Nullable com.gtnhplanner.ui.card.EyeOutputs.Page eye) {}
 
     /**
      * A setting pinned to the card, as a chip ({@code ui/card/SettingControls}, {@code SettingPins}): the coil, a
