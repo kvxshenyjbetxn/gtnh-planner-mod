@@ -174,11 +174,44 @@ public record SolveInput(BalanceMode mode, @Nullable ChoiceKey choice, List<Mach
      * kind.
      */
     public record DrawerIn(UUID id, String label, Drawer.Kind kind, Drawer.Rule rule, double rate,
-        List<Drawer.Link> links, List<Drawer.Link> takers) {
+        List<Drawer.Link> links, List<Drawer.Link> takers, double retainedPercent, Map<PortRef, Double> weights) {
 
         public DrawerIn {
             links = List.copyOf(links);
             takers = List.copyOf(takers);
+            retainedPercent = kind == Drawer.Kind.BUFFER && Double.isFinite(retainedPercent)
+                ? Math.max(0, Math.min(100, retainedPercent))
+                : 0;
+            weights = Map.copyOf(weights);
+        }
+
+        /** Links compare by port for editing. Include their weights in snapshot equality for the island cache. */
+        public DrawerIn(final UUID id, final String label, final Drawer.Kind kind, final Drawer.Rule rule,
+            final double rate, final List<Drawer.Link> links, final List<Drawer.Link> takers,
+            final double retainedPercent) {
+            this(
+                id,
+                label,
+                kind,
+                rule,
+                rate,
+                links,
+                takers,
+                retainedPercent,
+                kind == Drawer.Kind.BUFFER ? weightsOf(links, takers) : Map.of());
+        }
+
+        private static Map<PortRef, Double> weightsOf(final List<Drawer.Link> links, final List<Drawer.Link> takers) {
+            final Map<PortRef, Double> weights = new HashMap<>();
+            for (final boolean input : new boolean[] { false, true })
+                for (final Drawer.Link link : input ? takers : links) if (link.weight() != null)
+                    weights.put(new PortRef(link.nodeId(), link.portIndex(), input), link.weight());
+            return weights;
+        }
+
+        public DrawerIn(final UUID id, final String label, final Drawer.Kind kind, final Drawer.Rule rule,
+            final double rate, final List<Drawer.Link> links, final List<Drawer.Link> takers) {
+            this(id, label, kind, rule, rate, links, takers, 0);
         }
 
         /** A drawer with no takers: every kind but a buffer. */
@@ -271,7 +304,8 @@ public record SolveInput(BalanceMode mode, @Nullable ChoiceKey choice, List<Mach
                     drawer.effectiveRule(),
                     drawer.getRate(),
                     drawer.getLinks(),
-                    drawer.getTakers()));
+                    drawer.getTakers(),
+                    drawer.getRetainedPercent()));
         }
         return new SolveInput(mode, choice, machines, edges, pools, drawers, extentPins, graph.spareShares);
     }

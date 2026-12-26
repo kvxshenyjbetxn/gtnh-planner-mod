@@ -4,8 +4,8 @@ Written 2026-10-14. A buffer is a drawer in the middle of a resource network: ca
 using it draw from it, and it shows what passes through. It can carry the same rule as any drawer (Any, At least,
 Exactly, At most a rate), which then holds the flow through it. The same feature in both planners: the mod
 (`Drawer.Kind.BUFFER`) and the website's one-mode board (a storage both fed and drawn from, `getStorageRoles` =
-`"buffer"`). The solver change is identical in the Java balancer and its TypeScript port and is checked by one corpus
-case both suites pass (`buffer-drawers`).
+`"buffer"`). The original unweighted model is covered by the shared `buffer-drawers` case. The mod's weighted
+rules and dense-buffer optimization are described separately below.
 
 ## What it is
 
@@ -17,11 +17,38 @@ case both suites pass (`buffer-drawers`).
 | Rule | on what it supplies | on what it takes | on what passes through |
 | Overview rail | an input line | an output line | nothing of its own (the flow is internal) |
 
-A buffer never takes material out of the plan or brings any in. A plan that makes more than its users take still has a
+By default a buffer never takes material out of the plan or brings any in. A plan that makes more than its users take still has a
 leftover, and it goes where it would go with plain wires: to the network's surplus gate, at a maker's port, shown there
 as a Forced row (and offered in the spare popup). A plan short of it imports at a user's port the same way. So a buffer
 with rule Any answers exactly as plain wires from each maker to each user would: the importers' conversion of a Factory
 Flow buffer (every wire in joined to every wire out) and the buffer drawer are the same plan to the solver.
+
+## Weighted branches in the mod
+
+Click **Split** beside Set, or right-click a buffer and choose **Buffer split**. A plain buffer with one maker and
+one user keeps the full rate field until a split or retention is set. A grey button means Auto. A gold button
+shows a short ratio, a retained percentage or **Split** when both sides are configured or the ratio is long.
+Hover over the configured drawer to see actual rates beside its wires. Middle-click the button to reset all.
+
+The editor shows the actual rates next to the weights. Scroll over a number to change it by one, ten with Ctrl
+or a hundred with Shift. Retention stays between 0% and 100%. Scrolling elsewhere moves the list, as does
+scrolling over a number when **Scroll changes values** is off.
+Each side starts on Auto. Set any weight on a side and the other unset branches on that side count as one part
+each. Zero closes a branch. Middle-click a weight to clear it, or use Reset all to restore both sides and retention.
+Each weight follows the linked node, port index and direction through edits, save, paste and blueprint insertion.
+
+Retention applies to supply after direct wires have taken their share. Maker wires include the retained amount.
+The drawer rule, throughput and taker wires count only what passes through. The reserve has its own readout,
+separate from any excess an Up to plan banks. With 40/s arriving and 25% retained, 30/s can pass through.
+
+AUTO still builds its ordinary maker-to-user pairs. `BufferSplits` sums the pairs at each port and uses the
+feasible AUTO transfer as the budget. It raises rates in proportion to positive weights, fixes branches at
+their limits and divides the remainder among the others. At 40/s a 3 to 1 split gives 30 and 10. Blocking the
+second user gives 40 and 0. Reopening it restores 30 and 10. The solver recalculates the remaining budgets
+after each split. On a chain, it allocates supply from the makers toward the users and demand from the users
+back toward the makers. This lets a relay change the next buffer's budget even if another machine already feeds
+it. If a split fails, the board warns that it is showing automatic rates. The shared cases in
+`src/test/resources/weighted-buffers.json` run in both directions in Java.
 
 ## In the solver (`balancer/`, `src/lib/solver/plan/`)
 
@@ -29,7 +56,8 @@ The input carries a buffer as a drawer (`SolveInput.DrawerIn` / `DrawerIn`): kin
 the output ports that feed it and the new `takers`, the input ports it feeds (empty for every other kind; absent in the
 JSON when empty, so every older dump reads the same).
 
-`ModelData` turns it into wiring before anything else looks at the drawers (`buildBuffers`, after the drawn edges):
+In the pair model, `ModelData.buildBuffers` turns it into wiring after the drawn edges.
+The mod can simplify dense, unweighted buffers in AUTO as described below.
 
 - one edge from every maker to every user of the same ingredient (`PortIn.resource`), appended after the drawn edges in
   drawer order, then link order, then taker order. Its id is derived from the buffer and the two ports (Java
@@ -61,8 +89,9 @@ Everything downstream is unchanged and simply sees more wires:
 - Mod: `Drawer` gains `takers` (a list of links, Gson field, empty for every other kind) and the kind `BUFFER`. An older
   build reading a buffer finds an unknown kind, reads it as a product (`sanitize`) and drops the takers.
 - Website: nothing new in the schema. A buffer is a `FactoryStorage` with wires in and out (as it always was); its rule
-  is the storage's `targetMode` and `targetPerSecond` (positive), which the old boards ignored on a buffer. `bufferMode`
-  (overflow, strict, ratio) means nothing in one mode and is left as it is; a ratio buffer's shares are not applied.
+  is the storage's `targetMode` and `targetPerSecond` (positive), which the old boards ignored on a buffer.
+  The mod reads and writes `bufferMode: "ratio"`, `ratioInputWeight` on maker wires, `ratioWeight` on user wires
+  and `ratioExportPercent` on the storage. Unsupported or unresolved splits appear in import Details.
 - Between them (`importer/FfConverter`, `library/PlanExport`; website plan JSON): a buffer storage imports as a buffer
   drawer, its feeder wires as links and its taker wires as takers, its rule from `targetMode`/`targetPerSecond`; a buffer
   drawer posts as a storage with a wire from each maker's port and a wire to each user's port. Wires between two
@@ -84,4 +113,63 @@ The same in both:
   plain wire (a buffer is not an end of the plan, so it never takes it).
 - **Overview.** A buffer adds no input or output line; its resource is internal.
 - **Sounds.** As any drawer: linking clacks, bubbles or sparks by what it carries.
-- **Menu.** The rule menu (Any, At least, Exactly, At most) and Delete; no product/trash cycle.
+- **Menu in the mod.** The rule menu (Any, At least, Exactly, At most), Buffer split, Rename and Delete.
+  Every drawer can be renamed by right-clicking it. Clearing the text restores the resource's display name.
+
+## Dense buffers in AUTO (#43)
+
+A 20×20 buffer has 20 maker ports and 20 user ports. Setting a machine count of 20 on each of two
+connected cards still gives a 1×1 buffer. The pair model builds 400 possible routes for 20×20. The per-port
+model needs 40 flows and a conservation constraint for each matching resource. Only maker flows count
+toward throughput, internal flow and the least-flow objective.
+
+AUTO considers a connected part of a plan when it has at least 64 candidate pairs and at least twice as
+many pairs as ports across its buffers. It skips shared pools, stored choices, spares and Up to plans.
+Any configured weights or retention keep that connected part on pairs so split rules always see every route.
+Every connected port must have one route in the compact model. Fixed counts and conservation must
+determine every machine rate, so the hidden pairing cannot change which machines run. A failed check,
+external trade, unsatisfied target or unsafe rounding scale sends the solve back to pairs. The scale
+check runs again when merging independent parts of the plan, including cached results.
+
+Run `./gradlew test -Pbench=buffers -Pruns=11 --tests '*BufferFlowBench*' --tests '*BufferParityTest*' --tests '*BufferFastPathTest*'`.
+The benchmark alternates order after two warm-ups. Build and solve timings force each model for one LP.
+Full AUTO compares forced pairs against the production selection, including construction and readout.
+
+### Full AUTO median in milliseconds
+
+Measured on the standalone 5B branch. Each synthetic port is pinned to one unit/s on a single buffer. Windows 11, Java 25.0.5.1, eleven measured
+runs in one JVM. Both paths use pairs below 8×8 in these examples. Small timing differences there are noise.
+
+| Ports | Pairs | Production |
+| --- | ---: | ---: |
+| 1×1 | 1.091 | 1.324 |
+| 2×2 | 0.889 | 0.870 |
+| 4×4 | 1.321 | 1.324 |
+| 8×8 | 2.326 | 1.208 |
+| 12×12 | 4.889 | 2.025 |
+| 20×20 | 7.626 | 1.339 |
+| 100×100 | 232.876 | 6.579 |
+
+### Why the fallback matters
+
+Production selection matched forced pairs on all 107 solver cases. Forcing per-port flows everywhere
+exposes four differences in the tie-break. The following comparison deliberately bypasses the guards.
+
+`BufferParityTest` compared 33 solver cases and 74 Up to cases. Island membership is determined from the same
+input before either model is built. The test compares the merged answers and reconstructs AUTO's ordered
+buy and sell levels per island from the visible trades. Level costs, least-flow cost, drawer targets,
+shortfalls and banked spill agreed throughout. The full visible answers agreed in 103 cases within the
+corpus tolerance of `1e-6 × max(1, |a|, |b|)`. Four cases had different allocations.
+
+* `buffer-drawers` and its Up to variant still send 12 dust/s through A. The washers supply 1 and 11 dust/s
+  under pairs, 12 and 0 under legs. Ore demand rises from 6.5 to 12/s because the second washer makes two
+  dust per ore. Unwired ingredients appear as terminal inputs outside AUTO's gated trade objectives.
+* `idle noise` with and without a lone card still sends 44.5714 benzene/s. The gas turbine gets it all under
+  pairs and the chemical reactor gets it all under legs. Turbine output falls from about 14,219 EU/s to zero.
+  The reactor consumes propene and phosphoric acid cells and outputs empty cells and isopropylbenzene.
+
+The final tie-break assigns deterministic weights by flow index. Two half-weighted legs preserve the scale
+of that tie-break but cannot in general reproduce independent weights for every pair. A 3×1 control confirms
+the change with no trade and one unit/s of internal flow. Pairs run the third maker and legs run the second.
+The tests pin the four observed splits, check the affected machines' counts and terminal rates against their
+recipes, and compare the remaining readouts. No goldens were rewritten.

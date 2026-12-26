@@ -60,6 +60,9 @@ class BlueprintsTest {
             Drawer buffer = new Drawer(Drawer.Kind.BUFFER, "power:eu");
             buffer.addPort(new Drawer.Link(generator.id, 0).withWaypoints(List.of(new int[] { 35, 45 })), false);
             buffer.addPort(new Drawer.Link(recipe.id, 0), true);
+            buffer.setWeight(new Drawer.Link(generator.id, 0), false, 3.0);
+            buffer.setWeight(new Drawer.Link(recipe.id, 0), true, 1.0);
+            buffer.setRetainedPercent(25);
             buffer.setGroup(group.getId());
             g.addDrawer(buffer);
             Note note = new Note();
@@ -92,6 +95,17 @@ class BlueprintsTest {
             assertEquals(2, target.boardGroups.size());
             assertTrue(target.notes.isEmpty());
             for (Drawer d : target.getDrawers()) {
+                assertEquals(25, d.getRetainedPercent());
+                assertEquals(
+                    3.0,
+                    d.getLinks()
+                        .getFirst()
+                        .weight());
+                assertEquals(
+                    1.0,
+                    d.getTakers()
+                        .getFirst()
+                        .weight());
                 assertEquals(
                     2,
                     d.held()
@@ -123,6 +137,12 @@ class BlueprintsTest {
             }
             Graph one = history.undo(target);
             assertEquals(2, one.nodes.size());
+            assertEquals(
+                25,
+                one.getDrawers()
+                    .iterator()
+                    .next()
+                    .getRetainedPercent());
             assertTrue(history.undo(one).nodes.isEmpty());
             final Node first = target.nodes.get(
                 target.drawers.get(target.drawers.firstKey())

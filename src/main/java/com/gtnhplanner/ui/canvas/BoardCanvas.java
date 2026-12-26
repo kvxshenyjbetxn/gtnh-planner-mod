@@ -541,11 +541,38 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         wires.hot(dotPress != null ? dotInHand() : hoveredDot());
         final long drawing = timed ? System.nanoTime() : 0;
         wires.draw(displayed, session.lit(), graph().getZoom() * com.gtnhplanner.ui.PlannerScale.board());
+        drawBufferRates(displayed);
         // A port in hand is not on the plan yet: the minimap and the world see it once it is put down.
         if (!lifting) publishSnapshot(routed);
         if (timed) {
             com.gtnhplanner.dev.DevPerf.time("wires.route", drawing - started);
             com.gtnhplanner.dev.DevPerf.time("wires.draw", System.nanoTime() - drawing);
+        }
+    }
+
+    /** A hover preview only. Use the live routes and leave minimap and picture exports alone. */
+    private void drawBufferRates(List<WireLayer.Wire> displayed) {
+        if (portDrag != null || drawerWire != null
+            || moveStarted
+            || dotMoved
+            || !(getContext().getHovered() instanceof DrawerCard card)) return;
+        DrawerModel model = card.model();
+        if (model == null || !model.splitActive || session.currentDrawerRates() == null) return;
+        Area a = getArea();
+        var labels = new BufferRateLabels(worldX(a.x), worldY(a.y), worldX(a.x + a.width), worldY(a.y + a.height));
+        for (RecipeCard c : cards.values()) labels.avoid(boxOf(c));
+        for (DrawerCard d : drawers.values()) labels.avoid(boxOf(d));
+        for (WireLayer.Wire w : displayed) {
+            if (w.drawer() == null || !card.drawerId.equals(
+                w.drawer()
+                    .getId())
+                || w.link() == null) continue;
+            boolean taker = w.drawer()
+                .isTaker(w.link());
+            if (taker ? model.takerWeights.isEmpty() : model.makerWeights.isEmpty()) {
+                if (model.drawer.getRetainedPercent() == 0) continue;
+            }
+            labels.draw(w, taker, model.rate(w.perSecond(), session.rateUnit()), graph().getZoom());
         }
     }
 
@@ -2632,6 +2659,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             false,
             false,
             false,
+            CardLayout.CTRL_BOX,
             null);
         org.lwjgl.opengl.GL11.glPopMatrix();
     }
@@ -3532,6 +3560,10 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     private void middleClick() {
         for (final DrawerCard d : drawers.values()) {
             final DrawerCard.Part part = d.partUnderMouse();
+            if (part == DrawerCard.Part.SPLIT) {
+                d.resetSplit();
+                return;
+            }
             if ((part == DrawerCard.Part.RULE || part == DrawerCard.Part.RATE) && d.model() != null) {
                 if (edit.editing(drawerEditKey(d.model().drawer.getId()))) edit.cancel();
                 if (d.model().rule != Drawer.Rule.ANY) session.setDrawerRate(d.model().drawer, 0);

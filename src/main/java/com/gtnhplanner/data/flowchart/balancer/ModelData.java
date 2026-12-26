@@ -3,8 +3,11 @@ package com.gtnhplanner.data.flowchart.balancer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -104,7 +107,11 @@ public final class ModelData {
         }
     }
 
+    /** A negative endpoint denotes a buffer junction, indexed by the bitwise complement of the endpoint. */
     public record EdgeData(UUID id, int srcPort, int dstPort) {}
+
+    /** One conservation equation per matched ingredient of a buffer. Both arrays index flows. */
+    public record BufferBalance(int[] makers, int[] takers) {}
 
     public record ConnectedPort(int machine, int portIndex, boolean input, double qtyPerCraft, List<Integer> edges) {}
 
@@ -130,9 +137,8 @@ public final class ModelData {
      * input's import. Built for every drawer, rule or not, so the read-out covers byproducts too.
      *
      * <p>
-     * A buffer has neither: its total is the flow on the edges {@link #buildBuffers} drew from each of its makers to
-     * each
-     * of its users ({@code flowEdges}), what passes through it.
+     * A buffer has neither. Its total counts the edges leaving its makers, once per pair or once per maker
+     * depending on the model.
      *
      * @param rule      the rule the solver applies ({@link Drawer#effectiveRule()}): ANY for byproducts
      *                  and trash whatever they store.
@@ -159,6 +165,27 @@ public final class ModelData {
     public int drawnEdges;
     /** Per drawer of the input, in its order, the buffer edges it drew (empty for any other kind). */
     private final List<int[]> bufferEdges = new ArrayList<>();
+    public final List<BufferBalance> bufferBalances = new ArrayList<>();
+    final Map<UUID, Map<PortRef, Integer>> bufferLegs = new HashMap<>();
+
+    /** A unit of flow costs one even when it travels through two legs. Charge it on entry only. */
+    public double flowCost(final int e) {
+        return edges.get(e)
+            .srcPort() < 0 ? 0 : 1;
+    }
+
+    /** Split the canonical tie-break coefficient between the two legs before applying their individual weights. */
+    public double tieCost(final int e) {
+        EdgeData edge = edges.get(e);
+        return edge.srcPort() < 0 || edge.dstPort() < 0 ? 0.5 : 1;
+    }
+
+    public double totalFlow(final double[] flows) {
+        double total = 0;
+        for (int e = 0; e < flows.length; e++) if (flowCost(e) != 0) total += flows[e];
+        return total;
+    }
+
     public final List<ConnectedPort> connectedPorts = new ArrayList<>();
     public final Map<Long, Integer> portLookup = new HashMap<>();
     public final List<Gate> gates = new ArrayList<>();
@@ -172,8 +199,10 @@ public final class ModelData {
      * and sells at the fewest it can ({@link Solver#levels}).
      */
     public final int[] portSteps;
+    /** For a split, follow the longest dependency chain from the supply (takers) or demand (makers). */
+    final int[] splitSteps;
 
-    ModelData(final SolveInput input, final Heuristics heuristics) {
+    ModelData(final SolveInput input, final Heuristics heuristics, Set<UUID> compact) {
         for (final SolveInput.Machine spec : input.machines()) {
             if (machineIndex.containsKey(spec.id())) continue;
             machineIndex.put(spec.id(), machines.size());
@@ -206,10 +235,15 @@ public final class ModelData {
         }
         drawnEdges = edges.size();
 
-        buildBuffers(input);
+        buildBuffers(input, compact);
         buildPools(input);
         buildDrawers(input);
         buildGates();
+        splitSteps = input.drawers()
+            .stream()
+            .anyMatch(
+                d -> !d.weights()
+                    .isEmpty()) ? new int[connectedPorts.size()] : new int[0];
         portSteps = steps();
     }
 
@@ -274,6 +308,7 @@ public final class ModelData {
         for (int p = 0; p < out.length; p++) {
             final ConnectedPort port = connectedPorts.get(p);
             final int network = networkNode.get(portComponent[p]);
+            if (splitSteps.length > 0) splitSteps[p] = port.input() ? stage[loop[network]] : depth[loop[network]];
             if (port.input()) {
                 int fewest = Integer.MAX_VALUE;
                 for (final int m : makers.get(network)) fewest = Math.min(fewest, stage[loop[m]]);
@@ -306,16 +341,18 @@ public final class ModelData {
     }
 
     /**
-     * A buffer is wiring: an edge from each of its makers (linked outputs) to each of its users (takers) of the same
-     * ingredient, after the drawn edges, in drawer, link and taker order. Their ports become connected ports like any
-     * wired port, so they share one network's gates; the buffer's rule is a row over these edges' flows. Links are
-     * checked as {@link #buildDrawers} checks them. Each edge's id comes from the buffer and its two ports, the same in
-     * every snapshot, so islands solved apart merge by it.
+     * By default a buffer adds an edge from each maker to each user of the same ingredient, after the drawn edges,
+     * in drawer, link and taker order. The benchmark can connect the same ports through a junction instead.
+     * Both layouts share one network's gates and use stable edge ids so islands solved apart merge by id.
      */
-    private void buildBuffers(final SolveInput in) {
+    private void buildBuffers(final SolveInput in, Set<UUID> compact) {
         for (final SolveInput.DrawerIn drawer : in.drawers()) {
             if (drawer.kind() != Drawer.Kind.BUFFER) {
                 bufferEdges.add(new int[0]);
+                continue;
+            }
+            if (compact.contains(drawer.id())) {
+                buildBufferLegs(drawer);
                 continue;
             }
             final List<Integer> made = new ArrayList<>();
@@ -350,6 +387,79 @@ public final class ModelData {
                     .mapToInt(Integer::intValue)
                     .toArray());
         }
+    }
+
+    private record Junction(int endpoint, List<Integer> makers, int[] takers) {}
+
+    /**
+     * Index users by ingredient before visiting makers. The first maker of an ingredient interns its users
+     * immediately, in link order, so the connected ports and gate order match the pair model. Unmatched ports
+     * stay unwired. Each junction lives only in the edge graph, never as a machine in AUTO's step count.
+     */
+    private void buildBufferLegs(final SolveInput.DrawerIn drawer) {
+        final Map<Integer, List<Drawer.Link>> users = new HashMap<>();
+        for (final Drawer.Link link : new LinkedHashSet<>(drawer.takers())) {
+            final Integer m = usable(link, true);
+            if (m == null) continue;
+            final int resource = machines.get(m)
+                .port(link.portIndex(), true)
+                .resource();
+            users.computeIfAbsent(resource, k -> new ArrayList<>())
+                .add(link);
+        }
+        final Map<PortRef, Integer> legs = new HashMap<>();
+        bufferLegs.put(drawer.id(), legs);
+        final Map<Integer, Junction> junctions = new LinkedHashMap<>();
+        final List<Integer> made = new ArrayList<>();
+        for (final Drawer.Link link : new LinkedHashSet<>(drawer.links())) {
+            final Integer m = usable(link, false);
+            if (m == null) continue;
+            final int resource = machines.get(m)
+                .port(link.portIndex(), false)
+                .resource();
+            final List<Drawer.Link> matches = users.get(resource);
+            if (matches == null) continue;
+            final Junction junction = junctions.computeIfAbsent(
+                resource,
+                k -> new Junction(
+                    ~(bufferBalances.size() + junctions.size()),
+                    new ArrayList<>(),
+                    new int[matches.size()]));
+            final int e = addLeg(drawer.id(), legs, link, false, junction.endpoint());
+            made.add(e);
+            junction.makers()
+                .add(e);
+            if (junction.makers()
+                .size() == 1) {
+                for (int i = 0; i < matches.size(); i++)
+                    junction.takers()[i] = addLeg(drawer.id(), legs, matches.get(i), true, junction.endpoint());
+            }
+        }
+        for (final Junction junction : junctions.values()) bufferBalances.add(
+            new BufferBalance(
+                junction.makers()
+                    .stream()
+                    .mapToInt(Integer::intValue)
+                    .toArray(),
+                junction.takers()));
+        bufferEdges.add(
+            made.stream()
+                .mapToInt(Integer::intValue)
+                .toArray());
+    }
+
+    private int addLeg(final UUID drawer, final Map<PortRef, Integer> legs, final Drawer.Link link, final boolean input,
+        final int junction) {
+        final int port = internPort(machineIndex.get(link.nodeId()), link.portIndex(), input);
+        final String key = "leg:" + drawer + ":" + input + ":" + link.nodeId() + "#" + link.portIndex();
+        final UUID id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+        final int e = edges.size();
+        edges.add(input ? new EdgeData(id, junction, port) : new EdgeData(id, port, junction));
+        connectedPorts.get(port)
+            .edges()
+            .add(e);
+        legs.put(new PortRef(link.nodeId(), link.portIndex(), input), e);
+        return e;
     }
 
     /** The machine a buffer's link names, when the port is there and carries something; else null. */
@@ -463,12 +573,13 @@ public final class ModelData {
      */
     private void buildGates() {
         final int n = connectedPorts.size();
-        final int[] root = new int[n];
-        for (int i = 0; i < n; i++) {
+        final int[] root = new int[n + bufferBalances.size()];
+        for (int i = 0; i < root.length; i++) {
             root[i] = i;
         }
         for (final EdgeData e : edges) {
-            union(root, e.srcPort(), e.dstPort());
+            final int src = e.srcPort(), dst = e.dstPort();
+            union(root, src < 0 ? n + ~src : src, dst < 0 ? n + ~dst : dst);
         }
         portGate = new int[n];
         portComponent = new int[n];

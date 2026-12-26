@@ -30,7 +30,7 @@ import com.gtnhplanner.data.flowchart.Drawer;
  *                   overflow); never a forced flow. Null when the plan has no Up to pool or no such buffer.
  */
 public record DrawerReadout(Map<UUID, Double> rates, Set<UUID> unmet, List<Shortfall> shortfalls,
-    Map<UUID, List<External>> ports, @Nullable Map<UUID, Double> banked) {
+    Map<UUID, List<External>> ports, @Nullable Map<UUID, Double> banked, @Nullable Map<UUID, Double> retained) {
 
     /** Nothing solved, nothing known. */
     public static final DrawerReadout NONE = new DrawerReadout(Map.of(), Set.of(), List.of(), Map.of());
@@ -44,12 +44,17 @@ public record DrawerReadout(Map<UUID, Double> rates, Set<UUID> unmet, List<Short
             copy.put(e.getKey(), List.copyOf(e.getValue()));
         ports = Collections.unmodifiableMap(copy);
         if (banked != null) banked = Collections.unmodifiableMap(new LinkedHashMap<>(banked));
+        if (retained != null) retained = Map.copyOf(retained);
     }
 
     /** A read-out that banks nothing (no Up to pool or no bank). */
     public DrawerReadout(final Map<UUID, Double> rates, final Set<UUID> unmet, final List<Shortfall> shortfalls,
         final Map<UUID, List<External>> ports) {
-        this(rates, unmet, shortfalls, ports, null);
+        this(rates, unmet, shortfalls, ports, null, null);
+    }
+
+    public double retainedRate(final UUID id) {
+        return retained == null ? 0 : retained.getOrDefault(id, 0.0);
     }
 
     /** What a buffer banks, units per second; 0 when it banks nothing. */
@@ -117,7 +122,8 @@ public record DrawerReadout(Map<UUID, Double> rates, Set<UUID> unmet, List<Short
             if (row.kind() == com.gtnhplanner.data.flowchart.Drawer.Kind.BUFFER)
                 ports.put(id, bufferPorts(ctx, row, flows));
         }
-        if (ctx.bankPorts.isEmpty()) return new DrawerReadout(rates, unmet, ctx.shortfalls, ports);
+        final Map<UUID, Double> retained = ctx.splits.retained(flows, extents, ports, ctx);
+        if (ctx.bankPorts.isEmpty()) return new DrawerReadout(rates, unmet, ctx.shortfalls, ports, null, retained);
         // With Up to pools a buffer of rule ANY banks what its takers do not take (docs/design/up-to.md, "Buffers").
         final Map<UUID, Double> banked = new LinkedHashMap<>();
         for (final Map.Entry<Integer, Integer> e : ctx.bankPorts.entrySet()) banked.merge(
@@ -125,14 +131,20 @@ public record DrawerReadout(Map<UUID, Double> rates, Set<UUID> unmet, List<Short
                 .id(),
             externals[e.getKey()],
             Double::sum);
-        return new DrawerReadout(rates, unmet, ctx.shortfalls, ports, banked);
+        return new DrawerReadout(rates, unmet, ctx.shortfalls, ports, banked, retained);
     }
 
     /** Each port of a buffer and the flow on its edges at that port. */
     private static List<External> bufferPorts(final SolveContext ctx, final ModelData.DrawerRow row,
         final double[] flows) {
         final List<External> out = new ArrayList<>();
+        final Map<PortRef, Integer> legs = ctx.model.bufferLegs.get(row.id());
         for (final PortRef ref : row.links()) {
+            if (legs != null) {
+                final Integer e = legs.get(ref);
+                out.add(new External(ref, e == null ? 0 : flows[e]));
+                continue;
+            }
             double rate = 0;
             for (final int e : row.flowEdges()) {
                 final ModelData.EdgeData edge = ctx.model.edges.get(e);

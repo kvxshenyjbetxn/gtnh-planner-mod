@@ -147,6 +147,8 @@ public final class FfConverter {
         final Map<String, FfRecipe> recipes;
         final Map<String, FfStorage> storages = new LinkedHashMap<>();
         final Map<String, Role> roles;
+        final BufferRatios ratios;
+        final Map<String, Drawer> buffers = new HashMap<>();
         /** Card id, then section, to what was placed. */
         final Map<String, Map<Integer, Placed>> placed = new LinkedHashMap<>();
         final List<CustomRate> legacyAspects = new ArrayList<>();
@@ -183,6 +185,7 @@ public final class FfConverter {
             for (final FfStorage s : plan.storages()) storages.put(s.id(), s);
             for (final FfNode n : plan.nodes()) cardIds.add(n.id());
             this.roles = FfDrawers.roles(plan);
+            this.ratios = new BufferRatios(plan.storages(), roles, plan.edges());
             double x = Double.POSITIVE_INFINITY, y = Double.POSITIVE_INFINITY;
             for (final FfNode n : plan.nodes()) {
                 x = Math.min(x, n.x());
@@ -229,12 +232,10 @@ public final class FfConverter {
                 madeFrom(before, card.id());
             }
             if (plan.poolMode()) wirePool();
-            else {
-                BufferRatios.report(plan, roles, report);
-                for (final FfEdge e : expandBuffers()) wire(e);
-            }
+            else for (final FfEdge e : expandBuffers()) wire(e);
             supplyHatches();
             makeDrawers();
+            ratios.apply(buffers, report);
             // After the drawers: a drawer's rule is one of the things that set the plan.
             targets();
             reportUnusedStorages();
@@ -661,6 +662,7 @@ public final class FfConverter {
                 return;
             }
             final List<int[]> stops = stops(e);
+            if (buffer) ratios.connected(e, card.node().id, port, drawerFeeds);
             if (buffer && drawerFeeds) d.taker(card.node(), port, describe(card.node(), false).get(port), stops);
             else d.link(card.node(), port, describe(card.node(), !drawerFeeds).get(port), stops);
         }
@@ -1066,7 +1068,7 @@ public final class FfConverter {
                 final PendingDrawer d = entry.getValue();
                 final Set<UUID> before = ids();
                 try {
-                    makeDrawer(d);
+                    makeDrawer(entry.getKey(), d);
                 } finally {
                     // A hatch's drawer is its card's (hatch:<card>:<fluid>).
                     final String key = entry.getKey();
@@ -1082,20 +1084,21 @@ public final class FfConverter {
             return key;
         }
 
-        void makeDrawer(final PendingDrawer d) {
+        void makeDrawer(final String id, final PendingDrawer d) {
             {
                 if (d.links.isEmpty() && d.takers.isEmpty()) {
                     report.add(Kind.DROPPED, d.subject, "a drawer with no wires left in GTNH Planner; left out");
                     return;
                 }
                 if (d.kind == Drawer.Kind.BUFFER) {
-                    makeBuffer(d);
+                    buffers.put(id, makeBuffer(d));
                     return;
                 }
                 final PortInfo first = d.infos.getFirst();
                 if (d.dial != null && makeCustomRate(d, first)) return;
                 final Drawer drawer = new Drawer(d.kind, first.key());
-                drawer.setLabel(d.label != null && !d.label.isEmpty() ? d.label : first.label());
+                drawer.setLabel(first.label());
+                if (d.label != null && !d.label.equals(first.label())) drawer.rename(d.label);
                 drawer.setX(d.x);
                 drawer.setY(d.y);
                 drawer.setTarget(d.target.rule(), d.target.rate());
@@ -1117,16 +1120,18 @@ public final class FfConverter {
          * A buffer: made a product, its makers linked, then its users, so it is a buffer when it has both and the end
          * it still is when a side found no port ({@link Graph#linkDrawerPort}).
          */
-        void makeBuffer(final PendingDrawer d) {
+        Drawer makeBuffer(final PendingDrawer d) {
             final PortInfo first = d.infos.getFirst();
             final Drawer drawer = new Drawer(Drawer.Kind.PRODUCT, first.key());
-            drawer.setLabel(d.label != null && !d.label.isEmpty() ? d.label : first.label());
+            drawer.setLabel(first.label());
+            if (d.label != null && !d.label.equals(first.label())) drawer.rename(d.label);
             drawer.setX(d.x);
             drawer.setY(d.y);
             drawer.setTarget(d.target.rule(), d.target.rate());
             graph.addDrawer(drawer);
             for (final Drawer.Link link : d.links) graph.linkDrawerPort(drawer.getId(), link, false);
             for (final Drawer.Link link : d.takers) graph.linkDrawerPort(drawer.getId(), link, true);
+            return drawer;
         }
 
         /**

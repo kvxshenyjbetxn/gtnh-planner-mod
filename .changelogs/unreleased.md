@@ -1,5 +1,9 @@
 ## New
 
+- Right-click any drawer to rename it. Clear its name to show the resource name again.
+
+- Click Split beside Set on a branching buffer to adjust weights and retention with the mouse wheel. Hover over the buffer to see how much each branch carries.
+
 - Pick a Molecular Assembler or an Ender IO Crafter for crafting recipes.
 - Smelt in a Steam Oven, a Cinder Furnace or either Galacticraft furnace. Set the batch size or nearby cinder logs on the card.
 
@@ -12,6 +16,8 @@
 - Select your machines and choose Add to a task. Pick a board and use Add missing machines to skip anything already on it.
 
 ## Better
+
+- AUTO recalculates large buffers faster when the connected machines have a single possible set of rates.
 
 - Thaumcraft lines keep essentia, stored vis and network vis separate. An unwired aspect drawer lets you pick which one it holds.
 - Hover the Large Fluid Extractor's power settings to see the glass your hatches need.

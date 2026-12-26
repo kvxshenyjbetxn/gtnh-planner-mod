@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * A drawer on the board: one resource crossing the plan's boundary, with what the player wants of
  * it. A {@link Kind#SOURCE} supplies node inputs (Oil, Water, a dust from the ME system); a
@@ -93,27 +95,30 @@ public class Drawer extends GraphData {
 
     /**
      * One node port the drawer is attached to. The direction is the drawer's: a source's links are
-     * input ports, every other kind's are output ports. Immutable; equal by value. Its wire's steering dots
-     * ({@link #waypoints()}) go with it but are not part of what it is: two links to one port are equal however
-     * they are steered.
+     * input ports, every other kind's are output ports. Its weight and steering dots belong to the wire.
+     * Equality identifies the port so that editing either setting can never create a second connection.
      */
     public static final class Link {
 
         private final UUID nodeId;
         private final int portIndex;
         /** The dots steering the link's wire ({@link Waypoints}); null for none, so a save leaves it out. */
-        @org.jetbrains.annotations.Nullable
+        @Nullable
         private final List<int[]> waypoints;
+        /** A missing weight leaves this branch at the default. Zero explicitly closes it. */
+        @Nullable
+        private final Double weight;
 
         public Link(final UUID nodeId, final int portIndex) {
-            this(nodeId, portIndex, null);
+            this(nodeId, portIndex, null, null);
         }
 
-        private Link(final UUID nodeId, final int portIndex,
-            @org.jetbrains.annotations.Nullable final List<int[]> waypoints) {
+        private Link(final UUID nodeId, final int portIndex, @Nullable final List<int[]> waypoints,
+            @Nullable final Double weight) {
             this.nodeId = Objects.requireNonNull(nodeId, "nodeId");
             this.portIndex = portIndex;
             this.waypoints = waypoints;
+            this.weight = weight;
         }
 
         public UUID nodeId() {
@@ -124,6 +129,16 @@ public class Drawer extends GraphData {
             return portIndex;
         }
 
+        @Nullable
+        public Double weight() {
+            return weight;
+        }
+
+        public Link withWeight(@Nullable final Double value) {
+            final Double clean = value != null && Double.isFinite(value) && value >= 0 ? value : null;
+            return Objects.equals(weight, clean) ? this : new Link(nodeId, portIndex, waypoints, clean);
+        }
+
         /** The dots steering its wire, in order; empty for none. */
         public List<int[]> waypoints() {
             return waypoints == null ? List.of() : Collections.unmodifiableList(waypoints);
@@ -132,12 +147,12 @@ public class Drawer extends GraphData {
         /** The same link steered through {@code points} instead. */
         public Link withWaypoints(final List<int[]> points) {
             final List<int[]> clean = Waypoints.clean(points);
-            return new Link(nodeId, portIndex, clean.isEmpty() ? null : new ArrayList<>(clean));
+            return new Link(nodeId, portIndex, clean.isEmpty() ? null : new ArrayList<>(clean), weight);
         }
 
         /** As a hand-edited save may have it, its dots made plain (a malformed one left out). */
         Link sanitized() {
-            return waypoints == null ? this : withWaypoints(waypoints);
+            return (waypoints == null ? this : withWaypoints(waypoints)).withWeight(weight);
         }
 
         @Override
@@ -162,6 +177,9 @@ public class Drawer extends GraphData {
     private Rule rule = Rule.ANY;
     /** Units per second (items/s, or L/s for fluids). Meaningless under {@link Rule#ANY}. */
     private double rate;
+    /** Percentage kept at the buffer before division. Omitted from ordinary saves. */
+    @Nullable
+    private Double retainedPercent;
     private List<Link> links = new ArrayList<>();
     /** A buffer's users: the input ports it feeds. Empty for every other kind. */
     private List<Link> takers = new ArrayList<>();
@@ -169,8 +187,11 @@ public class Drawer extends GraphData {
     private String resourceKey = "";
     /** The resource's display name as last resolved by the client, for when it cannot resolve. */
     private String label = "";
+    /** A player or plan's name, kept apart from the resource name so clearing it is reversible. */
+    @Nullable
+    private String customName;
     /** The board group it is in ({@link BoardGroup}), or null. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private UUID group;
 
     /** A product drawer with no resource, no links and no rule; also Gson's constructor. */
@@ -210,7 +231,10 @@ public class Drawer extends GraphData {
     public void setKind(final Kind kind) {
         Objects.requireNonNull(kind, "kind");
         if (kind.linksInputs() != this.kind.linksInputs()) links.clear();
-        if (kind != Kind.BUFFER) takers.clear();
+        if (kind != Kind.BUFFER) {
+            takers.clear();
+            clearSplit();
+        }
         this.kind = kind;
         byproductToProduct();
     }
@@ -218,6 +242,37 @@ public class Drawer extends GraphData {
     /** A buffer's users, read-only: the input ports it feeds. */
     public List<Link> getTakers() {
         return Collections.unmodifiableList(takers);
+    }
+
+    public double getRetainedPercent() {
+        return retainedPercent == null ? 0 : retainedPercent;
+    }
+
+    public void setRetainedPercent(final double percent) {
+        retainedPercent = isBuffer() && Double.isFinite(percent) && percent > 0 ? Math.min(100, percent) : null;
+    }
+
+    /** The side is the port's side on its machine. Inputs draw from this buffer. */
+    public boolean weighted(final boolean input) {
+        if (!isBuffer()) return false;
+        for (final Link link : input ? takers : links) if (link.weight() != null) return true;
+        return false;
+    }
+
+    /** Find the attached port again, so reordering or removing a link while editing never affects a neighbor. */
+    public void setWeight(final Link link, final boolean input, @Nullable final Double weight) {
+        if (!isBuffer()) return;
+        final List<Link> side = input ? takers : links;
+        final int at = side.indexOf(link);
+        if (at >= 0) side.set(
+            at,
+            side.get(at)
+                .withWeight(weight));
+    }
+
+    /** Apply both sides together. Moving the last link on one side must not briefly dismantle a buffer. */
+    public void remapPorts(final UUID node, final int[] inputs, final int[] outputs) {
+        remapPorts(java.util.Map.of(node, new PortLayout.Remap(inputs, outputs)));
     }
 
     void remapPorts(final java.util.Map<UUID, PortLayout.Remap> layouts) {
@@ -231,7 +286,7 @@ public class Drawer extends GraphData {
         side.replaceAll(l -> {
             final int at = PortLayout.index(layouts, l.nodeId(), input, l.portIndex());
             if (at == l.portIndex()) return l;
-            return at < 0 ? null : new Link(l.nodeId(), at).withWaypoints(l.waypoints());
+            return at < 0 ? null : new Link(l.nodeId(), at, l.waypoints, l.weight);
         });
         return side.removeIf(Objects::isNull);
     }
@@ -244,20 +299,24 @@ public class Drawer extends GraphData {
      */
     public boolean addPort(final Link link, final boolean input) {
         Objects.requireNonNull(link, "link");
-        if (kind == Kind.BUFFER) {
-            final List<Link> side = input ? takers : links;
-            if (side.contains(link)) return false;
-            side.add(link);
-            return true;
+        if (!isBuffer()) {
+            if (kind.linksInputs() == input) return addLink(link);
+            if (kind == Kind.TRASH) return false;
+            if (kind == Kind.SOURCE) {
+                takers = links;
+                links = new ArrayList<>();
+            }
+            kind = Kind.BUFFER;
         }
-        if (kind.linksInputs() == input) return addLink(link);
-        if (kind == Kind.TRASH) return false;
-        if (kind == Kind.SOURCE) {
-            takers = new ArrayList<>(links);
-            links = new ArrayList<>();
-        }
-        kind = Kind.BUFFER;
-        (input ? takers : links).add(link);
+        return input ? attach(takers, links, link) : addLink(link);
+    }
+
+    private static boolean attach(final List<Link> side, final List<Link> opposite, final Link link) {
+        if (side.contains(link)) return false;
+        // The same port number can occur on both sides. Keep two wire objects even if a caller reused a link.
+        for (final Link other : opposite)
+            if (other == link) return side.add(new Link(link.nodeId, link.portIndex, link.waypoints, link.weight));
+        side.add(link);
         return true;
     }
 
@@ -273,14 +332,21 @@ public class Drawer extends GraphData {
     }
 
     /** A buffer missing a side becomes the end it still is: no users, a product; no makers, a source. */
-    private void settleBuffer() {
+    public void settleBuffer() {
         if (kind != Kind.BUFFER) return;
         if (takers.isEmpty()) kind = Kind.PRODUCT;
         else if (links.isEmpty()) {
             kind = Kind.SOURCE;
             links = takers;
             takers = new ArrayList<>();
-        }
+        } else return;
+        clearSplit();
+    }
+
+    /** After losing a side, the surviving wires still belong to the end drawer, but its split no longer applies. */
+    private void clearSplit() {
+        retainedPercent = null;
+        links.replaceAll(link -> link.withWeight(null));
     }
 
     /** A byproduct (an older save's, a plan's) is a product with no rule. */
@@ -321,13 +387,11 @@ public class Drawer extends GraphData {
     /** Adds a link unless it is already there; true when it was added. */
     public boolean addLink(final Link link) {
         Objects.requireNonNull(link, "link");
-        if (links.contains(link)) return false;
-        links.add(link);
-        return true;
+        return attach(links, takers, link);
     }
 
     public boolean removeLink(final Link link) {
-        return links.remove(link);
+        return removePort(link, kind.linksInputs());
     }
 
     /**
@@ -369,17 +433,30 @@ public class Drawer extends GraphData {
         this.resourceKey = Objects.requireNonNull(resourceKey, "resourceKey");
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public UUID getGroup() {
         return group;
     }
 
-    public void setGroup(@org.jetbrains.annotations.Nullable final UUID group) {
+    public void setGroup(@Nullable final UUID group) {
         this.group = group;
     }
 
     public String getLabel() {
-        return label;
+        return hasCustomName() ? customName : label;
+    }
+
+    public boolean hasCustomName() {
+        return customName != null && !customName.isBlank();
+    }
+
+    public void rename(final String name) {
+        customName = name.isBlank() ? null : name.strip();
+    }
+
+    public void copyNameFrom(final Drawer source) {
+        label = source.label;
+        customName = source.customName;
     }
 
     public void setLabel(final String label) {
@@ -426,8 +503,10 @@ public class Drawer extends GraphData {
             }
         }
         takers = cleanTakers;
-        if (kind == Kind.BUFFER && links.isEmpty() && takers.isEmpty()) kind = Kind.PRODUCT;
-        else settleBuffer();
+        if (isBuffer()) {
+            setRetainedPercent(getRetainedPercent());
+            settleBuffer();
+        } else clearSplit();
     }
 
     /** Whether this drawer holds the port, given its own direction. */
@@ -453,7 +532,11 @@ public class Drawer extends GraphData {
 
     /** Whether a link is one of a buffer's users (an input it feeds) rather than on its kind's side. */
     public boolean isTaker(final Link link) {
-        return takers.contains(link);
+        if (!takers.contains(link)) return false;
+        // A machine can make and consume the same item at the same port number. A held maker wire still
+        // identifies its own side. Detached lookups (e.g. an ingredient change) ask about the input.
+        for (final Link maker : links) if (maker == link) return false;
+        return true;
     }
 
     /** The side of the card a held link is on: true for an input (a source's links, a buffer's takers). */

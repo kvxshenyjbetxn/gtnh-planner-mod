@@ -30,6 +30,12 @@ public final class SolveContext {
         .of(SolverMessage.PIN_COUNT, SolverMessage.PIN_TARGET, SolverMessage.PIN_EXTENT);
 
     public final ModelData model;
+    final BufferSplits splits;
+
+    public boolean hasBufferShares() {
+        return splits.hasShares();
+    }
+
     public final Heuristics heuristics;
     /** Whether a newer edit has made this solve's answer worthless; every model asks before it runs. */
     private final BooleanSupplier stop;
@@ -136,7 +142,14 @@ public final class SolveContext {
     SolveContext(final SolveInput input, final Heuristics heuristics, final BooleanSupplier stop,
         final Map<UUID, Double> extraExtentPins, final Set<Pin> pins, final boolean bindsExternals,
         final Profiler profiler) {
-        this.model = new ModelData(input, heuristics);
+        this(input, heuristics, stop, extraExtentPins, pins, bindsExternals, profiler, Set.of());
+    }
+
+    SolveContext(final SolveInput input, final Heuristics heuristics, final BooleanSupplier stop,
+        final Map<UUID, Double> extraExtentPins, final Set<Pin> pins, final boolean bindsExternals,
+        final Profiler profiler, Set<UUID> compact) {
+        this.model = new ModelData(input, heuristics, compact);
+        this.splits = new BufferSplits(input, model);
         this.heuristics = heuristics;
         this.stop = stop;
         this.pins = Set.copyOf(pins);
@@ -511,6 +524,14 @@ public final class SolveContext {
         for (final double ext : externals) {
             if (ext < floor) return "negative external " + ext;
         }
+        if (!splits.valid(flows, heuristics.numerics().validateTol)) return "buffer split";
+        for (final ModelData.BufferBalance balance : model.bufferBalances) {
+            double made = 0, taken = 0;
+            for (final int e : balance.makers()) made += flows[e];
+            for (final int e : balance.takers()) taken += flows[e];
+            if (Math.abs(made - taken) > heuristics.numerics().validateTol * Math.max(1, made))
+                return "buffer residual " + (made - taken);
+        }
         for (int p = 0; p < model.connectedPorts.size(); p++) {
             final ModelData.ConnectedPort port = model.connectedPorts.get(p);
             double flowsSum = 0;
@@ -518,7 +539,9 @@ public final class SolveContext {
                 flowsSum += flows[e];
             }
             final double through = extents[port.machine()] * port.qtyPerCraft();
-            final double residual = flowsSum + externals[p] - through;
+            final double kept = splits.kept(p, through, flows);
+            if (kept < floor) return "negative retained flow " + kept;
+            final double residual = flowsSum + kept + externals[p] - through;
             // Relative to what the port carries: a simplex's rounding grows with the flows it moves, and a port moving
             // hundreds of thousands a second is not unbalanced by a millionth of an item.
             final double scale = Math.max(1.0, Math.max(port.qtyPerCraft(), Math.abs(through)));

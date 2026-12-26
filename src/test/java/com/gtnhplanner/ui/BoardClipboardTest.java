@@ -96,8 +96,17 @@ class BoardClipboardTest {
         pool.setExact(true);
         source.groups.put(pool.getId(), pool);
         final Drawer buffer = new Drawer(Drawer.Kind.BUFFER, "test");
-        buffer.addPort(new Drawer.Link(maker.id, 0).withWaypoints(List.of(new int[] { 15, 25 })), false);
-        buffer.addPort(new Drawer.Link(user.id, 0).withWaypoints(List.of(new int[] { 35, 45 })), true);
+        buffer.setLabel("Dust");
+        buffer.rename("West");
+        buffer.addPort(
+            new Drawer.Link(maker.id, 0).withWeight(3.0)
+                .withWaypoints(List.of(new int[] { 15, 25 })),
+            false);
+        buffer.addPort(
+            new Drawer.Link(user.id, 0).withWeight(0.0)
+                .withWaypoints(List.of(new int[] { 35, 45 })),
+            true);
+        buffer.setRetainedPercent(25);
         source.addDrawer(buffer);
         source.addEdge(new Edge(UUID.randomUUID(), maker.id, user.id, 2, 2));
         final BoardGroup inner = new BoardGroup(), outer = new BoardGroup();
@@ -108,6 +117,8 @@ class BoardClipboardTest {
         source.boardGroups.put(outer.getId(), outer);
         final BoardClipboard clip = new BoardClipboard(source, List.of(user.id, buffer.getId()));
         maker.machineConfig.setMachineCount(1);
+        buffer.setWeight(new Drawer.Link(user.id, 0), true, 1.0);
+        buffer.setRetainedPercent(50);
         for (final Graph target : List.of(source, new Graph("Destination"))) {
             final List<UUID> placed = clip.paste(target, 100, 200);
             assertEquals(5, placed.size());
@@ -120,6 +131,12 @@ class BoardClipboardTest {
                 .get(0),
                 out = b.getTakers()
                     .get(0);
+            assertEquals(3.0, in.weight());
+            assertEquals(0.0, out.weight());
+            assertEquals(25, b.getRetainedPercent());
+            assertEquals("West", b.getLabel());
+            b.rename("");
+            assertEquals("Dust", b.getLabel());
             assertArrayEquals(
                 new int[] { 115, 225 },
                 in.waypoints()
@@ -161,12 +178,18 @@ class BoardClipboardTest {
         new BoardClipboard(source, List.of(maker.id, buffer.getId())).paste(partial, 0, 0);
         assertTrue(partial.groups.isEmpty());
         assertTrue(partial.boardGroups.isEmpty());
+        final Drawer product = partial.getDrawers()
+            .iterator()
+            .next();
         assertTrue(
-            partial.getDrawers()
-                .iterator()
-                .next()
-                .getTakers()
+            product.getTakers()
                 .isEmpty());
+        assertEquals(Drawer.Kind.PRODUCT, product.getKind());
+        assertEquals(0, product.getRetainedPercent());
+        assertNull(
+            product.getLinks()
+                .get(0)
+                .weight());
         assertNull(
             partial.getNodes()
                 .iterator()

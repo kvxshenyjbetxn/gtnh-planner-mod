@@ -112,6 +112,7 @@ public final class SolveInputJson {
                     .name());
             j.addProperty("rate", d.rate());
             j.add("links", linksJson(d.links()));
+            if (d.retainedPercent() > 0) j.addProperty("retainedPercent", d.retainedPercent());
             // Only a buffer has takers; left out otherwise, so every dump from before buffers reads the same.
             if (!d.takers()
                 .isEmpty()) j.add("takers", linksJson(d.takers()));
@@ -230,7 +231,9 @@ public final class SolveInputJson {
                     j.get("rate")
                         .getAsDouble(),
                     links,
-                    takers));
+                    takers,
+                    j.has("retainedPercent") ? j.get("retainedPercent")
+                        .getAsDouble() : 0));
         }
         final Map<UUID, Double> pins = new LinkedHashMap<>();
         for (final Map.Entry<String, JsonElement> e : o.getAsJsonObject("extentPins")
@@ -342,6 +345,7 @@ public final class SolveInputJson {
                 l.nodeId()
                     .toString());
             link.addProperty("port", l.portIndex());
+            if (l.weight() != null) link.addProperty("weight", l.weight());
             links.add(link);
         }
         return links;
@@ -357,7 +361,9 @@ public final class SolveInputJson {
                         link.get("node")
                             .getAsString()),
                     link.get("port")
-                        .getAsInt()));
+                        .getAsInt()).withWeight(
+                            link.has("weight") ? link.get("weight")
+                                .getAsDouble() : null));
         }
         return links;
     }

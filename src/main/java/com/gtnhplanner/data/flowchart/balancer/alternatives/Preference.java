@@ -39,11 +39,11 @@ public record Preference(SolverMessage name, Measure measure, @Nullable Rank whe
     public static final List<Preference> ORDER = List.of(
         new Preference(SolverMessage.PREF_LEAST_BUYING, levels(true), Rank.BUYS_MORE, null),
         new Preference(SolverMessage.PREF_LEAST_SELLING, levels(false), Rank.SELLS_MORE, null),
-        new Preference(SolverMessage.PREF_LEAST_FLOW, (ctx, externals, flows) -> {
-            double total = 0;
-            for (final double f : flows) total += f;
-            return new double[] { total };
-        }, Rank.MOVES_MORE, Rank.MOVES_LESS));
+        new Preference(
+            SolverMessage.PREF_LEAST_FLOW,
+            (ctx, externals, flows) -> { return new double[] { ctx.model.totalFlow(flows) }; },
+            Rank.MOVES_MORE,
+            Rank.MOVES_LESS));
 
     /**
      * What is bought (or sold) at each of AUTO's levels of it ({@link Solver#levels}), in the order it settles them.

@@ -153,6 +153,15 @@ public final class UpTo {
      * no band.
      */
     public static Solver.Trades push(final SolveContext ctx, final Solver.Trades held) {
+        final Solver.Trades pushed = pushPools(ctx, held);
+        if (!ctx.splits.hasShares()) return pushed;
+        // Size the transfer before choosing its branches. Re-push under the chosen flow rates so ordinary
+        // pool fairness cannot overwrite an explicit split between two Up to cards.
+        final Solver.Trades split = ctx.splits.distribute(ctx, held, pushed);
+        return split == held ? pushed : pushPools(ctx, split);
+    }
+
+    static Solver.Trades pushPools(final SolveContext ctx, final Solver.Trades held) {
         final List<Integer> pools = keptUpTo(ctx);
         if (pools.isEmpty()) return held;
         final double tol = ctx.heuristics.numerics().pushTol;

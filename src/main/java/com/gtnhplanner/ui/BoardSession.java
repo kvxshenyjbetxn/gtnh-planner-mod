@@ -253,11 +253,19 @@ public final class BoardSession {
         return result;
     }
 
+    /** Show split settings beside their own solved rates only, even if a newer answer awaits the next tick. */
+    @Nullable
+    public DrawerReadout currentDrawerRates() {
+        if (lastResult == null || lastResult.version() != graph.solveVersion()) return null;
+        return result instanceof BalanceResult.Solved solved ? solved.drawers() : null;
+    }
+
     public int structure() {
         return structure;
     }
 
     private HoverScope hover = HoverScope.NONE;
+    private HoverScope bufferHover = HoverScope.NONE;
     private String railHoverKey;
     private HoverScope railHover = HoverScope.NONE;
 
@@ -266,6 +274,7 @@ public final class BoardSession {
      * overview, a resource everywhere it flows (that wins while set).
      */
     public HoverScope lit() {
+        if (bufferHover != HoverScope.NONE) return bufferHover;
         if (spareMenuLive()) return spareMenuScope;
         if (spareHover != null) return spareHoverScope;
         return railHoverKey != null ? railHover : hover;
@@ -281,6 +290,11 @@ public final class BoardSession {
 
     public void setHover(final HoverScope scope) {
         hover = scope == null ? HoverScope.NONE : scope;
+    }
+
+    /** Highlight the wire the player is assigning a weight to, even when several machines look alike. */
+    public void setBufferHover(final HoverScope scope) {
+        bufferHover = scope;
     }
 
     public Fmt.RateUnit rateUnit() {
@@ -1086,6 +1100,32 @@ public final class BoardSession {
             break;
         }
         addDrawer(source ? Drawer.Kind.SOURCE : Drawer.Kind.PRODUCT, key, label, x, y, true, perSecond);
+    }
+
+    /** Keep the port's actual name, including item data the resource key alone cannot reconstruct. */
+    public void renameDrawer(Drawer drawer, String text) {
+        if (graph == null || graph.getDrawer(drawer.getId()) != drawer) return;
+        String name = text.strip();
+        DrawerModel current = drawerModels.get(drawer.getId());
+        if (current == null || name.equals(current.label)) return;
+        editLayout(() -> {
+            for (Drawer.Held held : drawer.held()) {
+                Node node = graph.nodes.get(
+                    held.link()
+                        .nodeId());
+                if (node == null) continue;
+                List<Port<?>> ports = held.input() ? node.inputs : node.outputs;
+                int index = held.link()
+                    .portIndex();
+                if (index < 0 || index >= ports.size()) continue;
+                Port<?> port = ports.get(index);
+                if (!Resources.key(port)
+                    .equals(drawer.getResourceKey())) continue;
+                drawer.setLabel(port.getDisplayName());
+                break;
+            }
+            drawer.rename(name);
+        });
     }
 
     /** A new, unlinked drawer for a resource at a world point (from an NEI drag): it is wired by hand. */
@@ -2297,18 +2337,14 @@ public final class BoardSession {
                 else e.targetInputIndex = at;
             }
         }
-        for (final Drawer d : graph.getDrawers()) {
-            for (final Drawer.Held held : d.held()) {
-                final Drawer.Link link = held.link();
-                final boolean input = held.input();
-                if (!link.nodeId()
-                    .equals(node.id)) continue;
-                final int at = input ? moved(ins, nowIns, link.portIndex()) : moved(outs, nowOuts, link.portIndex());
-                if (at == link.portIndex()) continue;
-                graph.unlinkDrawerPort(d.getId(), link, input);
-                if (at >= 0) graph.linkDrawerPort(d.getId(), new Drawer.Link(node.id, at), input);
-            }
-        }
+        // Move both sides together. Unlinking even briefly can turn a buffer into an end drawer and erase its split.
+        final int[] inputs = ins.stream()
+            .mapToInt(nowIns::indexOf)
+            .toArray();
+        final int[] outputs = outs.stream()
+            .mapToInt(nowOuts::indexOf)
+            .toArray();
+        for (final Drawer d : graph.getDrawers()) d.remapPorts(node.id, inputs, outputs);
     }
 
     private static void followRates(final Map<Integer, Double> rates, final List<String> was, final List<String> now) {
@@ -3932,12 +3968,16 @@ public final class BoardSession {
                 // about what the player meant, not a problem with the plan, so it is not shown.
                 final SolverMessage m = note.message();
                 if (m == SolverMessage.OVERSHOOTS_TARGET) out.add(overshoot(note, cards));
-                else if (m == SolverMessage.DRAWER_NOT_CONNECTED)
-                    out.add(new Notice(Severity.WARN, tr("solve.unconnected", note.args()[0]), idsIn(note)));
-                else if (m == SolverMessage.DRAWER_WIRED_IGNORED)
-                    out.add(new Notice(Severity.WARN, tr("solve.wired", note.args()[0]), idsIn(note)));
-                else if (m == SolverMessage.CHOICE_NO_LONGER_FITS || m == SolverMessage.CHOICE_NEEDS_MORE_GATES)
+                else if (m == SolverMessage.DRAWER_NOT_CONNECTED || m == SolverMessage.DRAWER_WIRED_IGNORED) {
+                    DrawerModel drawer = drawerModels.get(note.args()[1]);
+                    Object label = drawer == null ? note.args()[0] : drawer.label;
+                    String text = m == SolverMessage.DRAWER_NOT_CONNECTED ? tr("solve.unconnected", label)
+                        : tr("solve.wired", label);
+                    out.add(new Notice(Severity.WARN, text, idsIn(note)));
+                } else if (m == SolverMessage.CHOICE_NO_LONGER_FITS || m == SolverMessage.CHOICE_NEEDS_MORE_GATES)
                     out.add(new Notice(Severity.WARN, tr("solve.choice"), List.of()));
+                else if (m == SolverMessage.BUFFER_SPLIT_FAILED)
+                    out.add(new Notice(Severity.WARN, render(note), List.of()));
                 else if (note.severity() == Severity.ERROR && m != SolverMessage.EMPTY_GRAPH) out.add(failure(note));
             }
         } else if (lastResult != null && lastResult.errorNote() != null) {

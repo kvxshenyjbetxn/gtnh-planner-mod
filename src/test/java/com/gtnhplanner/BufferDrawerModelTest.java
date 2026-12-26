@@ -2,6 +2,7 @@ package com.gtnhplanner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -24,6 +25,23 @@ class BufferDrawerModelTest {
 
     private static final UUID MAKER = UUID.nameUUIDFromBytes("maker".getBytes()),
         USER = UUID.nameUUIDFromBytes("user".getBytes()), OTHER = UUID.nameUUIDFromBytes("other".getBytes());
+
+    @Test
+    void customNamesSurviveSaveAndClearToTheResourceOnEveryKind() {
+        for (Kind kind : Kind.values()) {
+            Drawer d = new Drawer(kind, "item:dust");
+            d.setLabel("Dust");
+            d.rename("  West  ");
+            Drawer back = Serializer.readDrawer(
+                Serializer.GSON.toJsonTree(d, Drawer.class)
+                    .getAsJsonObject());
+            assertEquals("West", back.getLabel());
+            back.rename("   ");
+            assertEquals("Dust", back.getLabel());
+            assertFalse(back.hasCustomName());
+            assertEquals("item:dust", back.getResourceKey());
+        }
+    }
 
     @Test
     void aProductGivenAnInputIsABufferAndBackAgain() {
@@ -107,6 +125,144 @@ class BufferDrawerModelTest {
         assertEquals(List.of(new Link(USER, 1), new Link(OTHER, 0)), again.getTakers());
         assertEquals(Rule.AT_MOST, again.getRule());
         assertEquals(3, again.getRate(), 1e-9);
+        assertFalse(again.weighted(false));
+        assertFalse(again.weighted(true));
+        assertEquals(0, again.getRetainedPercent());
+    }
+
+    @Test
+    void weightsBelongToPortsOnTheirOwnSideAcrossSavesAndEdits() {
+        final Graph g = new Graph("Split");
+        final Drawer d = new Drawer(Kind.BUFFER, "item:dust");
+        final Link both = new Link(MAKER, 0), next = new Link(OTHER, 0);
+        d.addPort(both, false);
+        d.addPort(both, true);
+        assertFalse(
+            d.sideOf(
+                d.getLinks()
+                    .get(0)));
+        assertTrue(
+            d.sideOf(
+                d.getTakers()
+                    .get(0)));
+        d.addPort(next, true);
+        d.setWeight(both, false, 3.5);
+        d.setWeight(both, true, 0.0);
+        d.setRetainedPercent(25);
+        d.setWaypoints(both, true, List.of(new int[] { 15, 25 }));
+        g.addDrawer(d);
+
+        final Drawer copy = Serializer.decode(Serializer.encode(g))
+            .getDrawer(d.getId());
+        assertEquals(25, copy.getRetainedPercent());
+        assertTrue(copy.weighted(false));
+        assertTrue(copy.weighted(true));
+        assertFalse(
+            copy.sideOf(
+                copy.getLinks()
+                    .get(0)));
+        assertTrue(
+            copy.sideOf(
+                copy.getTakers()
+                    .get(0)));
+        assertTrue(copy.isTaker(new Link(MAKER, 0)));
+        assertEquals(
+            3.5,
+            copy.getLinks()
+                .get(0)
+                .weight());
+        assertEquals(
+            0.0,
+            copy.getTakers()
+                .get(0)
+                .weight());
+        assertNull(
+            copy.getTakers()
+                .get(1)
+                .weight());
+        assertFalse(copy.addPort(both.withWeight(2.0), true));
+        copy.setWeight(both, true, 2.0);
+        assertEquals(
+            1,
+            copy.getTakers()
+                .get(0)
+                .waypoints()
+                .size());
+        copy.removePort(both, true);
+        copy.setWeight(both, true, 4.0);
+        assertFalse(copy.weighted(true), "An edit to a deleted branch must not land on its neighbor");
+        copy.addPort(both, true);
+        assertNull(
+            copy.getTakers()
+                .get(1)
+                .weight());
+        copy.setWeight(next, true, 1.0);
+        copy.removePort(both, false);
+        assertEquals(Kind.SOURCE, copy.getKind());
+        assertNull(
+            copy.getLinks()
+                .get(0)
+                .weight());
+        assertEquals(0, copy.getRetainedPercent());
+    }
+
+    @Test
+    void invalidSharesInASaveDoNotCloseBranches() {
+        final Drawer d = new Drawer(Kind.BUFFER, "item:dust");
+        d.addPort(new Link(MAKER, 0), false);
+        d.addPort(new Link(USER, 0), true);
+        final var json = Serializer.GSON.toJsonTree(d, Drawer.class)
+            .getAsJsonObject();
+        json.addProperty("retainedPercent", 120);
+        json.getAsJsonArray("links")
+            .get(0)
+            .getAsJsonObject()
+            .addProperty("weight", -1);
+        json.getAsJsonArray("takers")
+            .get(0)
+            .getAsJsonObject()
+            .addProperty("weight", "NaN");
+        final Drawer copy = Serializer.readDrawer(json);
+        assertEquals(100, copy.getRetainedPercent());
+        assertNull(
+            copy.getLinks()
+                .get(0)
+                .weight());
+        assertNull(
+            copy.getTakers()
+                .get(0)
+                .weight());
+        copy.setRetainedPercent(Double.NaN);
+        assertEquals(0, copy.getRetainedPercent());
+    }
+
+    @Test
+    void remappingMovesTheWholeWireEvenWhenItIsTheLastOnItsSide() {
+        final Drawer d = new Drawer(Kind.BUFFER, "item:dust");
+        d.addPort(
+            new Link(MAKER, 1).withWaypoints(List.of(new int[] { 15, 25 }))
+                .withWeight(3.0),
+            false);
+        d.addPort(new Link(USER, 0).withWeight(0.0), true);
+        d.setRetainedPercent(20);
+        d.remapPorts(MAKER, new int[0], new int[] { -1, 0 });
+        assertEquals(Kind.BUFFER, d.getKind());
+        assertEquals(20, d.getRetainedPercent());
+        final Link moved = d.getLinks()
+            .get(0);
+        assertEquals(0, moved.portIndex());
+        assertEquals(3.0, moved.weight());
+        assertEquals(
+            1,
+            moved.waypoints()
+                .size());
+        d.remapPorts(USER, new int[] { -1 }, new int[0]);
+        assertEquals(Kind.PRODUCT, d.getKind());
+        assertNull(
+            d.getLinks()
+                .get(0)
+                .weight());
+        assertEquals(0, d.getRetainedPercent());
     }
 
     /** Cards for the delete tests, with the ids above. */

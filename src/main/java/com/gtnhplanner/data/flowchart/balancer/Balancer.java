@@ -128,6 +128,11 @@ public final class Balancer {
     }
 
     private static SolveContext ctxOf(final SolveInput input, final Profiler profiler, final BooleanSupplier stop) {
+        return ctxOf(input, profiler, stop, Set.of());
+    }
+
+    private static SolveContext ctxOf(final SolveInput input, final Profiler profiler, final BooleanSupplier stop,
+        Set<UUID> compact) {
         final BalanceMode mode = input.mode();
         return new SolveContext(
             input,
@@ -136,7 +141,8 @@ public final class Balancer {
             input.extentPins(),
             mode.pins(),
             mode == BalanceMode.AUTO,
-            profiler);
+            profiler,
+            compact);
     }
 
     // ── Alternatives ──
@@ -229,10 +235,10 @@ public final class Balancer {
      */
     public static Answer solveWithAlternatives(final SolveInput input, @Nullable final Cache cache,
         final BooleanSupplier stop) {
-        if (cache == null) return solveIslands(input, null, stop);
+        if (cache == null) return solveIslands(input, null, stop, Buffers.AUTO);
         boolean stopped = true;
         try {
-            final Answer answer = solveIslands(input, cache, stop);
+            final Answer answer = solveIslands(input, cache, stop, Buffers.AUTO);
             stopped = false;
             return answer;
         } finally {
@@ -240,17 +246,27 @@ public final class Balancer {
         }
     }
 
-    private static Answer solveIslands(final SolveInput input, @Nullable final Cache cache,
-        final BooleanSupplier stop) {
+    /** The two forced variants are for the parity suite and benchmark only. */
+    enum Buffers {
+        AUTO,
+        PAIRS,
+        LEGS
+    }
+
+    static Answer solveIslands(final SolveInput input, @Nullable final Cache cache,
+        final BooleanSupplier stop, Buffers buffers) {
         final long start = System.currentTimeMillis();
         final List<SolveInput> islands = Islands.of(input);
-        if (islands.size() == 1) return piece(input, cache, stop).answer();
-        final List<Piece> pieces = Parallel.map(islands, island -> piece(island, cache, stop));
+        if (islands.size() == 1) return piece(input, cache, stop, buffers).answer();
+        final List<Piece> pieces = Parallel.map(islands, island -> piece(island, cache, stop, buffers));
         boolean anySolved = false;
         for (final Piece p : pieces) anySolved |= p.answer() instanceof Answer.Solved;
-        if (!anySolved) return piece(input, null, stop).answer();
+        if (!anySolved) return piece(input, null, stop, buffers).answer();
 
-        final SolveContext whole = ctxOf(input, Profiler.disabled());
+        // Reproduce the exact flow IDs of each island, including cached ones.
+        final Set<UUID> compact = new HashSet<>();
+        for (Piece p : pieces) compact.addAll(p.ctx().model.bufferLegs.keySet());
+        final SolveContext whole = ctxOf(input, Profiler.disabled(), stop, compact);
         final ModelData model = whole.model;
         final double[] extents = new double[model.machines.size()];
         final double[] flows = new double[model.edges.size()];
@@ -324,6 +340,8 @@ public final class Balancer {
                 solved.solution()
                     .upToLoops());
         }
+        if (buffers == Buffers.AUTO && !compact.isEmpty() && !BufferFastPath.safeScale(whole, extents, flows, externals))
+            return solveIslands(input, null, stop, Buffers.PAIRS);
         whole.commit(StageOutcome.of(whole, extents, flows, externals, support, false));
         // Each option keeps its island's key: a stored choice applies to the islands its anchors sit on (Islands).
         final List<Alternative> planOptions = new ArrayList<>(options);
@@ -364,11 +382,12 @@ public final class Balancer {
     }
 
     /** An island's answer, from {@code cache} when it holds the island, else solved and kept there. */
-    private static Piece piece(final SolveInput island, @Nullable final Cache cache, final BooleanSupplier stop) {
-        if (cache == null) return solvePiece(island, stop);
+    private static Piece piece(final SolveInput island, @Nullable final Cache cache, final BooleanSupplier stop,
+        Buffers buffers) {
+        if (cache == null) return solvePiece(island, stop, buffers);
         final Piece kept = cache.get(island);
         if (kept != null) return kept;
-        final Piece solved = solvePiece(island, stop);
+        final Piece solved = solvePiece(island, stop, buffers);
         cache.put(island, solved);
         return solved;
     }
@@ -422,11 +441,17 @@ public final class Balancer {
         }
     }
 
-    private static Piece solvePiece(final SolveInput input, final BooleanSupplier stop) {
+    static Piece solvePiece(final SolveInput input, final BooleanSupplier stop, Buffers buffers) {
         final BalanceMode mode = input.mode();
-        final Supplier<SolveContext> fresh = () -> ctxOf(input, Profiler.disabled(), stop);
-        final SolveContext first = fresh.get();
         final long start = System.currentTimeMillis();
+        Set<UUID> compact = buffers == Buffers.LEGS ? BufferFastPath.ids(input) : Set.of();
+        final Supplier<SolveContext> fresh = () -> ctxOf(input, Profiler.disabled(), stop, compact);
+        SolveContext fast = null;
+        if (buffers == Buffers.AUTO && BufferFastPath.candidate(input)) {
+            SolveContext trial = ctxOf(input, Profiler.disabled(), stop, BufferFastPath.ids(input));
+            if (BufferFastPath.solve(trial)) fast = trial;
+        }
+        final SolveContext first = fast == null ? fresh.get() : fast;
         if (first.model.machines.isEmpty()) {
             return new Piece(first, new Answer.Failed(SolverMessage.EMPTY_GRAPH.toNote()));
         }

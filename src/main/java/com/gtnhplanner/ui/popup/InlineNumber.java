@@ -154,16 +154,23 @@ public final class InlineNumber {
     public void drawBox(final float x, final float y, final float w, final float h, final float textY) {
         Hyb.rect(x, y, w, h, Hyb.GOLD);
         Hyb.rect(x + 1, y + 1, w - 2, h - 2, 0xFF15171C);
-        final String shown = draft;
+        // Keep the caret in view even in a buffer's short rate field beside the split button.
+        int start = 0, end = draft.length();
+        if (Hyb.width(draft) > w - 4) {
+            start = end = caret;
+            while (start > 0 && Hyb.width(draft.substring(start - 1, end)) <= w - 4) start--;
+            while (end < draft.length() && Hyb.width(draft.substring(start, end + 1)) <= w - 4) end++;
+        }
+        final String shown = draft.substring(start, end);
         final float tw = Hyb.width(shown), tx = x + Math.max(2, (w - tw) / 2f);
-        final int a = Math.min(caret, anchor), b = Math.max(caret, anchor);
+        final int a = Math.max(start, Math.min(caret, anchor)), b = Math.min(end, Math.max(caret, anchor));
         if (a != b) {
-            final float sx = tx + Hyb.width(shown.substring(0, a)), ex = tx + Hyb.width(shown.substring(0, b));
+            final float sx = tx + Hyb.width(draft.substring(start, a)), ex = tx + Hyb.width(draft.substring(start, b));
             Hyb.rect(sx, y + 2, ex - sx, h - 4, 0xFF35507A);
         }
         Hyb.text(shown, tx, textY, Hyb.INK);
         if ((System.currentTimeMillis() - since) % 1000 < 600) {
-            final float cx = tx + Hyb.width(shown.substring(0, caret));
+            final float cx = tx + Hyb.width(draft.substring(start, caret));
             Hyb.rect(cx, y + 2, 1, h - 4, Hyb.INK);
         }
     }

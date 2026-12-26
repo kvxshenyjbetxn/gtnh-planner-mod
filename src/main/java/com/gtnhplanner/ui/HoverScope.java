@@ -38,8 +38,8 @@ public final class HoverScope {
         return node + (output ? ":o:" : ":i:") + index;
     }
 
-    private static String link(final UUID drawer, final UUID node, final int index) {
-        return drawer + ":" + node + ":" + index;
+    private static String link(final UUID drawer, final UUID node, final int index, final boolean input) {
+        return drawer + ":" + port(node, !input, index);
     }
 
     /** A port: it, every wire on it, and the port or drawer at each wire's far end. */
@@ -58,7 +58,7 @@ public final class HoverScope {
         for (final Drawer d : graph.getDrawers()) {
             if (!d.holds(node, index, !output)) continue;
             s.drawers.add(d.getId());
-            s.links.add(link(d.getId(), node, index));
+            s.links.add(link(d.getId(), node, index, !output));
         }
         return s;
     }
@@ -86,7 +86,8 @@ public final class HoverScope {
                     h.link()
                         .nodeId(),
                     h.link()
-                        .portIndex()));
+                        .portIndex(),
+                    h.input()));
             s.ports.add(
                 port(
                     h.link()
@@ -111,8 +112,9 @@ public final class HoverScope {
     public static HoverScope ofLink(final Drawer d, final Drawer.Link l) {
         final HoverScope s = new HoverScope(null);
         s.drawers.add(d.getId());
-        s.links.add(link(d.getId(), l.nodeId(), l.portIndex()));
-        s.ports.add(port(l.nodeId(), !d.sideOf(l), l.portIndex()));
+        final boolean input = d.sideOf(l);
+        s.links.add(link(d.getId(), l.nodeId(), l.portIndex(), input));
+        s.ports.add(port(l.nodeId(), !input, l.portIndex()));
         return s;
     }
 
@@ -134,6 +136,8 @@ public final class HoverScope {
         final String key) {
         if (resource != null) return resource.equals(key);
         if (edge != null) return edges.contains(edge.id);
-        return drawer != null && link != null && links.contains(link(drawer.getId(), link.nodeId(), link.portIndex()));
+        return drawer != null && link != null
+            && !links.isEmpty()
+            && links.contains(link(drawer.getId(), link.nodeId(), link.portIndex(), drawer.sideOf(link)));
     }
 }

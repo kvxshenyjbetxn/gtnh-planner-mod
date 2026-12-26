@@ -315,16 +315,18 @@ public final class UpToRead {
     }
 
     /** A pool's first output on a wire network (machine, then port order), as its per-machine rate; 0 when none. */
-    private static double rateInto(final SolveContext ctx, final int pool, final int network) {
+    private static double rateInto(final SolveContext ctx, final int pool, final int taker) {
         final ModelData model = ctx.model;
+        final int network = model.portComponent[taker];
         for (final int m : model.pools.get(pool)
             .machines()) {
             final ModelData.Machine md = model.machines.get(m);
             for (int i = 0; i < md.outQty.length; i++) {
                 final Integer o = model.portLookup.get(ModelData.portKey(m, i, false));
-                if (o == null || model.portComponent[o] != network) continue;
+                if (o == null || model.portComponent[o] != network || ctx.splits.blocked(model.connectedPorts.get(o)))
+                    continue;
                 final double rate = model.connectedPorts.get(o)
-                    .qtyPerCraft() / ctx.countOf(m, 1);
+                    .qtyPerCraft() * ctx.splits.deliveredFraction(model, o, taker) / ctx.countOf(m, 1);
                 if (rate > 0) return rate;
             }
         }
@@ -343,7 +345,7 @@ public final class UpToRead {
         for (final int[] sp : starved) {
             final int s = sp[0], port = sp[1];
             if (s == pool) continue;
-            final double rate = rateInto(ctx, pool, model.portComponent[port]);
+            final double rate = rateInto(ctx, pool, port);
             if (!(rate > 0)) continue;
             final ModelData.ConnectedPort taker = model.connectedPorts.get(port);
             final double now = extents[taker.machine()] * taker.qtyPerCraft();
@@ -371,6 +373,7 @@ public final class UpToRead {
                 .add(p);
         }
         final Set<Integer> reached = new HashSet<>();
+        final Set<Integer> visitedBuffers = new HashSet<>();
         final List<Integer> queue = new ArrayList<>(
             model.pools.get(pool)
                 .machines());
@@ -379,11 +382,23 @@ public final class UpToRead {
             for (final int p : outputs.get(m)) {
                 for (final int e : model.connectedPorts.get(p)
                     .edges()) {
-                    final int taker = model.connectedPorts.get(
-                        model.edges.get(e)
-                            .dstPort())
-                        .machine();
-                    if (reached.add(taker)) queue.add(taker);
+                    if (ctx.splits.closed(e)) continue;
+                    final int dst = model.edges.get(e)
+                        .dstPort();
+                    if (dst >= 0) {
+                        final int taker = model.connectedPorts.get(dst)
+                            .machine();
+                        if (reached.add(taker)) queue.add(taker);
+                    } else if (visitedBuffers.add(dst)) {
+                        for (final int leg : model.bufferBalances.get(~dst)
+                            .takers()) {
+                            final int taker = model.connectedPorts.get(
+                                model.edges.get(leg)
+                                    .dstPort())
+                                .machine();
+                            if (reached.add(taker)) queue.add(taker);
+                        }
+                    }
                 }
             }
         }
@@ -453,7 +468,12 @@ public final class UpToRead {
         ctx.droppedPools.add(pool);
         final Handles h;
         try {
-            h = Solver.tradeModel(ctx, trades.withFloors(List.of()));
+            // An expanded producer changes the split budget. Keep zero weights and retention in the
+            // underlying model, but release the absolute rates fixed at the original capacity.
+            h = Solver.tradeModel(
+                ctx,
+                trades.withFloors(List.of())
+                    .withSplits(List.of()));
         } finally {
             ctx.droppedPools.remove(pool);
         }
@@ -500,18 +520,21 @@ public final class UpToRead {
             .machines()) {
             for (int o = 0; o < model.connectedPorts.size(); o++) {
                 final ModelData.ConnectedPort out = model.connectedPorts.get(o);
-                if (out.machine() != m || out.input()) continue;
+                if (out.machine() != m || out.input() || ctx.splits.blocked(out)) continue;
                 final double perMachine = out.qtyPerCraft() / ctx.countOf(m, 1);
                 if (!(perMachine > 0)) continue;
                 final int network = model.portComponent[o];
                 for (int q = 0; q < model.connectedPorts.size(); q++) {
                     final ModelData.ConnectedPort port = model.connectedPorts.get(q);
                     if (!port.input() || model.portComponent[q] != network
+                        || ctx.splits.blocked(port)
                         || counted.contains(q)
                         || ctx.drawnPorts.contains(q)) continue;
                     if (!isExact(ctx, port.machine()) || !(point.externals[q] > dust)) continue;
+                    double delivered = perMachine * ctx.splits.deliveredFraction(model, o, q);
+                    if (!(delivered > 0)) continue;
                     counted.add(q);
-                    demand += point.externals[q] / perMachine;
+                    demand += point.externals[q] / delivered;
                 }
             }
         }
@@ -602,7 +625,7 @@ public final class UpToRead {
                 final PortRef ref = new PortRef(md.spec.id(), i, input);
                 final Integer port = model.portLookup.get(ModelData.portKey(m, i, input));
                 if (port != null) {
-                    feeds.add(new Feed(ref, port, List.of()));
+                    if (!ctx.splits.blocked(model.connectedPorts.get(port))) feeds.add(new Feed(ref, port, List.of()));
                     continue;
                 }
                 final List<Integer> drawers = new ArrayList<>();
@@ -737,7 +760,10 @@ public final class UpToRead {
             boolean makes = false;
             for (int p = 0; p < model.connectedPorts.size() && !makes; p++) {
                 final ModelData.ConnectedPort cp = model.connectedPorts.get(p);
-                makes = !cp.input() && members.contains(cp.machine()) && model.portComponent[p] == network;
+                makes = !cp.input() && members.contains(cp.machine())
+                    && model.portComponent[p] == network
+                    && !ctx.splits.blocked(cp)
+                    && ctx.splits.deliveredFraction(model, p, port) > 0;
             }
             if (makes) out.add(r.node);
         }
