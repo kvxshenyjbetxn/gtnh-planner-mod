@@ -19,6 +19,7 @@ import com.gtnhplanner.client.IngredientColors;
 import com.gtnhplanner.client.PlannerColors;
 import com.gtnhplanner.data.properties.AspectItems;
 import com.gtnhplanner.data.properties.PropertyProvider;
+import com.gtnhplanner.data.properties.ReagentItems;
 import com.gtnhplanner.data.properties.RecipeProperty;
 import com.gtnhplanner.data.properties.ResourceProperty;
 import com.gtnhplanner.data.provider.DefaultProvider;
@@ -109,6 +110,8 @@ public final class RecipePropertyAPI {
         .build();
 
     public static String itemKey(final ItemStack stack) {
+        final String reagent = ReagentItems.key(stack);
+        if (reagent != null) return reagent;
         final String aspect = AspectItems.key(stack);
         return aspect != null ? aspect
             : "item:" + net.minecraft.item.Item.itemRegistry.getNameForObject(stack.getItem())
@@ -118,6 +121,9 @@ public final class RecipePropertyAPI {
 
     private static boolean itemsMatch(final ItemStack a, final ItemStack b) {
         if (a.getItem() == null || b.getItem() == null) return false;
+        final String reagent = ReagentItems.key(a);
+        if (reagent != null) return reagent.equals(ReagentItems.key(b));
+        if (ReagentItems.key(b) != null) return false;
         if (AspectItems.isToken(a) || AspectItems.isToken(b)) {
             final String key = AspectItems.key(a);
             return key != null && key.equals(AspectItems.key(b));

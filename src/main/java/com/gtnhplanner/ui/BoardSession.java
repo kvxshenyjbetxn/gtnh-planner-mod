@@ -3879,7 +3879,7 @@ public final class BoardSession {
 
     public void exportNotice(String success) {
         final var losses = com.gtnhplanner.library.PlanExport
-            .aspectLosses(graph, com.gtnhplanner.library.ExportWorld.world(id -> null));
+            .resourceLosses(graph, com.gtnhplanner.library.ExportWorld.world(id -> null));
         if (losses.isEmpty()) flash(Severity.INFO, success);
         else flash(
             Severity.WARN,

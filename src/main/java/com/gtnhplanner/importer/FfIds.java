@@ -105,6 +105,7 @@ public final class FfIds {
     public static String toKey(final String kind, final String id) {
         final String n = normalize(id);
         if ("fluid".equals(kind)) return "fluid:" + n;
+        if (n.startsWith(com.gtnhplanner.data.properties.ReagentItems.PREFIX)) return n;
         if (n.startsWith(ASPECT_PREFIX)) return "aspect:" + n.substring(ASPECT_PREFIX.length());
         final int at = metaAt(n);
         return at < 0 ? "item:" + n + ":0" : "item:" + n.substring(0, at) + ":" + n.substring(at + 1);

@@ -147,5 +147,6 @@ dependencies {
     // ARI's cached rows in the isolated Forge test registry.
     testImplementation(rfg.deobf("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev"))
     testImplementation(packMod('AspectRecipeIndex')) { transitive = false }
+    testImplementation(packMod('BloodMagic')) { transitive = false }
     testRuntimeOnly("net.glease:tc4recipelib:1.5.37:dev") { transitive = false }
 }

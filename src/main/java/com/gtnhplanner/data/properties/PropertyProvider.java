@@ -22,6 +22,7 @@ public interface PropertyProvider {
 
     enum SlotRole {
         INPUT,
+        RETAINED,
         OUTPUT,
         DISPLAY
     }
@@ -61,10 +62,18 @@ public interface PropertyProvider {
             if (slot == null || slot.item == null || display.test(slot.item)) continue;
             switch (otherSlot(node, handler, recipeIndex, slot)) {
                 case INPUT -> NeiSlots.add(node.inputs, slot);
+                case RETAINED -> retain(node, slot);
                 case OUTPUT -> NeiSlots.add(node.outputs, slot);
                 case DISPLAY -> {}
             }
         }
+    }
+
+    static void retain(final Node node, final PositionedStack slot) {
+        if (slot == null || slot.item == null) return;
+        final var copy = slot.item.copy();
+        copy.stackSize = 0;
+        node.inputs.add(new com.gtnhplanner.data.flowchart.Port<>(com.gtnhplanner.api.RecipePropertyAPI.ITEM, copy, 1));
     }
 
     @Nullable
