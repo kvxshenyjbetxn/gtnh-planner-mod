@@ -2,6 +2,7 @@ package com.gtnhplanner.machines;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,8 +48,16 @@ public final class Bees {
     public static final int FRAME_SLOTS = 3;
 
     /** Every bee setting, as plans carry them. */
-    public static final Set<String> SETTING_KEYS = Set
-        .of(SPEED, CLIMATE, FRAME + 1, FRAME + 2, FRAME + 3, AURA, IA_SPEED, IA_PRODUCTION, HOUSING);
+    public static final String COMPONENT = "beeAlvearyComponent";
+    // The top layer and the centre of Forestry's 3x3x3 structure must be plain.
+    public static final int COMPONENT_SLOTS = 17;
+    public static final Set<String> SETTING_KEYS;
+    static {
+        final Set<String> keys = new LinkedHashSet<>(
+            List.of(SPEED, CLIMATE, FRAME + 1, FRAME + 2, FRAME + 3, AURA, IA_SPEED, IA_PRODUCTION, HOUSING));
+        for (int i = 1; i <= COMPONENT_SLOTS; i++) keys.add(COMPONENT + i);
+        SETTING_KEYS = Set.copyOf(keys);
+    }
 
     // endregion
 
@@ -113,8 +122,9 @@ public final class Bees {
     /** MagicBees' TileEntityMagicApiary: -0.1, or 0.8 with a production aura. The website's default bee machine. */
     public static final Housing MAGIC_APIARY = new Housing("magic-apiary", "Magic Apiary", -0.1f, 1f, true, false);
     public static final Housing INDUSTRIAL = new Housing("industrial-apiary", "Industrial Apiary", 2f, 8f, false, true);
+    public static final Housing ALVEARY = new Housing("alveary", "Alveary", 0f, 1f, false, false);
 
-    public static final List<Housing> HOUSINGS = List.of(APIARY, MAGIC_APIARY, INDUSTRIAL);
+    public static final List<Housing> HOUSINGS = List.of(APIARY, MAGIC_APIARY, ALVEARY, INDUSTRIAL);
 
     /** The Magic Apiary's production with an aura provider charged for production. */
     public static final float MAGIC_AURA_PRODUCTION = 0.8f;
@@ -163,8 +173,18 @@ public final class Bees {
         CEILING
     }
 
+    public interface Component {
+
+        String key();
+
+        String label();
+
+        float production(float sum);
+    }
+
     /** A frame: the website's key, its name, its item, and its production by its rule. */
-    public record Frame(String key, String label, String itemId, FrameRule rule, float value, float max) {
+    public record Frame(String key, String label, String itemId, FrameRule rule, float value, float max)
+        implements Component {
 
         /** Its production modifier with {@code sum} so far (BeeHousingModifier passes the running sum). */
         public float production(final float sum) {
@@ -252,15 +272,57 @@ public final class Bees {
      * What a card runs: its housing, speed gene, frames (Forestry's housings; null for an empty slot), the Magic
      * Apiary's aura, climate, and the Industrial Apiary's acceleration and production upgrades.
      */
-    public record Setup(Housing housing, Allele speed, List<Frame> frames, boolean aura, Climate climate,
-        Acceleration acceleration, int productionUpgrades) {}
+    public record Setup(Housing housing, Allele speed, List<Component> components, boolean aura, Climate climate,
+        Acceleration acceleration, int productionUpgrades, int mjPerCycle) {}
+
+    /** Extra Bees CircuitType. Each stimulator accepts one board with up to four circuits of the selected kind. */
+    public record Stimulator(String key, String label, float boost, int mj) implements Component {
+
+        @Override
+        public float production(final float sum) {
+            // StimulatorModifierComponent starts its own sum at zero. Even four identical circuits fit the cap.
+            return boost;
+        }
+    }
+
+    public static final List<Component> ALVEARY_COMPONENTS = components();
+
+    private static List<Component> components() {
+        final List<Component> parts = new ArrayList<>(FRAMES);
+        for (int n = 1; n <= 4; n++) {
+            parts.add(new Stimulator("lv" + n, "Stimulator: " + n + "x LV", 0.5f * n, 10 * n));
+            parts.add(new Stimulator("hv" + n, "Stimulator: " + n + "x HV", 1.5f * n, 20 * n));
+            parts.add(new Stimulator("inhibitor" + n, "Stimulator: " + n + "x Inhibitor", -0.1f * n, 10 * n));
+        }
+        return List.copyOf(parts);
+    }
 
     /** The card's settings, each unset one at its default: an Apiary, the species' own speed, preferred climate. */
     public static Setup setup(final Map<String, ?> settings, final Species species) {
+        return setup(settings, species, true);
+    }
+
+    public static Setup setup(final Map<String, ?> settings, final Species species, final boolean extraBees) {
         final Housing housing = housing(string(settings, HOUSING));
         final Allele speed = speed(string(settings, SPEED));
-        final List<Frame> frames = new ArrayList<>();
-        for (int i = 1; i <= FRAME_SLOTS; i++) frames.add(frame(string(settings, FRAME + i)));
+        final List<Component> parts = new ArrayList<>();
+        int mj = 0;
+        if (housing == ALVEARY && extraBees) {
+            for (int i = 1; i <= COMPONENT_SLOTS; i++) {
+                final String key = string(settings, COMPONENT + i);
+                final Component component = key == null ? null
+                    : ALVEARY_COMPONENTS.stream()
+                        .filter(
+                            part -> part.key()
+                                .equals(key))
+                        .findFirst()
+                        .orElse(null);
+                if (component instanceof Stimulator board) mj += board.mj();
+                parts.add(component);
+            }
+        } else if (housing != ALVEARY) {
+            for (int i = 1; i <= FRAME_SLOTS; i++) parts.add(frame(string(settings, FRAME + i)));
+        }
         int production = 0;
         try {
             final String p = string(settings, IA_PRODUCTION);
@@ -269,11 +331,12 @@ public final class Bees {
         return new Setup(
             housing != null ? housing : APIARY,
             speed != null ? speed : nearestSpeed(species.speed()),
-            frames,
+            parts,
             "production-aura".equals(string(settings, AURA)),
             climate(string(settings, CLIMATE)),
             acceleration(string(settings, IA_SPEED)),
-            production);
+            production,
+            mj);
     }
 
     @Nullable
@@ -297,7 +360,7 @@ public final class Bees {
             return s.productionUpgrades() > 0 ? 4.0f * (float) powInt(1.2, s.productionUpgrades()) : h.production();
         }
         float sum = h == MAGIC_APIARY && s.aura() ? MAGIC_AURA_PRODUCTION : h.production();
-        if (h.frames()) for (final Frame f : s.frames()) if (f != null) sum += f.production(sum);
+        for (final Component f : s.components()) if (f != null) sum += f.production(sum);
         return sum;
     }
 
@@ -461,15 +524,15 @@ public final class Bees {
                     num(h == MAGIC_APIARY && s.aura() ? MAGIC_AURA_PRODUCTION : h.production()),
                     h == MAGIC_APIARY ? AURA : HOUSING));
             float sum = h == MAGIC_APIARY && s.aura() ? MAGIC_AURA_PRODUCTION : h.production();
-            for (int i = 0; i < s.frames()
+            for (int i = 0; i < s.components()
                 .size(); i++) {
-                final Frame f = s.frames()
+                final Component f = s.components()
                     .get(i);
                 if (f == null) continue;
                 final float add = f.production(sum);
                 sum += add;
                 terms.add(add < 0 ? " − " : " + ");
-                terms.add(FormulaLine.knob(num(Math.abs(add)), FRAME + (i + 1)));
+                terms.add(FormulaLine.knob(num(Math.abs(add)), (h == ALVEARY ? COMPONENT : FRAME) + (i + 1)));
             }
         }
         terms.add(" + " + num(h.t()));
@@ -534,6 +597,13 @@ public final class Bees {
             .stream()
             .anyMatch(Product::specialty))
             lines.add(FormulaLine.of("special", "not made", FormulaLine.Tone.BAD, "only in a Mega Apiary"));
+        if (s.mjPerCycle() > 0) {
+            lines.add(
+                FormulaLine.of(
+                    "power",
+                    num((double) s.mjPerCycle() / CYCLE_TICKS) + " MJ/t",
+                    s.mjPerCycle() + " MJ / " + CYCLE_TICKS + " ticks"));
+        }
         if (h.industrial()) {
             lines.add(
                 FormulaLine.of(

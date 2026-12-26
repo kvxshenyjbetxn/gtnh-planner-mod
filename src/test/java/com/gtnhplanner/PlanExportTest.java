@@ -315,6 +315,11 @@ class PlanExportTest {
         ia.machineConfig.settings.put(com.gtnhplanner.machines.Bees.IA_SPEED, "speed-4");
         ia.machineConfig.settings.put(com.gtnhplanner.machines.Bees.CLIMATE, "tolerated");
         g.addNode(ia);
+        final Node alveary = new Node(java.util.UUID.randomUUID(), 800, 0);
+        alveary.outputs.add(com.gtnhplanner.harness.TestIngredients.port("Parched Comb", 1));
+        alveary.machineConfig.settings.put(com.gtnhplanner.machines.Bees.HOUSING, "alveary");
+        alveary.machineConfig.settings.put(com.gtnhplanner.machines.Bees.COMPONENT + 1, "hv2");
+        g.addNode(alveary);
         final com.gtnhplanner.machines.Bees.Species species = new com.gtnhplanner.machines.Bees.Species(
             "gregtech.bee.speciesPulsatingiron",
             "Pulsating Iron",
@@ -413,6 +418,16 @@ class PlanExportTest {
                 .getAsString(),
             "the plain Apiary comes with the recipe: the site has none of its own");
         final JsonObject first = nodeOf(p, apiary), second = nodeOf(p, ia);
+        final JsonObject third = nodeOf(p, alveary);
+        assertEquals(
+            "alveary",
+            third.get("machineHandlerId")
+                .getAsString());
+        assertEquals(
+            "hv2",
+            third.getAsJsonObject("machineConfigTiers")
+                .get("beeAlvearyComponent1")
+                .getAsString());
         assertEquals(
             "apiary",
             first.get("machineHandlerId")

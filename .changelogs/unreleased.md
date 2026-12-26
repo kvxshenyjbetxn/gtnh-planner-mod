@@ -1,6 +1,7 @@
 ## New
 
 - Pin full Industrial Farms or a fixed crop count. A full-farm pin follows the seed bed tier.
+- Choose a Forestry Alveary on bee cards. With Extra Bees, add frame housings and powered stimulators.
 
 - Right-click any drawer to rename it. Clear its name to show the resource name again.
 
