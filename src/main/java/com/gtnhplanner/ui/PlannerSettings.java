@@ -152,6 +152,22 @@ public final class PlannerSettings {
     /** Read on every wheel and every tip: kept, as the zoom is. */
     private static Boolean scrollChangesValues;
 
+    public static boolean animateMovement() {
+        return bool("board.animateMovement", true);
+    }
+
+    public static void setAnimateMovement(final boolean on) {
+        set("board.animateMovement", on);
+    }
+
+    public static boolean animateValues() {
+        return bool("board.animateValues", true);
+    }
+
+    public static void setAnimateValues(final boolean on) {
+        set("board.animateValues", on);
+    }
+
     /**
      * "Follow selection in Overview" (the website's overviewFollowsSelection): with cards, drawers or a group selected
      * the overview's inputs, outputs and internal lists count only the selection. On by default, as there.

@@ -304,7 +304,7 @@ final class OverviewRail extends ParentWidget<OverviewRail>
     private static final float RAIL_FLOOR = 0.45f;
 
     private void drawRail(final ModularGuiContext context, final WidgetThemeEntry<?> widgetTheme) {
-        correction.frame(System.nanoTime());
+        correction.frame(System.nanoTime(), PlannerSettings.animateMovement());
         hits.clear();
         final int w = getArea().width, h = getArea().height;
         // However see-through the board is, the overview keeps a little of its background, so it reads.

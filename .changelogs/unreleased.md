@@ -1,5 +1,7 @@
 ## New
 
+- Turn off board movement and pulsing indicators independently in Board settings. These preferences stay on your computer.
+
 - Pin full Industrial Farms or a fixed crop count. A full-farm pin follows the seed bed tier.
 - Choose a Forestry Alveary on bee cards. With Extra Bees, add frame housings and powered stimulators.
 - Plan Alchemy Table and Alchemic Calcinator recipes with their own processing times, LP costs and reusable orbs. Wire the Calcinator's reagent separately from its ingredient.

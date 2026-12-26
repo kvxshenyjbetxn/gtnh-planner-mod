@@ -151,6 +151,10 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
 
     /** While the plan solves, a short cyan line runs along the bottom of its tab. */
     private static void solving(final int x, final int w, final int h) {
+        if (!PlannerSettings.animateValues()) {
+            Hyb.rect(x + 1, h - 2, w - 2, 1, 0xFF22D3EE);
+            return;
+        }
         final int seg = Math.max(8, w / 3);
         final int at = (int) ((w + seg) * (System.currentTimeMillis() % 900) / 900) - seg;
         final int from = Math.max(1, at), to = Math.min(w - 1, at + seg);
@@ -265,7 +269,7 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         if (from == null) return target;
         if (lifted && g == slotGraph(pressed)) return from;
         final float at = from + (target - from) * (1 - (float) Math.exp(-dt / GLIDE_SECONDS));
-        if (Math.abs(target - at) < 0.5f) {
+        if (!PlannerSettings.animateMovement() || Math.abs(target - at) < 0.5f) {
             shown.remove(g);
             return target;
         }

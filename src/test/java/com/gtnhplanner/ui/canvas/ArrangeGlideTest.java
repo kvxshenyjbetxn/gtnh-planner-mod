@@ -142,6 +142,20 @@ class ArrangeGlideTest {
     }
 
     @Test
+    void disablingMovementMidArrangeShowsTheDestinationAndKeepsUndo() {
+        arrange();
+        PlannerSettings.setAnimateMovement(false);
+        canvas.stepArrangeGlide(1126);
+        assertEquals(220, canvas.shownX(maker, 220));
+        assertEquals(140, canvas.shownY(maker, 140));
+        assertLayout(session.graph(), true);
+        session.undo();
+        assertLayout(session.graph(), false);
+        session.redo();
+        assertLayout(session.graph(), true);
+    }
+
+    @Test
     void undoMidGlideThenRedo() {
         arrange();
         session.undo();

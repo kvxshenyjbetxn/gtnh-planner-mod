@@ -260,6 +260,20 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         i -> PlannerSettings.setSeeThrough(i * PlannerSettings.SEE_THROUGH_STEP))
                             .about("Fades the board so the game shows through."))));
 
+        out.add(
+            new Section(
+                "Motion",
+                "These settings apply to every plan on this computer.",
+                List.of(
+                    toggle(
+                        "Animate movement",
+                        null,
+                        PlannerSettings::animateMovement,
+                        PlannerSettings::setAnimateMovement)
+                            .about("Smooths dragging, Arrange, zoom, panning and the minimap."),
+                    toggle("Animate values", null, PlannerSettings::animateValues, PlannerSettings::setAnimateValues)
+                        .about("Pulses unset values, loop warnings and available connections."))));
+
         final String[] mapSeeThrough = new String[PlannerSettings.MINIMAP_SEE_THROUGH_MAX
             / PlannerSettings.MINIMAP_SEE_THROUGH_STEP + 1];
         for (int i = 0; i < mapSeeThrough.length; i++)

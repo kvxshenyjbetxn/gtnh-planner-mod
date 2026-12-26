@@ -6,6 +6,7 @@ import net.minecraft.item.ItemStack;
 
 import org.lwjgl.opengl.GL11;
 
+import com.gtnhplanner.ui.PlannerSettings;
 import com.gtnhplanner.ui.theme.Fmt;
 import com.gtnhplanner.ui.theme.Hyb;
 
@@ -695,7 +696,7 @@ public final class CardPaint {
      * in the grey half. Half a second each.
      */
     public static boolean promptOn() {
-        return (System.currentTimeMillis() / 500) % 2 == 0;
+        return !PlannerSettings.animateValues() || (System.currentTimeMillis() / 500) % 2 == 0;
     }
 
     /**

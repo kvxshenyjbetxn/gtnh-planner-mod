@@ -32,6 +32,7 @@ import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.Waypoints;
 import com.gtnhplanner.layout.WireRouter;
 import com.gtnhplanner.ui.BoardSession;
+import com.gtnhplanner.ui.PlannerSettings;
 import com.gtnhplanner.ui.card.CardLayout;
 import com.gtnhplanner.ui.card.CardModel;
 import com.gtnhplanner.ui.card.CardPaint;
@@ -759,6 +760,10 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     /** How quickly the glide closes in on its spot: about 120 ms to get there, as the website's ease. */
     private static final float MOVE_EASE_SECONDS = 0.035f;
 
+    private static float moveFraction(final float dt) {
+        return PlannerSettings.animateMovement() ? 1 - (float) Math.exp(-dt / MOVE_EASE_SECONDS) : 1;
+    }
+
     /**
      * A card or drawer body was pressed and is being dragged: it moves, with the rest of the selection when it is
      * selected. Offsets snap to the grid as a whole, so things keep their alignment to each other.
@@ -1132,7 +1137,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final long now = System.nanoTime();
         final float dt = Math.min(0.05f, (now - glideNanos) / 1e9f);
         glideNanos = now;
-        final float k = 1 - (float) Math.exp(-dt / MOVE_EASE_SECONDS);
+        final float k = moveFraction(dt);
         glideDX += (moveDX - glideDX) * k;
         glideDY += (moveDY - glideDY) * k;
         if (Math.abs(moveDX - glideDX) < 0.5f) glideDX = moveDX;
@@ -2593,7 +2598,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         if (!was) liftNanos = now;
         final float dt = Math.min(0.05f, (now - liftNanos) / 1e9f);
         liftNanos = now;
-        final float k = 1 - (float) Math.exp(-dt / MOVE_EASE_SECONDS);
+        final float k = moveFraction(dt);
         liftGX += (liftAt[0] - liftGX) * k;
         liftGY += (liftAt[1] - liftGY) * k;
         if (Math.abs(liftAt[0] - liftGX) < 0.5f) liftGX = liftAt[0];
@@ -2795,6 +2800,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         cameraSY = sy;
         cameraStart = System.currentTimeMillis();
         cameraView = session.viewRevision();
+        if (!PlannerSettings.animateMovement()) stepCamera();
     }
 
     /**
@@ -2812,7 +2818,9 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     private void stepCamera() {
         if (cameraView != session.viewRevision()) cameraStart = -1;
         if (cameraStart < 0) return;
-        final float t = Math.min(1, (System.currentTimeMillis() - cameraStart) / (float) CAMERA_MS);
+        final float t = PlannerSettings.animateMovement()
+            ? Math.min(1, (System.currentTimeMillis() - cameraStart) / (float) CAMERA_MS)
+            : 1;
         final float e = 1 - (1 - t) * (1 - t) * (1 - t);
         final float z = (float) (fromZoom * Math.pow(toZoom / fromZoom, e));
         final float wx = fromWX + (toWX - fromWX) * e, wy = fromWY + (toWY - fromWY) * e;
@@ -3091,7 +3099,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             Waypoints.afterArrange(g, groupMoves);
         });
         Sfx.SWEEP.play();
-        glide = new ArrangeGlide(session.viewRevision(), now, from, to);
+        glide = PlannerSettings.animateMovement() ? new ArrangeGlide(session.viewRevision(), now, from, to) : null;
         int bx0 = Integer.MAX_VALUE, by0 = Integer.MAX_VALUE, bx1 = Integer.MIN_VALUE, by1 = Integer.MIN_VALUE;
         for (final java.util.Map.Entry<UUID, int[]> e : to.entrySet()) {
             final RecipeCard card = cards.get(e.getKey());
@@ -3123,7 +3131,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     private ArrangeGlide glide;
 
     void stepArrangeGlide(final long now) {
-        if (glide != null && !glide.advance(session.viewRevision(), now)) glide = null;
+        if (glide != null && (!PlannerSettings.animateMovement() || !glide.advance(session.viewRevision(), now)))
+            glide = null;
     }
 
     @Nullable
@@ -3470,7 +3479,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
 
     private void startPanGlide() {
         final double now = System.nanoTime() / 1e6;
-        if (panSamples.size() >= 2) {
+        if (PlannerSettings.animateMovement() && panSamples.size() >= 2) {
             final double[] oldest = panSamples.peekFirst(), newest = panSamples.peekLast();
             final double span = newest[0] - oldest[0];
             if (span >= GLIDE_MIN_SPAN_MS && now - newest[0] <= GLIDE_STALE_MS) {
@@ -3501,10 +3510,15 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final double now = System.nanoTime() / 1e6, dt = Math.min(50, now - glideLast);
         glideLast = now;
         final int[] keys = heldPanKeys();
+        final boolean animate = PlannerSettings.animateMovement();
+        if (!animate && keys == null) {
+            glideVX = glideVY = 0;
+            return;
+        }
         if (keys != null) {
             // Held keys steer the same velocity a fling leaves: they ease up to cruise, and glide out when let go.
             final double len = Math.hypot(keys[0], keys[1]);
-            final double approach = 1 - Math.exp(-dt / KEY_ACCEL_TAU_MS);
+            final double approach = animate ? 1 - Math.exp(-dt / KEY_ACCEL_TAU_MS) : 1;
             glideVX += (KEY_CRUISE_PX_MS * keys[0] / len - glideVX) * approach;
             glideVY += (KEY_CRUISE_PX_MS * keys[1] / len - glideVY) * approach;
         } else if (glideVX == 0 && glideVY == 0) return;
