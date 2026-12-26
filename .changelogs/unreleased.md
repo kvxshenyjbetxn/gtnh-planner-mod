@@ -1,5 +1,6 @@
 ## New
 
+- Dragging cards and groups on crowded boards skips collision checks against distant machines and drawers.
 - Turn off board movement and pulsing indicators independently in Board settings. These preferences stay on your computer.
 
 - Pin full Industrial Farms or a fixed crop count. A full-farm pin follows the seed bed tier.
