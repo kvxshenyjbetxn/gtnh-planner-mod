@@ -48,11 +48,65 @@ final class WireLayer {
      * ({@code stops}, the website's waypoints: the plan's, or those of a dot being dragged on it).
      */
     record Wire(UUID key, Kind kind, @Nullable Edge edge, @Nullable Drawer drawer, @Nullable Drawer.Link link,
-        int color, float width, double perSecond, List<int[]> path, String resource, List<int[]> stops) {}
+        int color, float width, double perSecond, List<int[]> path, String resource, List<int[]> stops) {
+
+        Wire withPath(List<int[]> points) {
+            return new Wire(key, kind, edge, drawer, link, color, width, perSecond, points, resource, stops);
+        }
+    }
 
     private final BoardSession session;
     private List<Wire> wires = List.of();
     private List<Wire> displayed = List.of();
+    private List<WireRouter.Wire> requests = List.of();
+    private List<Wire> overviewFor, overview;
+    private Map<UUID, List<int[]>> branches = Map.of();
+    private boolean shared;
+    private long trunkNanos;
+
+    List<Wire> displayed() {
+        return displayed;
+    }
+
+    private long routeNanos;
+
+    long routeNanos() {
+        return routeNanos;
+    }
+
+    long trunkNanos() {
+        return shared ? trunkNanos : 0;
+    }
+
+    private List<Wire> overview(List<Wire> routed) {
+        if (overviewFor == routed) return overview;
+        long start = System.nanoTime();
+        List<WireTrunks.Terminal> sources = new ArrayList<>();
+        for (Wire w : routed) {
+            if (w.edge() != null)
+                sources.add(new WireTrunks.Terminal(w.edge().sourceNodeId, w.edge().sourceOutputIndex));
+            else if (w.drawer()
+                .sideOf(w.link()))
+                sources.add(
+                    new WireTrunks.Terminal(
+                        w.drawer()
+                            .getId(),
+                        -1));
+            else sources.add(
+                new WireTrunks.Terminal(
+                    w.link()
+                        .nodeId(),
+                    w.link()
+                        .portIndex()));
+        }
+        branches = WireTrunks.paths(boxes, requests, sources);
+        overview = new ArrayList<>(routed.size());
+        for (Wire w : routed) overview.add(branches.containsKey(w.key()) ? w.withPath(branches.get(w.key())) : w);
+        overviewFor = routed;
+        trunkNanos = System.nanoTime() - start;
+        return overview;
+    }
+
     private long builtSignature = Long.MIN_VALUE, builtGeometry = Long.MIN_VALUE;
 
     /**
@@ -176,12 +230,7 @@ final class WireLayer {
             job = WORKER.submit(() -> {
                 final long started = System.nanoTime();
                 final Map<UUID, List<int[]>> routed = router.reroute(p.boxes(), p.keys(), p.requests(), null, thorough);
-                return new Routed(
-                    routing,
-                    routed,
-                    endsOf(p),
-                    (System.nanoTime() - started) / 1_000_000,
-                    router.statRouted);
+                return new Routed(routing, routed, endsOf(p), System.nanoTime() - started, router.statRouted);
             });
             if (lastRouteMillis >= 0 ? lastRouteMillis <= WAIT_MILLIS
                 : p.requests()
@@ -202,6 +251,7 @@ final class WireLayer {
         }
         wires = assemble(p);
         boxes = p.boxes();
+        requests = p.requests();
         builtGeometry = routeKey;
         builtSignature = signature;
         return wires;
@@ -255,8 +305,12 @@ final class WireLayer {
     private long routedGeometry = Long.MIN_VALUE, lastRouteMillis = -1;
 
     /** One route's answer, and how many wires it routed again. */
-    private record Routed(long geometry, Map<UUID, List<int[]>> routes, Map<UUID, int[]> ends, long millis,
-        int routed) {}
+    private record Routed(long geometry, Map<UUID, List<int[]>> routes, Map<UUID, int[]> ends, long nanos, int routed) {
+
+        long millis() {
+            return nanos / 1_000_000;
+        }
+    }
 
     /** The router's thread: each board's router keeps scratch state, so they all route on this one thread. */
     private static final java.util.concurrent.ExecutorService WORKER = java.util.concurrent.Executors
@@ -282,6 +336,7 @@ final class WireLayer {
         routes = r.routes();
         routedEnds = r.ends();
         routedGeometry = r.geometry();
+        routeNanos = r.nanos();
         lastRouteMillis = r.millis();
         if (r.millis() > 8) com.gtnhplanner.GtnhPlanner.LOG.info(
             "[wires] routed {} of {} wires in {} ms",
@@ -569,8 +624,9 @@ final class WireLayer {
     }
 
     /** The board and its hit tests see the glide. The minimap and exports use the committed routes. */
-    List<Wire> forDisplay(final List<Wire> routed, @Nullable final ArrangeGlide glide) {
-        if (glide == null) return displayed = routed;
+    List<Wire> forDisplay(final List<Wire> routed, @Nullable final ArrangeGlide glide, boolean trunks) {
+        shared = trunks && glide == null;
+        if (glide == null) return displayed = shared ? overview(routed) : routed;
         final List<Wire> frame = new ArrayList<>(routed.size());
         for (final Wire wire : routed) {
             final UUID from, to;
@@ -1227,7 +1283,7 @@ final class WireLayer {
         final List<Wire> wires = displayed;
         if (wires == hitFor && wx == hitX && wy == hitY) return hitWire;
         if (wires != gridFor) {
-            hitGrid = new SegmentGrid(wires, WireLayer::tolerance);
+            hitGrid = new SegmentGrid(wires, this::tolerance);
             gridFor = wires;
         }
         // The last wire in the list that passes near the point: the one drawn on top.
@@ -1235,7 +1291,7 @@ final class WireLayer {
         int bestAt = -1;
         for (final long r : hitGrid.at(wx, wy)) {
             final int i = SegmentGrid.wire(r);
-            if (i <= bestAt) continue;
+            if (i <= bestAt && !shared) continue;
             final Wire w = wires.get(i);
             final int[] a = w.path()
                 .get(SegmentGrid.run(r) - 1),
@@ -1245,8 +1301,14 @@ final class WireLayer {
             final float vx = b[0] - a[0], vy = b[1] - a[1], len2 = vx * vx + vy * vy;
             final float t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((wx - a[0]) * vx + (wy - a[1]) * vy) / len2));
             if (Math.hypot(wx - (a[0] + vx * t), wy - (a[1] + vy * t)) <= tolerance(w)) {
-                best = w;
-                bestAt = i;
+                // A common span has no unique owner. Only a distinct branch can be edited.
+                if (shared && best != null
+                    && best != w
+                    && (branches.containsKey(w.key()) || branches.containsKey(best.key()))) return null;
+                if (i > bestAt) {
+                    best = w;
+                    bestAt = i;
+                }
             }
         }
         hitFor = wires;
@@ -1257,7 +1319,8 @@ final class WireLayer {
     }
 
     /** How near a wire a point is still on it. */
-    private static double tolerance(final Wire w) {
+    private double tolerance(final Wire w) {
+        if(shared && branches.containsKey(w.key()))return 7;
         return Math.max(3, w.width() / 2 + 2);
     }
 

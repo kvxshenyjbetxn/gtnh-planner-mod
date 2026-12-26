@@ -548,7 +548,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final boolean timed = com.gtnhplanner.dev.DevPerf.on();
         final long started = timed ? System.nanoTime() : 0;
         routed = wires.wires(cards, drawers, moveStart != null || lifting || dotMoved);
-        final List<WireLayer.Wire> displayed = wires.forDisplay(routed, activeGlide());
+        final List<WireLayer.Wire> displayed = wires
+            .forDisplay(routed, activeGlide(), devTrunks && RecipeCard.glanceAt(graph().getZoom()));
         wires.hot(dotPress != null ? dotInHand() : hoveredDot());
         final long drawing = timed ? System.nanoTime() : 0;
         wires.draw(displayed, session.lit(), graph().getZoom() * com.gtnhplanner.ui.PlannerScale.board());
@@ -1602,11 +1603,27 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             && drawer.takesSide(!portDrag.output());
     }
 
-    /** Tooltip for the wire under the mouse: what it carries and how much. */
-    /** Every routed wire as {resource, its world points as "x,y" pairs}, for the dev harness. */
+    /** Only the local development harness can switch on the overview experiment. */
+    private boolean devTrunks;
+
+    public Map<String, Object> devWireView(Map<String, String> q) {
+        if (q.containsKey("trunks")) devTrunks = "1".equals(q.get("trunks"));
+        Map<String, Object> info = new java.util.LinkedHashMap<>();
+        info.put("trunks", devTrunks);
+        info.put("trunkNanos", wires.trunkNanos());
+        info.put("routeNanos", wires.routeNanos());
+        info.put("hover", wireKeyUnderMouse());
+        info.put("paths", wirePaths(wires.displayed()));
+        return info;
+    }
+
     public List<List<String>> wirePaths() {
+        return wirePaths(wires.wires(cards, drawers, false));
+    }
+
+    private List<List<String>> wirePaths(List<WireLayer.Wire> visible) {
         final List<List<String>> out = new ArrayList<>();
-        for (final WireLayer.Wire w : wires.wires(cards, drawers, false)) {
+        for (final WireLayer.Wire w : visible) {
             final List<String> row = new ArrayList<>();
             row.add(w.resource());
             // Which boxes it joins (a card by its first recipe, a drawer by its id), source first, and its width.

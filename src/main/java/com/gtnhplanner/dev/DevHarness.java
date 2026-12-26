@@ -360,6 +360,11 @@ public final class DevHarness {
                     r.put("panelHovering", panelList);
                     return r;
                 });
+            case "/wireview":
+                return onClient(
+                    () -> DevBoard.screen()
+                        .canvas()
+                        .devWireView(q));
             case "/board":
                 return onClient(DevBoard::board);
             case "/totals":

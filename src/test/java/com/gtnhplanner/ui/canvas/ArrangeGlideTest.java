@@ -204,7 +204,7 @@ class ArrangeGlideTest {
             List.of());
         final WireLayer layer = new WireLayer(session);
         final List<WireLayer.Wire> committed = List.of(internal, external);
-        final List<WireLayer.Wire> drawn = layer.forDisplay(committed, glide);
+        final List<WireLayer.Wire> drawn = layer.forDisplay(committed, glide, false);
         assertArrayEquals(
             new int[] { 340, 45 },
             drawn.get(0)
@@ -237,7 +237,7 @@ class ArrangeGlideTest {
             new int[] { 555, 165 },
             link.waypoints()
                 .getFirst());
-        assertSame(committed, layer.forDisplay(committed, null));
+        assertSame(committed, layer.forDisplay(committed, null, false));
     }
 
     @Test
