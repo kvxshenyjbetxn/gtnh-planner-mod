@@ -32,7 +32,7 @@ public final class CropsNh {
         ENVIRONMENT_UNITS = "cropIfEnvironmentUnits", OVERCLOCKS = "cropIfOverclocks", FERTILIZED = "cropIfFertilized";
 
     /** The harvester: the website keeps it as the card's machineHandlerId, the mod as this setting. */
-    public static final String HARVESTER = "cropHarvester";
+    public static final String HARVESTER = "cropHarvester", FULL_FARMS = "cropFullFarms";
 
     public static final String MANAGER = "crop-manager", FARM = "crop-industrial-farm";
 
@@ -46,6 +46,7 @@ public final class CropsNh {
         BIOME,
         MANAGER_TIER,
         SEED_BED_TIER,
+        FULL_FARMS,
         GROWTH_UNITS,
         FERTILIZER_UNITS,
         HARVEST_UNITS,
@@ -229,6 +230,13 @@ public final class CropsNh {
         if (handPicked(setup)) return 1;
         if (!setup.farm()) return squarePerTier(setup.tier()) * managerLayers(setup.subSoil()) - MANAGER_OWN_BLOCK;
         return squarePerTier(setup.tier());
+    }
+
+    /** A full-farm pin must still fit in the solver's crop count at the largest seed bed tier. */
+    public static final int MAX_FARMS = Integer.MAX_VALUE / squarePerTier(SEED_BED_MAX);
+
+    public static int fullFarms(final Map<String, ?> settings) {
+        return clamp(read(settings, FULL_FARMS, 0), 0, MAX_FARMS);
     }
 
     /** The harvesters a card builds for this many crops (none by hand). */

@@ -195,6 +195,9 @@ class PlanExportTest {
             2,
             null,
             List.of(new com.gtnhplanner.machines.CropsNh.Drop("cropsnh:berry@1", 1, 10000)));
+        beet.properties
+            .put(com.gtnhplanner.machines.game.CropCards.STATS, com.gtnhplanner.machines.game.CropCards.write(stats));
+        com.gtnhplanner.data.flowchart.PinRule.setFarms(beet, com.gtnhplanner.data.flowchart.PinRule.EXACT, 2);
         final JsonObject p = PlanExport.project(g, "Crops", new PlanExport.World() {
 
             @Override
@@ -214,7 +217,7 @@ class PlanExportTest {
 
             @Override
             public double machines(final Node node) {
-                return 225;
+                return node.machineConfig.getMachineCount();
             }
 
             @Override
@@ -270,11 +273,19 @@ class PlanExportTest {
                 .getAsString(),
             "the harvester is the site's machine");
         assertEquals(
-            225,
+            1058,
             node.get("machineCount")
                 .getAsInt(),
             "crops planted");
         final JsonObject settings = node.getAsJsonObject("machineConfigTiers");
+        assertEquals(
+            "2",
+            settings.get("cropFullFarms")
+                .getAsString());
+        assertEquals(
+            1058,
+            node.get("solvePin")
+                .getAsInt());
         assertEquals(
             "humid",
             settings.get("cropBiome")

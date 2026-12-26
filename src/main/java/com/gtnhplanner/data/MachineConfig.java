@@ -10,6 +10,8 @@ import javax.annotation.Nullable;
 import com.gtnhplanner.data.effect.EffectResult;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.properties.RecipeProperty;
+import com.gtnhplanner.machines.CropsNh;
+import com.gtnhplanner.machines.game.CropCards;
 
 public class MachineConfig {
 
@@ -82,6 +84,11 @@ public class MachineConfig {
     }
 
     public void setString(final String key, final String value) {
+        if (CropsNh.HARVESTER.equals(key) && !CropsNh.FARM.equals(value) && pinnedFarms() > 0) {
+            // A Crop Manager can keep the planting, but has no full-farm unit.
+            setMachineCount(getMachineCount());
+            settings.remove(CropsNh.FULL_FARMS);
+        }
         settings.put(key, value);
         parentRef.refresh();
     }
@@ -185,7 +192,19 @@ public class MachineConfig {
         outputProductivity.putAll(other.outputProductivity);
     }
 
+    /** Zero for ordinary counts, including every seed pin from an older plan. */
+    public int pinnedFarms() {
+        if (!settings.containsKey(CropsNh.FULL_FARMS) || !parentRef.isMachineCountFixed()) return 0;
+        final int farms = CropsNh.fullFarms(settings);
+        if (farms == 0) return 0;
+        final CropsNh.Setup setup = CropCards.setup(parentRef);
+        return setup != null && setup.farm() ? farms : 0;
+    }
+
+    /** Solver, power and export always use crops even when the player entered farms. */
     public int getMachineCount() {
+        final int farms = pinnedFarms();
+        if (farms > 0) return farms * CropCards.cropsPerHarvester(parentRef);
         return getInt(Settings.MACHINES.key());
     }
 

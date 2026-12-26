@@ -2413,7 +2413,7 @@ public final class BoardSession {
      */
     public void pin(final Node node, final double count) {
         // The count it has already (a number box closed on it): no edit, and no sound for nothing done.
-        if (count > 0 ? rule(node) != PinRule.ANY && Math.max(1, Math.round(count)) == setCount(node)
+        if (count > 0 ? rule(node) != PinRule.ANY && Math.max(1, Math.round(count)) == editableCount(node)
             : rule(node) == PinRule.ANY) return;
         final com.gtnhplanner.data.flowchart.MachineGroup g = sharedOf(node.id);
         if (g != null) {
@@ -2421,14 +2421,21 @@ public final class BoardSession {
             return;
         }
         (count > 0 ? Sfx.PIN : Sfx.UNPIN).play();
-        edit(() -> applyPin(node, count));
+        edit(() -> applyPin(node, count, node.machineConfig.pinnedFarms() > 0));
+    }
+
+    /** Change the unit and count in the same undo step. */
+    public void pinCrop(final Node node, final double count, final boolean farms) {
+        if (sharedOf(node.id) != null) return;
+        (count > 0 ? Sfx.PIN : Sfx.UNPIN).play();
+        edit(() -> applyPin(node, count, farms));
     }
 
     /** A machine count from the wheel: solved at once, one undo step once the wheel goes still ({@link #live}). */
     public void wheelPin(final Node node, final double count) {
         final com.gtnhplanner.data.flowchart.MachineGroup g = sharedOf(node.id);
         if (g != null) live(() -> applyPinShared(g, count), count > 0 ? Sfx.PIN : Sfx.UNPIN);
-        else live(() -> applyPin(node, count), count > 0 ? Sfx.PIN : Sfx.UNPIN);
+        else live(() -> applyPin(node, count, node.machineConfig.pinnedFarms() > 0), count > 0 ? Sfx.PIN : Sfx.UNPIN);
     }
 
     /** A setting from the wheel (a card's amps): solved at once, one undo step once the wheel goes still. */
@@ -2439,12 +2446,14 @@ public final class BoardSession {
         }, null);
     }
 
-    private static void applyPin(final Node node, final double count) {
+    private static void applyPin(final Node node, final double count, final boolean farms) {
         if (count <= 0) {
             PinRule.set(node, PinRule.ANY);
             return;
         }
-        PinRule.set(node, CardFace.ruleForCount(PinRule.of(node), com.gtnhplanner.power.CustomRate.is(node)), count);
+        final PinRule rule = CardFace.ruleForCount(PinRule.of(node), com.gtnhplanner.power.CustomRate.is(node));
+        if (farms) PinRule.setFarms(node, rule, count);
+        else PinRule.set(node, rule, count);
         // A set count is the machine's run: a port rate set before gives way to it.
         node.keepWiredRates = false;
         node.targetOutputRates.clear();
@@ -2463,6 +2472,12 @@ public final class BoardSession {
     public PinRule rule(final UUID id) {
         final Node node = graph.nodes.get(id);
         return node == null ? PinRule.ANY : rule(node);
+    }
+
+    /** The count in the player's unit, for the card and overview editors. */
+    public double editableCount(final Node node) {
+        final int farms = node.machineConfig.pinnedFarms();
+        return farms > 0 ? farms : setCount(node);
     }
 
     /** The count set on a card (its machine's on a shared machine): 0 for Any. */
@@ -2485,7 +2500,8 @@ public final class BoardSession {
                 PinRule.set(g, rule, count);
                 return;
             }
-            PinRule.set(node, rule, count);
+            if (node.machineConfig.pinnedFarms() > 0) PinRule.set(node, rule);
+            else PinRule.set(node, rule, count);
             if (rule != PinRule.ANY) {
                 node.keepWiredRates = false;
                 node.targetOutputRates.clear();
@@ -3107,7 +3123,7 @@ public final class BoardSession {
                     tooLow,
                     made,
                     rule,
-                    setCount(card.node),
+                    editableCount(card.node),
                     runs,
                     readout,
                     RailTotals.steamPerSecond(steamTicks, steamRuns, peakPower),

@@ -21,6 +21,8 @@ import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.data.SettingDef;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.provider.GTKeys;
+import com.gtnhplanner.machines.CropsNh;
+import com.gtnhplanner.machines.game.CropCards;
 import com.gtnhplanner.ui.BoardSession;
 import com.gtnhplanner.ui.PlannerSettings;
 import com.gtnhplanner.ui.canvas.BoardCanvas;
@@ -287,7 +289,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             && faceReadout == readout
             && faceUnset == unset) return face;
         com.gtnhplanner.data.flowchart.PinRule rule = session.rule(model.node);
-        double set = session.setCount(model.node);
+        double set = session.editableCount(model.node);
         if (pendingUnpin) {
             rule = com.gtnhplanner.data.flowchart.PinRule.ANY;
             set = 0;
@@ -295,7 +297,15 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             rule = CardFace.ruleForCount(rule, ruleFixed());
             set = pendingCount;
         }
-        face = CardFace.count(rule, set, machinesTotal(), readout, unset, crop(), ruleFixed());
+        face = CardFace.count(
+            rule,
+            set,
+            machinesTotal(),
+            readout,
+            unset,
+            crop(),
+            ruleFixed(),
+            model.node.machineConfig.pinnedFarms() > 0);
         faceFor = model;
         facePending = pendingUnpin ? -1 : pendingCount;
         faceReadout = readout;
@@ -425,6 +435,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                 Hyb.INK,
                 rule == c.rule(),
                 () -> { if (rule != c.rule()) session.setRule(node, rule, CardFace.ruleCount(c.set(), c.value())); }));
+        if (industrialFarm()) rows.add(cropUnit(node.machineConfig.pinnedFarms() == 0));
         Popup.open(
             session.panel(),
             PickList.popup("gtnhplanner_count_rule", tr("count.title"), rows, false, 160),
@@ -442,7 +453,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                 .row(tr("count.running"), c.run())
                 .row(CardFace.ruleLabel(c.rule()), times + c.setText());
             if (c.rule() == com.gtnhplanner.data.flowchart.PinRule.UP_TO && c.set() > 0)
-                tip.row(tr("count.usage"), CardFace.usage(c.value(), c.set()));
+                tip.row(tr("count.usage"), CardFace.usage(c.value(), session.setCount(m.node)));
         } else {
             tip = Tip.of(crop() ? tr("count.planted") : tr("count.required"))
                 .row(tr("count.calculated"), c.run());
@@ -3049,6 +3060,20 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      * leaves it. The rule is kept, Any becomes Up to. Off the board, a number box.
      */
     private void openPin() {
+        if (industrialFarm() && !pinned()) {
+            final int[] at = partRect(Part.MACHINES);
+            Popup.open(
+                session.panel(),
+                PickList.popup(
+                    "gtnhplanner_crop_unit",
+                    tr("count.title"),
+                    List.of(cropUnit(false), cropUnit(true)),
+                    false,
+                    174),
+                screenX(at[0]),
+                screenY(at[1] + at[3] + 2));
+            return;
+        }
         final BoardCanvas board = canvas();
         if (board != null && model != null && !countless()) {
             final CardFace.Count c = face();
@@ -3071,20 +3096,42 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      */
     public void openPin(final int screenX, final int screenY) {
         if (model == null || countless()) return;
+        openPin(screenX, screenY, model.node.machineConfig.pinnedFarms() > 0);
+    }
+
+    private boolean industrialFarm() {
+        return crop() && !shared() && CropCards.isFarm(model.machineStack);
+    }
+
+    private PickList.Entry cropUnit(final boolean farms) {
+        final int[] at = partRect(Part.MACHINES);
+        return new PickList.Entry(
+            null,
+            tr(farms ? "count.pin_farms" : "count.pin_crops"),
+            farms ? tr("count.per_farm", CropCards.cropsPerHarvester(model.node)) : tr("count.fixed_crops"),
+            Hyb.INK,
+            false,
+            () -> openPin(screenX(at[0]), screenY(at[1] + at[3] + 2), farms));
+    }
+
+    private void openPin(final int screenX, final int screenY, final boolean farms) {
         final CardFace.Count c = face();
+        final Node node = model.node;
+        final double crops = session.setCount(node);
         final com.gtnhplanner.data.flowchart.PinRule rule = CardFace.ruleForCount(c.rule(), c.ruleFixed());
         Popup.open(
             session.panel(),
             NumberPopup.create(
-                rule == com.gtnhplanner.data.flowchart.PinRule.EXACT
-                    ? crop() ? tr("count.exact_crops") : tr("count.exact_machines")
-                    : crop() ? tr("count.limit_crops") : tr("count.limit_machines"),
-                crop() ? tr("count.crops") : tr("count.machines"),
+                farms ? tr("count.pin_farms")
+                    : rule == com.gtnhplanner.data.flowchart.PinRule.EXACT
+                        ? crop() ? tr("count.exact_crops") : tr("count.exact_machines")
+                        : crop() ? tr("count.limit_crops") : tr("count.limit_machines"),
+                farms ? tr("count.farms") : crop() ? tr("count.crops") : tr("count.machines"),
                 tr("count.empty"),
-                c.pinned() ? c.set() : 0,
+                farms ? CropCards.harvesters(node, crops) : crops,
                 0,
-                100_000,
-                v -> session.pin(model.node, v)),
+                farms ? CropsNh.MAX_FARMS : industrialFarm() ? Integer.MAX_VALUE : 100_000,
+                industrialFarm() ? v -> session.pinCrop(node, v, farms) : v -> session.pin(node, v)),
             screenX,
             screenY);
     }

@@ -939,7 +939,8 @@ public final class Serializer {
 
         final JsonObject settingsObj = new JsonObject();
         for (final SettingDef<?> def : profile.settings()) {
-            final Object val = cfg.settings.get(def.key);
+            final Object val = def.key.equals(com.gtnhplanner.data.Settings.MACHINES.key()) ? cfg.getMachineCount()
+                : cfg.settings.get(def.key);
             if (val == null) continue;
             if (val.equals(def.defaultValue)) continue;
             if (val instanceof final Boolean b) settingsObj.addProperty(def.key, b);

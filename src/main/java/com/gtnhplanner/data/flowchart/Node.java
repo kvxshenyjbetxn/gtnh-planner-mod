@@ -78,7 +78,10 @@ public class Node {
     /** Sets whether a count is set. Unsetting it lets go of Exactly too: a count set again is Up to. */
     public void setMachineCountFixed(final boolean fixed) {
         machineCountFixed = fixed;
-        if (!fixed) machineCountExact = false;
+        if (!fixed) {
+            machineCountExact = false;
+            machineConfig.settings.remove(com.gtnhplanner.machines.CropsNh.FULL_FARMS);
+        }
     }
 
     /** Whether the set count is Exactly: only with a count set, so never for a fluid tank. */

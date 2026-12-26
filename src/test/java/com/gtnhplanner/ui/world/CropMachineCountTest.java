@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import com.gtnhplanner.data.flowchart.Graph;
 import com.gtnhplanner.data.flowchart.Node;
+import com.gtnhplanner.data.flowchart.PinRule;
+import com.gtnhplanner.data.flowchart.Serializer;
+import com.gtnhplanner.data.flowchart.balancer.SolveInput;
 import com.gtnhplanner.harness.GtnhFlowLoader;
 import com.gtnhplanner.machines.CropsNh;
 import com.gtnhplanner.machines.game.CropCards;
@@ -69,6 +72,80 @@ class CropMachineCountTest {
         // A solved 529.4 crops are 530 planted: a second farm.
         assertEquals(2, CropCards.builds(farm, 529.4));
         assertEquals(0, CropCards.builds(farm, 0));
+    }
+
+    @Test
+    void twoFullFarmsFollowTheSeedBedForBothSolverRules() {
+        final Node farm = crop(CropsNh.FARM, CropsNh.SEED_BED_TIER, "4");
+        final Graph graph = new Graph("Lazulia");
+        graph.addNode(farm);
+        PinRule.setFarms(farm, PinRule.EXACT, 2);
+        assertEquals(
+            1058,
+            SolveInput.of(graph)
+                .machines()
+                .get(0)
+                .machineCount());
+        farm.machineConfig.setString(CropsNh.SEED_BED_TIER, "5");
+        assertEquals(
+            1458,
+            SolveInput.of(graph)
+                .machines()
+                .get(0)
+                .machineCount());
+        assertEquals(2, CropCards.builds(farm, farm.machineConfig.getMachineCount()));
+        PinRule.set(farm, PinRule.UP_TO);
+        assertEquals(
+            1458,
+            SolveInput.of(graph)
+                .pools()
+                .get(0)
+                .capacity());
+        assertEquals(2, farm.machineConfig.pinnedFarms());
+        PinRule.set(farm, PinRule.UP_TO, 1058);
+        farm.machineConfig.setString(CropsNh.SEED_BED_TIER, "6");
+        assertEquals(
+            1058,
+            SolveInput.of(graph)
+                .pools()
+                .get(0)
+                .capacity());
+        assertEquals(0, farm.machineConfig.pinnedFarms());
+    }
+
+    @Test
+    void aSavedFarmPinKeepsItsUnitUntilChangingHarvestersOrClearingIt() {
+        final Node farm = crop(CropsNh.FARM, CropsNh.SEED_BED_TIER, "4");
+        final String profile = "test:full_farms";
+        farm.machineName = "Industrial Farm";
+        final var settings = new java.util.ArrayList<com.gtnhplanner.data.SettingDef<?>>();
+        settings.add(com.gtnhplanner.data.Settings.MACHINES.def());
+        for (final String key : CropsNh.SETTING_KEYS)
+            settings.add(com.gtnhplanner.data.SettingDef.enumDef(key, "", List.of(), (v, c) -> null));
+        com.gtnhplanner.data.MachineProfileRegistry.register(
+            new com.gtnhplanner.data.MachineProfile(
+                profile,
+                "Industrial Farm",
+                settings,
+                farm.machineConfig.getProfile()
+                    .effectComputer()));
+        farm.machineConfig.profileId = profile;
+        PinRule.setFarms(farm, PinRule.EXACT, 2);
+        farm.machineConfig.setString(CropsNh.SEED_BED_TIER, "5");
+        final Node back = Serializer.jsonToNode(Serializer.nodeToJson(farm));
+        // The game reattaches the recipe and its stats from NEI.
+        back.properties.put(CropCards.STATS, CropCards.write(LAZULIA));
+        assertEquals(PinRule.EXACT, PinRule.of(back));
+        assertEquals(2, back.machineConfig.pinnedFarms());
+        assertEquals(1458, back.machineConfig.getMachineCount());
+        back.machineConfig.setString(CropsNh.SEED_BED_TIER, "4");
+        back.machineConfig.setString(CropsNh.HARVESTER, CropsNh.MANAGER);
+        assertEquals(1058, back.machineConfig.getMachineCount());
+        back.machineConfig.setString(CropsNh.HARVESTER, CropsNh.FARM);
+        assertEquals(0, back.machineConfig.pinnedFarms());
+        PinRule.set(farm, PinRule.ANY);
+        PinRule.set(farm, PinRule.EXACT, 5);
+        assertEquals(5, farm.machineConfig.getMachineCount());
     }
 
     @Test

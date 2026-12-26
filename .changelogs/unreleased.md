@@ -1,5 +1,7 @@
 ## New
 
+- Pin full Industrial Farms or a fixed crop count. A full-farm pin follows the seed bed tier.
+
 - Right-click any drawer to rename it. Clear its name to show the resource name again.
 
 - Click Split beside Set on a branching buffer to adjust weights and retention with the mouse wheel. Hover over the buffer to see how much each branch carries.

@@ -524,7 +524,7 @@ class FfSettingsTest {
                 "crop-industrial-farm",
                 null,
                 1,
-                Map.of("cropBiome", "humid"),
+                Map.of("cropBiome", "humid", "cropFullFarms", "40"),
                 9000,
                 null),
             crop,
@@ -544,6 +544,10 @@ class FfSettingsTest {
                 .get("voltage"),
             "a harvester has no voltage of its own");
         assertEquals(9000, m.machines(), "crops planted, past any machine count's cap");
+        assertEquals(
+            "40",
+            m.settings()
+                .get("cropFullFarms"));
         assertTrue(m.pinned());
     }
 

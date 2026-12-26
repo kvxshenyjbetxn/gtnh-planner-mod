@@ -53,6 +53,12 @@ public final class CardFace {
      */
     public static Count count(final PinRule rule, final double set, final double solved,
         @Nullable final UpToReadout readout, final boolean unset, final boolean crop, final boolean ruleFixed) {
+        return count(rule, set, solved, readout, unset, crop, ruleFixed, false);
+    }
+
+    public static Count count(final PinRule rule, final double set, final double solved,
+        @Nullable final UpToReadout readout, final boolean unset, final boolean crop, final boolean ruleFixed,
+        final boolean farms) {
         final boolean pinned = rule != PinRule.ANY;
         final UpToReadout upTo = rule == PinRule.UP_TO ? readout : null;
         final double value = upTo != null ? Math.max(0, upTo.reached()) : solved;
@@ -66,7 +72,7 @@ public final class CardFace {
             pinned ? ruleLabel(rule).toLowerCase(Locale.ROOT) : "",
             ruleFixed,
             pinned ? set : 0,
-            pinned ? setText(set) : "",
+            pinned ? setText(set) + (farms ? " " + tr(set == 1 ? "count.farm" : "count.farms") : "") : "",
             note,
             !pinned && unset,
             upTo != null ? upTo.reached() <= NOTHING : value <= NOTHING,
