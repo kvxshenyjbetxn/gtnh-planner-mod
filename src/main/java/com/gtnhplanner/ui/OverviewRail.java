@@ -1573,7 +1573,7 @@ final class OverviewRail extends ParentWidget<OverviewRail>
         return m.runs();
     }
 
-    /** Whether a machine line is a crop card's, whose count field is crops planted. */
+    /** The editable unit stays independent of the number of harvesters currently running. */
     private boolean farmPin(final BoardSession.MachineLine m) {
         final com.gtnhplanner.ui.card.CardModel card = session.model(m.nodeId());
         return card != null && card.node.machineConfig.pinnedFarms() > 0;
