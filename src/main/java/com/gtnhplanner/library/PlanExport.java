@@ -906,9 +906,9 @@ public final class PlanExport {
             if (!settings.entrySet()
                 .isEmpty()) o.add("machineConfigTiers", settings);
         }
-        // A full farm can run below its Up to limit, including zero. Keep the cap in crops for older readers.
+        // A crop card can run below its Up to limit, including zero. Keep the cap in crops for older readers.
         if (n.isMachineCountFixed()) o.addProperty("solvePin",
-            n.machineConfig.pinnedFarms() > 0 ? n.machineConfig.getMachineCount() : count);
+            world.crop(n) != null ? n.machineConfig.getMachineCount() : count);
         // Exactly only: a set count without it is Up to, the website's default.
         if (n.isMachineCountExact()) o.addProperty("solvePinExact", true);
         o.add("position", position(n.x, n.y));

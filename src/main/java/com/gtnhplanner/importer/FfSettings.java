@@ -41,7 +41,7 @@ public final class FfSettings {
     private static final int MAX_AMPS = 16_777_216;
     private static final int MAX_MACHINES = 4096;
     /** A crop card counts crops planted: an Industrial Farm alone works over a thousand. */
-    private static final int MAX_CROPS = 1_000_000;
+    private static final int MAX_CROPS = Integer.MAX_VALUE;
 
     /**
      * FF's isSteamMachineHandler: every machine named "Steam ..." or "High Pressure ..." burns steam, never EU, so it

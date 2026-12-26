@@ -198,7 +198,7 @@ class PlanExportTest {
         beet.properties
             .put(com.gtnhplanner.machines.game.CropCards.STATS, com.gtnhplanner.machines.game.CropCards.write(stats));
         com.gtnhplanner.data.flowchart.PinRule.setFarms(beet, com.gtnhplanner.data.flowchart.PinRule.UP_TO, 2);
-        final JsonObject p = PlanExport.project(g, "Crops", new PlanExport.World() {
+        final PlanExport.World world = new PlanExport.World() {
 
             @Override
             public PlanExport.Res port(final Port<?> port) {
@@ -229,7 +229,20 @@ class PlanExportTest {
             public PlanExport.Crop crop(final Node node) {
                 return new PlanExport.Crop("cropsnh:sugarBeet", stats);
             }
-        });
+        };
+        final JsonObject p = PlanExport.project(g, "Crops", world);
+        com.gtnhplanner.data.flowchart.PinRule.set(beet, com.gtnhplanner.data.flowchart.PinRule.UP_TO, 700);
+        for (final int running : new int[] { 0, 225 }) {
+            final JsonObject seedPin = PlanExport.card(beet, "seeds", world, running)
+                .node();
+            assertEquals(
+                700,
+                seedPin.get("solvePin")
+                    .getAsInt());
+            assertFalse(
+                seedPin.getAsJsonObject("machineConfigTiers")
+                    .has("cropFullFarms"));
+        }
         final JsonObject recipe = p.getAsJsonArray("recipes")
             .get(0)
             .getAsJsonObject();
