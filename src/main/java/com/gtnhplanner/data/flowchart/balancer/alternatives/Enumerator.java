@@ -86,7 +86,7 @@ public final class Enumerator {
             return new Alternatives(chosen, List.copyOf(options), true, List.copyOf(notes));
         }
 
-        final double flowStar = sum(ctx.flows());
+        final double flowStar = ctx.model.totalFlow(ctx.flows());
         final double qtyStar = ctx.normalizedQuantity(ctx.externals());
         // The incumbent measured once, in the same order an alternative will be measured against it.
         final double[][] incumbentCost = new double[Preference.ORDER.size()][];
@@ -314,14 +314,6 @@ public final class Enumerator {
             ctx.anchorOf(opened),
             List.copyOf(flows),
             rank);
-    }
-
-    private static double sum(final double[] values) {
-        double total = 0;
-        for (final double v : values) {
-            total += v;
-        }
-        return total;
     }
 
     /** Gate indices in a stable order, so the swap search is reproducible. */

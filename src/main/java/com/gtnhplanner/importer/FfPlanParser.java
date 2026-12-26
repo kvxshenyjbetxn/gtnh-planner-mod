@@ -475,8 +475,8 @@ public final class FfPlanParser {
             resource,
             obj(e, "crossForm") != null,
             waypoints(e),
-            num(e, "ratioInputWeight"),
-            num(e, "ratioWeight"));
+            ratio(e, "ratioInputWeight"),
+            ratio(e, "ratioWeight"));
     }
 
     /** A wire's steering dots (FF's {@code waypoints}, {x, y} each), as the plan has them; a malformed one left out. */
@@ -507,7 +507,7 @@ public final class FfPlanParser {
             str(s, "poolSide"),
             at[0],
             at[1],
-            num(s, "ratioExportPercent"));
+            ratio(s, "ratioExportPercent"));
     }
 
     /** A text note. It needs nothing else on the plan, so it is always kept: no id, no size or no text still read. */
@@ -796,6 +796,15 @@ public final class FfPlanParser {
     private static String str(final JsonObject o, final String key, final String fallback) {
         final String s = str(o, key);
         return s == null ? fallback : s;
+    }
+
+    /** Only missing weights get the default share. BufferRatios reports malformed values on active rules. */
+    @Nullable
+    private static Double ratio(final JsonObject o, final String key) {
+        if (!o.has(key) || o.get(key)
+            .isJsonNull()) return null;
+        final Double value = num(o, key);
+        return value == null ? Double.NaN : value;
     }
 
     @Nullable

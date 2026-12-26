@@ -196,6 +196,7 @@ public final class CardPaint {
             hotBox,
             false,
             prompt,
+            CardLayout.CTRL_BOX,
             edit);
     }
 
@@ -208,10 +209,10 @@ public final class CardPaint {
     public static void ruleControls(final boolean output, final int y,
         final com.gtnhplanner.data.flowchart.Drawer.Rule rule, @Nullable final String keyMark,
         @Nullable final String number, final String suffix, @Nullable final String fixed, final boolean hotKey,
-        final boolean hotBox, final boolean unmet, final boolean prompt,
+        final boolean hotBox, final boolean unmet, final boolean prompt, final int bw,
         @Nullable final com.gtnhplanner.ui.popup.InlineNumber edit) {
         final int cy = CardLayout.ctrlY(y), kx = CardLayout.keyX(output), bx = CardLayout.boxX(output);
-        final int h = CardLayout.CTRL_H, kw = CardLayout.CTRL_KEY, bw = CardLayout.CTRL_BOX;
+        final int h = CardLayout.CTRL_H, kw = CardLayout.CTRL_KEY;
         // The key: its mark in the middle.
         Hyb.rect(kx, cy, kw, h, 0xFF111317);
         Hyb.rect(kx + 1, cy + 1, kw - 2, h - 2, hotKey ? 0xFF454952 : 0xFF34373E);
@@ -238,10 +239,14 @@ public final class CardPaint {
                 fixed == null && prompt ? prompt() : 0xFF6F737C);
             return;
         }
-        final String shown = Hyb.fit(number, bw - 4 - Hyb.width(suffix));
-        final float tw = Hyb.width(shown) + Hyb.width(suffix), tx = bx + (bw - tw) / 2f;
-        Hyb.text(shown, tx, cy + 1, unmet ? 0xFFF87171 : Hyb.GOLD);
-        Hyb.text(suffix, tx + Hyb.width(shown), cy + 1, 0xFF8A8E97);
+        // On a shared row, keep the number intact before making room for its unit.
+        final String unit = bw < CardLayout.CTRL_BOX && Hyb.width(number + suffix) > bw - 4 ? "" : suffix;
+        final String shown = bw < CardLayout.CTRL_BOX ? number : Hyb.fit(number, bw - 4 - Hyb.width(unit));
+        final float tw = Hyb.width(shown) + Hyb.width(unit);
+        final float scale = Math.min(1, (bw - 4) / Math.max(1f, tw));
+        final float tx = bx + (bw - tw * scale) / 2f, ty = cy + 1 + (1 - scale) * 4;
+        Hyb.text(shown, tx, ty, scale, unmet ? 0xFFF87171 : Hyb.GOLD);
+        Hyb.text(unit, tx + Hyb.width(shown) * scale, ty, scale, 0xFF8A8E97);
     }
 
     /**

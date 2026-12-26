@@ -38,10 +38,7 @@ public final class StageOutcome {
         for (int p = 0; p < externals.length; p++) {
             qty += externals[p] * ctx.externalWeight(p);
         }
-        double flowSum = 0;
-        for (final double f : flows) {
-            flowSum += f;
-        }
+        final double flowSum = ctx.model.totalFlow(flows);
         return new StageOutcome(extents, flows, externals, ctx.gateSupport(externals), qty, flowSum, provenOptimal);
     }
 

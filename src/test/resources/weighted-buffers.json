@@ -1,0 +1,14 @@
+[
+  { "name": "open", "available": 40, "weights": [3, 1], "caps": [40, 40], "retainedPercent": 0, "expected": [30, 10], "retained": 0 },
+  { "name": "second blocked", "available": 40, "weights": [3, 1], "caps": [40, 0], "retainedPercent": 0, "expected": [40, 0], "retained": 0 },
+  { "name": "reopened", "available": 40, "weights": [3, 1], "caps": [40, 40], "retainedPercent": 0, "expected": [30, 10], "retained": 0 },
+  { "name": "five to three", "available": 40, "weights": [5, 3], "caps": [40, 40], "retainedPercent": 0, "expected": [25, 15], "retained": 0 },
+  { "name": "three branches", "available": 40, "weights": [2, 3, 5], "caps": [40, 40, 40], "retainedPercent": 0, "expected": [8, 12, 20], "retained": 0 },
+  { "name": "scaled weights", "available": 40, "weights": [4, 6, 10], "caps": [40, 40, 40], "retainedPercent": 0, "expected": [8, 12, 20], "retained": 0 },
+  { "name": "third capped", "available": 40, "weights": [2, 3, 5], "caps": [40, 40, 10], "retainedPercent": 0, "expected": [12, 18, 10], "retained": 0 },
+  { "name": "two successive caps", "available": 40, "weights": [2, 3, 5], "caps": [40, 15, 10], "retainedPercent": 0, "expected": [15, 15, 10], "retained": 0 },
+  { "name": "positive branch blocked", "available": 40, "weights": [1, 0], "caps": [0, 40], "retainedPercent": 0, "expected": [0, 0], "retained": 0 },
+  { "name": "retain before sharing", "available": 40, "weights": [1, 0], "caps": [40, 40], "retainedPercent": 25, "expected": [30, 0], "retained": 10 },
+  { "name": "all blocked", "available": 40, "weights": [3, 1], "caps": [0, 0], "retainedPercent": 0, "expected": [0, 0], "retained": 0 },
+  { "name": "all zero", "available": 40, "weights": [0, 0], "caps": [40, 40], "retainedPercent": 0, "expected": [0, 0], "retained": 0 }
+]

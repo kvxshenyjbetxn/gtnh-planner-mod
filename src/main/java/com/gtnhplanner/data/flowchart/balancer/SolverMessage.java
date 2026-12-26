@@ -21,6 +21,7 @@ public enum SolverMessage {
     NO_PIN(Severity.INFO, "gtnhplanner.solver.no_pin"),
     EMPTY_GRAPH(Severity.ERROR, "gtnhplanner.solver.empty_graph"),
     BALANCE_FAILED(Severity.ERROR, "gtnhplanner.solver.balance_failed"),
+    BUFFER_SPLIT_FAILED(Severity.WARN, "gtnhplanner.solver.buffer_split_failed"),
     VALIDATION_FAILED(Severity.ERROR, "gtnhplanner.solver.validation_failed"),
 
     // -----------------------------------------------------------------------------------------

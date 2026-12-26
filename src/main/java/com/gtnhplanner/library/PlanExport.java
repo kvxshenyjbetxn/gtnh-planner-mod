@@ -267,43 +267,25 @@ public final class PlanExport {
         for (final Drawer d : g.getDrawers()) {
             final Res r = resource(d, world);
             if (r == null) continue;
-            final boolean source = d.getKind()
-                .linksInputs();
             final JsonObject storage = storage(d, r);
             inGroup(g, storage, d.getGroup(), d.getX(), d.getY());
             storages.add(storage);
-            for (final Drawer.Link link : d.getLinks()) {
+            for (final Drawer.Held held : d.held()) {
+                final Drawer.Link link = held.link();
                 final Node n = g.nodes.get(link.nodeId());
                 if (n == null) continue;
-                final String id = d.getId() + ":" + link.nodeId() + ":" + link.portIndex();
+                final String id = d.getId() + ":"
+                    + link.nodeId()
+                    + (d.isBuffer() && held.input() ? ":in:" : ":")
+                    + link.portIndex();
                 edges.add(
-                    source ? edge(
+                    drawerEdge(
                         id,
                         d.getId()
                             .toString(),
                         n.id.toString(),
                         r,
-                        link.waypoints())
-                        : edge(
-                            id,
-                            n.id.toString(),
-                            d.getId()
-                                .toString(),
-                            r,
-                            link.waypoints()));
-            }
-            // A buffer's users: a wire from it to each, so the site reads it as fed and drawn from (a buffer).
-            for (final Drawer.Link link : d.getTakers()) {
-                final Node n = g.nodes.get(link.nodeId());
-                if (n == null) continue;
-                edges.add(
-                    edge(
-                        d.getId() + ":" + link.nodeId() + ":in:" + link.portIndex(),
-                        d.getId()
-                            .toString(),
-                        n.id.toString(),
-                        r,
-                        link.waypoints()));
+                        held));
             }
         }
         final JsonArray annotations = new JsonArray();
@@ -936,12 +918,16 @@ public final class PlanExport {
                 .toString());
         o.addProperty("kind", r.kind());
         o.addProperty("resourceId", r.id());
-        o.addProperty("displayName", r.name());
+        o.addProperty("displayName", d.hasCustomName() ? d.getLabel() : r.name());
         // A drain says what it is (trash voids what it takes); a buffer's role is its wires' (fed and drawn from), its
         // rule a product's, on what passes through.
         if (!d.getKind()
             .linksInputs() && !d.isBuffer())
             o.addProperty("drainMode", d.getKind() == Drawer.Kind.TRASH ? "trash" : "product");
+        if (d.hasSplit()) {
+            o.addProperty("bufferMode", "ratio");
+            if (d.getRetainedPercent() > 0) o.addProperty("ratioExportPercent", d.getRetainedPercent());
+        }
         final String mode = switch (d.getRule()) {
             case AT_LEAST -> "at-least";
             case AT_MOST -> "at-most";
@@ -1050,6 +1036,16 @@ public final class PlanExport {
     /** A length to the pixel, at least one. */
     private static int cells(final double length) {
         return Math.max(1, (int) Math.round(length));
+    }
+
+    /** An input on a card draws from the buffer. Only configured links carry a weight, including explicit zero. */
+    public static JsonObject drawerEdge(final String id, final String drawer, final String node, final Res r,
+        final Drawer.Held held) {
+        final Drawer.Link link = held.link();
+        final JsonObject wire = held.input() ? edge(id, drawer, node, r, link.waypoints())
+            : edge(id, node, drawer, r, link.waypoints());
+        if (link.weight() != null) wire.addProperty(held.input() ? "ratioWeight" : "ratioInputWeight", link.weight());
+        return wire;
     }
 
     /** A wire of resource {@code r} between two things the site knows by these ids. */

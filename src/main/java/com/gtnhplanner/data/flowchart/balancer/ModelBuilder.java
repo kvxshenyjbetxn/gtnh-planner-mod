@@ -193,6 +193,13 @@ public final class ModelBuilder {
             flowVars[e] = m.addVariable("flow_" + e)
                 .lower(0);
         }
+        int i = 0;
+        for (final ModelData.BufferBalance balance : model.bufferBalances) {
+            final Expression row = m.addExpression("buffer_" + i++)
+                .level(0);
+            for (final int e : balance.makers()) row.set(flowVars[e], 1);
+            for (final int e : balance.takers()) row.set(flowVars[e], -1);
+        }
         flows = true;
         return this;
     }
@@ -230,6 +237,7 @@ public final class ModelBuilder {
             row.level(0);
             conservationRows[p] = row;
         }
+        ctx.splits.constrain(m, flowVars, extentVars, conservationRows, model);
         conserved = true;
         return this;
     }

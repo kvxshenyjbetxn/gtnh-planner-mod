@@ -162,8 +162,9 @@ final class BoardClipboard {
 
     private static Drawer drawer(final Drawer from) {
         final Drawer d = new Drawer(from.getKind(), from.getResourceKey());
-        d.setLabel(from.getLabel());
+        d.copyNameFrom(from);
         d.setTarget(from.getRule(), from.getRate());
+        d.setRetainedPercent(from.getRetainedPercent());
         d.setGroup(from.getGroup());
         d.setX(from.getX());
         d.setY(from.getY());
@@ -252,10 +253,13 @@ final class BoardClipboard {
                 final Drawer.Link link = h.link();
                 final UUID id = nodeIds.get(link.nodeId());
                 if (id != null) d.addPort(
-                    new Drawer.Link(id, link.portIndex()).withWaypoints(
-                        Waypoints.shifted(link.waypoints(), BoardSession.snap(dx), BoardSession.snap(dy))),
+                    new Drawer.Link(id, link.portIndex()).withWeight(link.weight())
+                        .withWaypoints(
+                            Waypoints.shifted(link.waypoints(), BoardSession.snap(dx), BoardSession.snap(dy))),
                     h.input());
             }
+            // A partial selection or a missing recipe can leave just one side of a buffer.
+            d.settleBuffer();
             target.addDrawer(d);
             placed.add(d.getId());
         }

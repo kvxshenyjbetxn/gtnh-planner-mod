@@ -224,12 +224,13 @@ final class SolverCorpus {
                     d.rate(),
                     d.links()
                         .stream()
-                        .map(l -> new Drawer.Link(id.apply(l.nodeId()), l.portIndex()))
+                        .map(l -> new Drawer.Link(id.apply(l.nodeId()), l.portIndex()).withWeight(l.weight()))
                         .toList(),
                     d.takers()
                         .stream()
-                        .map(l -> new Drawer.Link(id.apply(l.nodeId()), l.portIndex()))
-                        .toList()));
+                        .map(l -> new Drawer.Link(id.apply(l.nodeId()), l.portIndex()).withWeight(l.weight()))
+                        .toList(),
+                    d.retainedPercent()));
             for (final Map.Entry<UUID, Double> e : in.extentPins()
                 .entrySet()) pins.put(id.apply(e.getKey()), e.getValue());
             for (final Map.Entry<String, Map<String, Double>> e : in.spares()
@@ -311,7 +312,8 @@ final class SolverCorpus {
                 try {
                     final Object value = rc.getAccessor().invoke(o);
                     // What a buffer banks only when the plan banks (Up to plans): the goldens before it read the same.
-                    if (value == null && o instanceof DrawerReadout && rc.getName().equals("banked")) continue;
+                    if (value == null && o instanceof DrawerReadout
+                        && (rc.getName().equals("banked") || rc.getName().equals("retained"))) continue;
                     j.add(rc.getName(), of(value, depth + 1));
                 } catch (final ReflectiveOperationException e) {
                     throw new IllegalStateException(e);

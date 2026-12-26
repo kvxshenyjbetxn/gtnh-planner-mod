@@ -30,6 +30,7 @@ import com.gtnhplanner.data.flowchart.Serializer;
 import com.gtnhplanner.data.flowchart.Tasks;
 import com.gtnhplanner.data.flowchart.Waypoints;
 import com.gtnhplanner.data.flowchart.balancer.BalanceMode;
+import com.gtnhplanner.importer.BufferRatios;
 import com.gtnhplanner.importer.FfCards;
 import com.gtnhplanner.importer.FfConverter;
 import com.gtnhplanner.importer.FfDrawers;
@@ -119,6 +120,7 @@ final class PlanRead {
     private final Map<String, Map<Integer, Section>> cards = new HashMap<>();
     private final Map<String, Drawer> drawers = new HashMap<>();
     private final Map<String, FfStorage> storages = new HashMap<>();
+    private BufferRatios ratios;
     /** Drawers the website made, by plan id: their resource key and name come from the first port they hold. */
     private final Map<String, Drawer> unkeyed = new LinkedHashMap<>();
     /** The groups on the board by their pocket's plan id. */
@@ -230,10 +232,12 @@ final class PlanRead {
         final Set<String> storageIds = new HashSet<>();
         for (final FfStorage s : all) storageIds.add(s.id());
         for (final JsonObject s : objects(plan, "storages")) storage(s, roles, wires, storageIds);
+        ratios = new BufferRatios(all, roles, wires);
         for (int i = 0; i < wires.size(); i++) edge(wireJson.get(i), wires.get(i));
         // All at once: one by one, each wire and link looks through every other.
         graph.addEdgesLoaded(newWires);
         graph.linkDrawersLoaded(newLinks);
+        ratios.apply(drawers, report);
         // A drawer the website made that none of its wires reached is not on the board, as the importer leaves it.
         for (final Map.Entry<String, Drawer> d : unkeyed.entrySet()) {
             graph.removeDrawer(
@@ -699,7 +703,9 @@ final class PlanRead {
             final boolean same = had != null && sameResource(had, s);
             final String key = same ? had.getResourceKey() : game.key(s.kind(), s.resourceId());
             d = new Drawer(uuid, kind, key == null ? "" : key);
-            d.setLabel(s.displayName() == null ? "" : s.displayName());
+            if (same) d.setLabel(had.getResourceLabel());
+            if (s.displayName() != null && !s.displayName()
+                .equals(d.getLabel())) d.rename(s.displayName());
             if (had != null) d.setHeader(had.getHeader());
             d.setX(x);
             d.setY(y);
@@ -776,7 +782,7 @@ final class PlanRead {
             storages.get(drawerId)
                 .resourceId());
         if (port >= 0) link(
-            id,
+            e,
             drawerId,
             feeding ? feeds : takes,
             card.node(),
@@ -816,11 +822,11 @@ final class PlanRead {
         }
         final int port = integer(data, "port");
         if (feeds != null && b != null && feeds.takesSide(true) && port >= 0 && port < b.inputs.size()) {
-            link(id, e.source(), feeds, b, port, true, Waypoints.fromJson(data.get("waypoints")));
+            link(e, e.source(), feeds, b, port, true, Waypoints.fromJson(data.get("waypoints")));
             return true;
         }
         if (takes != null && a != null && takes.takesSide(false) && port >= 0 && port < a.outputs.size()) {
-            link(id, e.target(), takes, a, port, false, Waypoints.fromJson(data.get("waypoints")));
+            link(e, e.target(), takes, a, port, false, Waypoints.fromJson(data.get("waypoints")));
             return true;
         }
         return false;
@@ -840,17 +846,19 @@ final class PlanRead {
      * A drawer's link to a port on its side ({@code input}: an input the drawer feeds), steered through {@code stops};
      * a drawer the website made takes its resource from the first port it holds.
      */
-    private void link(final String id, @Nullable final String drawerId, final Drawer d, final Node node, final int port,
+    private void link(final FfEdge e, @Nullable final String drawerId, final Drawer d, final Node node, final int port,
         final boolean input, final List<int[]> stops) {
         final Drawer.Link link = new Drawer.Link(node.id, port).withWaypoints(stops);
         newLinks.add(new Graph.LoadedLink(d.getId(), link, input));
-        basis.map("edges", id, Fresh.linkKey(d, link, input));
+        ratios.connected(e, node.id, port, input);
+        basis.map("edges", e.id(), Fresh.linkKey(d, link, input));
         if (drawerId != null && unkeyed.remove(drawerId) != null) {
             final NodeMaker.PortInfo info = ports.describe(node, !input)
                 .get(port);
             d.setResourceKey(info.key());
             if (d.getLabel()
-                .isEmpty()) d.setLabel(info.label());
+                .equals(info.label())) d.rename("");
+            d.setLabel(info.label());
         }
     }
 

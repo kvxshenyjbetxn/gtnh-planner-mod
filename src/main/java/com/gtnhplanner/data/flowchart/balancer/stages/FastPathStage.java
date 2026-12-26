@@ -30,6 +30,7 @@ public final class FastPathStage implements Prelude {
 
     @Override
     public void run(final SolveContext ctx) {
+        if (ctx.hasBufferShares()) return;
         if (!ctx.upToPools.isEmpty()) {
             runUpTo(ctx);
             return;
@@ -55,7 +56,7 @@ public final class FastPathStage implements Prelude {
     private static void runUpTo(final SolveContext ctx) {
         final Solver.Trades closed = forcedClosed(ctx);
         final Handles h = Solver.tradeModel(ctx, closed);
-        for (int e = 0; e < h.flowVars().length; e++) h.flowVars()[e].weight(1.0);
+        Solver.flowObjective(ctx, h);
         if (Solver.run(ctx, h, "fast path")
             .isRejected()) return;
         final Solver.Trades pushed = UpTo.push(ctx, closed);

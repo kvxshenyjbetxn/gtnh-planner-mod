@@ -204,7 +204,7 @@ public final class Solver {
         final Handles h = baseModel(ctx);
         closeGatesOutside(ctx, h, open);
         if (!open.isEmpty()) holdQuantity(ctx, h, qtyCap);
-        flowObjective(h);
+        flowObjective(ctx, h);
         final String label = open.isEmpty() ? "fast path" : "stage 3 flow";
         return run(ctx, h, label);
     }
@@ -272,21 +272,23 @@ public final class Solver {
      * ports outright, so no later step can trade a sliver there to save a sliver of its own). {@code open}, when not
      * null, is the only gates the plan may trade at: a support the choices search tries.
      */
-    public record Trades(@Nullable Set<Integer> open, List<Level> levels, List<Double> caps, List<Band> floors) {
+    public record Trades(@Nullable Set<Integer> open, List<Level> levels, List<Double> caps, List<Band> floors,
+        List<BufferSplits.Hold> splits) {
 
         public Trades {
             levels = List.copyOf(levels);
             caps = List.copyOf(caps);
             floors = List.copyOf(floors);
+            splits = List.copyOf(splits);
         }
 
         public Trades(@Nullable final Set<Integer> open, final List<Level> levels, final List<Double> caps) {
-            this(open, levels, caps, List.of());
+            this(open, levels, caps, List.of(), List.of());
         }
 
         /** Only {@code open}'s gates (every gate when null), nothing held yet. */
         public static Trades within(@Nullable final Set<Integer> open) {
-            return new Trades(open, List.of(), List.of(), List.of());
+            return new Trades(open, List.of(), List.of());
         }
 
         public Trades holding(final Level level, final double cap) {
@@ -294,12 +296,16 @@ public final class Solver {
             final List<Double> c = new ArrayList<>(caps);
             l.add(level);
             c.add(cap);
-            return new Trades(open, l, c, floors);
+            return new Trades(open, l, c, floors, splits);
         }
 
         /** The same trading with the push's bands {@code floors} in place of its own. */
         public Trades withFloors(final List<Band> floors) {
-            return new Trades(open, levels, caps, floors);
+            return new Trades(open, levels, caps, floors, splits);
+        }
+
+        Trades withSplits(final List<BufferSplits.Hold> rates) {
+            return new Trades(open, levels, caps, floors, rates);
         }
     }
 
@@ -329,7 +335,7 @@ public final class Solver {
     /** The least internal flow with the plan's trading held. */
     public static SolveResult leastFlowHolding(final SolveContext ctx, final Trades held) {
         final Handles h = tradeModel(ctx, held);
-        flowObjective(h);
+        flowObjective(ctx, h);
         return run(ctx, h, "stage 3 flow");
     }
 
@@ -342,16 +348,7 @@ public final class Solver {
         for (int p = 0; p < h.extVars().length; p++) {
             h.extVars()[p].weight(EDGE_FIRST * tieWeight(p) * ctx.externalWeight(p));
         }
-        final double qtyEps = ctx.heuristics.numerics().qtyEps;
-        final Expression flowCap = h.model()
-            .addExpression("flow_cap");
-        for (int e = 0; e < h.flowVars().length; e++) {
-            flowCap.set(h.flowVars()[e], 1.0);
-            h.flowVars()[e].weight(tieWeight(e));
-        }
-        flowCap.upper(s3.internalFlow * (1 + qtyEps) + qtyEps * Math.max(1.0, s3.internalFlow));
-        final SolveResult canonical = run(ctx, h, "canonicalise");
-        return canonical.isRejected() ? s3 : canonical.point(); // the uncanonical point is still a correct answer
+        return breakFlowTies(ctx, h, s3);
     }
 
     /** The base model with the open gates, every held level and every push band applied. */
@@ -380,6 +377,7 @@ public final class Solver {
                 .get(i);
             levelTerms(ctx, h, band.pool()).row(h, "band_" + i, band.lo(), band.hi());
         }
+        for (final BufferSplits.Hold split : held.splits()) split.apply(h);
         return h;
     }
 
@@ -435,11 +433,16 @@ public final class Solver {
         if (qty != null) {
             qty.upper(s3.externalQuantity * (1 + qtyEps) + qtyEps);
         }
+        return breakFlowTies(ctx, h, s3);
+    }
+
+    private static StageOutcome breakFlowTies(final SolveContext ctx, final Handles h, final StageOutcome s3) {
+        final double qtyEps = ctx.heuristics.numerics().qtyEps;
         final Expression flowCap = h.model()
             .addExpression("flow_cap");
         for (int e = 0; e < h.flowVars().length; e++) {
-            flowCap.set(h.flowVars()[e], 1.0);
-            h.flowVars()[e].weight(tieWeight(e));
+            flowCap.set(h.flowVars()[e], ctx.model.flowCost(e));
+            h.flowVars()[e].weight(ctx.model.tieCost(e) * tieWeight(e));
         }
         flowCap.upper(s3.internalFlow * (1 + qtyEps) + qtyEps * Math.max(1.0, s3.internalFlow));
         final SolveResult canonical = run(ctx, h, "canonicalise");
@@ -490,10 +493,9 @@ public final class Solver {
         cap.upper(optimum * (1 + slack) + slack);
     }
 
-    private static void flowObjective(final Handles h) {
-        for (final Variable v : h.flowVars()) {
-            v.weight(1.0);
-        }
+    /** Price a unit crossing a buffer once, even when it crosses two legs. */
+    public static void flowObjective(final SolveContext ctx, final Handles h) {
+        for (int e = 0; e < h.flowVars().length; e++) h.flowVars()[e].weight(ctx.model.flowCost(e));
     }
 
     public static SolveResult fromHandles(final SolveContext ctx, final Handles h, final boolean provenOptimal) {

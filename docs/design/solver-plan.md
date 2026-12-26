@@ -401,3 +401,38 @@ Tests: `TradeRuleTest` (the bread chain: short, spare, farm-only, a cake maker o
 cake maker nothing needs); `GroundTruthTest` rewritten to the rule (excess_choice now mills all the nitrogen and sells
 charcoal; symmetric_choice runs both benders and sells plate); goldens re-recorded. Times: platline 21 ms, x10 97 ms,
 the 490-machine joined island 1.0 s, nanocircuits 25 ms, palladium_line 0.23 s.
+
+## Checking steady rates with finite buffers (#44)
+
+Run `./gradlew test --tests '*FiniteBufferSimulationTest*'` or the normal suite. The test report shows both
+measurement windows, the expected rates and the tolerances. `FiniteBufferSimulator` reads the recipe amounts
+and durations from `SolveInput.Machine`. The fixtures choose the installed machines, storage and connections
+independently. Only the assertions read the solver's answer.
+
+These lines have one shared hopper per resource and one craft at a time per installed machine. Durations and
+quantities are positive integers. All ports are deterministic. At each of 20 ticks per second the simulator
+empties open outlets and tops up external sources. Then it finishes due crafts in installation order and starts
+idle machines in the same order. A start takes all inputs together. A craft holds them until all its outputs
+fit, even if that delays completion. A machine can restart on its completion tick. After every tick, for each
+resource, the test checks hopper bounds and exact conservation.
+
+```text
+initial + supplied + produced = withdrawn + consumed + in hoppers + held in crafts
+```
+
+After the startup checks, each measurement allows 60 seconds to warm up, then counts two consecutive 120-second
+windows. The two averages must agree with each other and with the predicted rate within 1% of that prediction.
+Stalled controls require exactly zero. A disagreement between windows fails the convergence check and reports
+both rates. Periodic batches can sustain a steady average.
+
+| Fixed line | Result in each window |
+| --- | --- |
+| Buffer B from `BufferDrawerTest`. One boiler, three turbines, an initially empty water hopper refilled to 1 and an empty steam hopper of 16. | 10 steam/s, 2.5 turbine crafts/s. The first batches finish in groups of two and three. The 20/s drawer request remains unmet. |
+| One filler and one emptier. All three hoppers hold two units. Only the empty-cell hopper starts full. Products drain freely. | One cell/s each way and one product/s. |
+| Same loop starting with no cells. | Zero. Neither machine has its first input. |
+| Two seed cells with the product outlet shut. | Zero after two products. One full cell waits in the hopper and the blocked craft holds the other. |
+| Reopen that outlet with the same inventory. | One cell/s each way and one product/s again. |
+
+The unprimed and blocked runs are physical controls. AUTO models steady trade with an available outlet and
+does not model startup stock. Only the supplied chain and the primed loop with an open outlet are compared
+to AUTO.

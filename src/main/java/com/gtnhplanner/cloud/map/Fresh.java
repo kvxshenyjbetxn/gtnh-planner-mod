@@ -190,13 +190,25 @@ final class Fresh {
                 final String id = linkId(drawerId, nodeId, link.portIndex(), feeds && d.isBuffer());
                 final JsonObject data = new JsonObject();
                 data.addProperty("port", link.portIndex());
+                if (link.weight() != null) data.addProperty("weight", link.weight());
                 // Its steering dots to the pixel; the site's own are on its grid.
                 if (!link.waypoints()
                     .isEmpty()) data.add("waypoints", Waypoints.toJson(link.waypoints()));
-                out.put(gameKey, new Thing("edges", id, gameKey, Canon.of(data), data, false, 0, 0, () -> {
-                    final String from = feeds ? drawerId : nodeId, to = feeds ? nodeId : drawerId;
-                    return new JsonObject[] { PlanExport.edge(id, from, to, resource(d, game), link.waypoints()) };
-                }));
+                out.put(
+                    gameKey,
+                    new Thing(
+                        "edges",
+                        id,
+                        gameKey,
+                        Canon.of(data),
+                        data,
+                        false,
+                        0,
+                        0,
+                        () -> {
+                            return new JsonObject[] {
+                                PlanExport.drawerEdge(id, drawerId, nodeId, resource(d, game), held) };
+                        }));
             }
         }
         for (final Edge e : g.getEdges()) {
@@ -391,6 +403,7 @@ final class Fresh {
         o.remove("links");
         o.remove("takers");
         o.remove("group");
+        if (d.weighted(false) || d.weighted(true)) o.addProperty("bufferMode", "ratio");
         return o;
     }
 

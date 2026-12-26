@@ -116,14 +116,10 @@ public final class SolutionView {
             quantity += ext;
         }
         collectTerminals(ctx, tol);
-        double flow = 0;
-        for (final double f : ctx.flows()) {
-            flow += f;
-        }
         this.openGates = ctx.support()
             .size();
         this.externalQuantity = quantity;
-        this.totalInternalFlow = flow;
+        this.totalInternalFlow = model.totalFlow(ctx.flows());
         this.wallMillis = wallMillis;
         this.key = ctx.keyOf(ctx.support());
         this.drawers = DrawerReadout.of(ctx, ctx.extents(), ctx.flows(), ctx.externals());
