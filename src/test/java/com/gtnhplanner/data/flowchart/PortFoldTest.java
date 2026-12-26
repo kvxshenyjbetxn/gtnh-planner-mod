@@ -68,6 +68,49 @@ class PortFoldTest {
     }
 
     @Test
+    void repeatedLargeOutputsReachTheSolverWithoutStackOverflow() {
+        com.gtnhplanner.harness.GtnhFlowLoader.ensureDefaultMachineProfile();
+        final Graph graph = new Graph("Large outputs");
+        final Node node = new Node(java.util.UUID.randomUUID(), 0, 0);
+        graph.addNode(node);
+        for (int i = 0; i < 2; i++) {
+            node.outputs.add(new Port<>(ITEM, new Stack("Dust", "dust", 1_500_000_000), 1));
+            node.outputs.add(port("Fluid", 1_500_000_000));
+        }
+        Node.deduplicate(node.outputs, true);
+        assertEquals(
+            Integer.MAX_VALUE,
+            node.outputs.get(0)
+                .getAmount());
+        final var outputs = com.gtnhplanner.data.flowchart.balancer.SolveInput.of(graph)
+            .machines()
+            .get(0)
+            .outputs();
+        assertEquals(2, outputs.size());
+        for (final var output : outputs) {
+            assertEquals(3_000_000_000L, output.amount());
+            assertEquals(1, output.chance());
+        }
+    }
+
+    @Test
+    void weightingUsesExactAmountsAndZeroCostTriggersStayFree() {
+        final Port<Stack> guaranteed = port("Dust", 2);
+        final Port<Stack> chance = port("Dust", 4);
+        chance.setChance(0.5f);
+        guaranteed.merge(chance);
+        assertEquals(4, guaranteed.amount() * guaranteed.getChance(), 1e-6);
+        final Port<Stack> fraction = port("Dust", 0.25);
+        fraction.setChance(0.25f);
+        guaranteed.merge(fraction);
+        assertEquals(4.0625, guaranteed.amount() * guaranteed.getChance(), 1e-6);
+        final Port<Stack> trigger = port("Trigger", 0);
+        trigger.merge(port("Trigger", 0));
+        assertEquals(0, trigger.amount());
+        assertEquals(1, trigger.getChance());
+    }
+
+    @Test
     void inputsStillFoldByOreName() {
         final List<Port<?>> inputs = new ArrayList<>(List.of(port("Lapis Dust", 1), port("Lapis Lazuli", 1)));
         Node.deduplicate(inputs, false);
