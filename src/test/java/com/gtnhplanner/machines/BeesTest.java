@@ -53,6 +53,7 @@ class BeesTest {
         assertEquals(0.64343173, out(Bees.run(powered, BEE), "forestry:beecombs"), 1e-6);
         assertEquals(0, framed.mjPerCycle());
         assertEquals(40, powered.mjPerCycle());
+        assertEquals(0, setup(Bees.HOUSING, "alveary", Bees.COMPONENT + 1, "hv2", Bees.CLIMATE, "wrong").mjPerCycle());
         assertEquals(
             550,
             Bees.run(powered, BEE)

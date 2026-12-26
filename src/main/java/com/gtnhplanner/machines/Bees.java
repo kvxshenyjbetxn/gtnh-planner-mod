@@ -328,15 +328,16 @@ public final class Bees {
             final String p = string(settings, IA_PRODUCTION);
             if (p != null) production = Math.max(0, Math.min(MAX_PRODUCTION_UPGRADES, Integer.parseInt(p.trim())));
         } catch (final NumberFormatException ignored) {}
+        final Climate climate = climate(string(settings, CLIMATE));
         return new Setup(
             housing != null ? housing : APIARY,
             speed != null ? speed : nearestSpeed(species.speed()),
             parts,
             "production-aura".equals(string(settings, AURA)),
-            climate(string(settings, CLIMATE)),
+            climate,
             acceleration(string(settings, IA_SPEED)),
             production,
-            mj);
+            climate.works() ? mj : 0);
     }
 
     @Nullable
