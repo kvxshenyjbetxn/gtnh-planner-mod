@@ -127,7 +127,11 @@ public final class BeeCards {
     @Nullable
     public static Bees.Setup setup(final Node node) {
         final Bees.Species species = species(node);
-        return species == null || node.machineConfig == null ? null : Bees.setup(node.machineConfig.settings, species);
+        return species == null || node.machineConfig == null ? null : setup(node.machineConfig.settings, species);
+    }
+
+    private static Bees.Setup setup(final Map<String, ?> settings, final Bees.Species species) {
+        return Bees.setup(settings, species, cpw.mods.fml.common.Loader.isModLoaded("ExtraBees"));
     }
 
     // endregion
@@ -141,9 +145,11 @@ public final class BeeCards {
         public EffectResult apply(final EffectResult current, final Map<String, Object> s, final RecipeContext ctx) {
             final Bees.Species species = species(ctx.properties());
             if (species == null) return current;
-            final Bees.Run run = Bees.run(Bees.setup(s, species), species);
+            final Bees.Setup setup = setup(s, species);
+            final Bees.Run run = Bees.run(setup, species);
             current.durationTicks(run.ticks());
             current.energyPerT(run.euPerTick());
+            if (setup.mjPerCycle() > 0) current.charge("MJ", setup.mjPerCycle());
             current.throughputFactor(1);
             return current;
         }
@@ -164,7 +170,7 @@ public final class BeeCards {
         }
         cfg.inputConsumption.clear();
         cfg.outputProductivity.clear();
-        final Map<String, Double> perCraft = Bees.run(Bees.setup(cfg.settings, species), species)
+        final Map<String, Double> perCraft = Bees.run(setup(cfg.settings, species), species)
             .perCraft();
         for (int i = 0; i < node.outputs.size(); i++) {
             final Port<?> port = node.outputs.get(i);
@@ -189,6 +195,8 @@ public final class BeeCards {
     private static final Map<String, String[]> HOUSING_ITEMS = Map.of(
         Bees.APIARY.key(),
         new String[] { "Forestry", "apiculture", "0" },
+        Bees.ALVEARY.key(),
+        new String[] { "Forestry", "alveary", "0" },
         Bees.MAGIC_APIARY.key(),
         new String[] { "MagicBees", "magicApiary", "0" },
         Bees.INDUSTRIAL.key(),
@@ -225,7 +233,19 @@ public final class BeeCards {
     public static List<FormulaLine> formulas(final Node node) {
         final Bees.Species species = species(node);
         final Bees.Setup setup = setup(node);
-        return species == null || setup == null ? Collections.emptyList() : Bees.formulas(species, setup);
+        if (species == null || setup == null) return Collections.emptyList();
+        final List<FormulaLine> lines = Bees.formulas(species, setup);
+        if (setup.housing() == Bees.ALVEARY && setup.components()
+            .isEmpty()
+            && node.machineConfig.settings.entrySet()
+                .stream()
+                .anyMatch(
+                    e -> e.getKey()
+                        .startsWith(Bees.COMPONENT) && e.getValue() instanceof String value
+                        && !value.isEmpty()
+                        && !Bees.NONE.equals(value)))
+            lines.add(FormulaLine.of("components", "inactive", FormulaLine.Tone.BAD, "Extra Bees is missing"));
+        return lines;
     }
 
     // region Settings
@@ -286,15 +306,33 @@ public final class BeeCards {
                 climates,
                 !s.climate()
                     .works() || specialties && !Bees.jubilant(s, species)));
+        final boolean alveary = s.housing() == Bees.ALVEARY;
         if (s.housing()
-            .frames()) {
-            for (int i = 1; i <= Bees.FRAME_SLOTS; i++) {
-                final List<Option> frames = new ArrayList<>();
-                frames.add(new Option(Bees.NONE, "Empty", null));
-                for (final Bees.Frame f : Bees.FRAMES) frames.add(new Option(f.key(), f.label(), frameStack(f)));
-                final Bees.Frame now = s.frames()
+            .frames()
+            || alveary && !s.components()
+                .isEmpty()) {
+            final List<Option> options = new ArrayList<>();
+            options.add(new Option(Bees.NONE, "Empty", null));
+            for (final Bees.Component part : alveary ? Bees.ALVEARY_COMPONENTS : Bees.FRAMES) options
+                .add(new Option(part.key(), part.label(), part instanceof Bees.Frame frame ? frameStack(frame) : null));
+            // Show one more slot after the last occupied one, including any gaps in imported layouts.
+            int slots = s.components()
+                .size();
+            if (alveary) while (slots > 1 && s.components()
+                .get(slots - 2) == null
+                && s.components()
+                    .get(slots - 1) == null)
+                slots--;
+            for (int i = 1; i <= slots; i++) {
+                final Bees.Component now = s.components()
                     .get(i - 1);
-                out.add(choice(Bees.FRAME + i, "Frame " + i, now == null ? Bees.NONE : now.key(), frames, false));
+                out.add(
+                    choice(
+                        (alveary ? Bees.COMPONENT : Bees.FRAME) + i,
+                        (alveary ? "Component " : "Frame ") + i,
+                        now == null ? Bees.NONE : now.key(),
+                        options,
+                        false));
             }
         }
         if (s.housing() == Bees.MAGIC_APIARY) out.add(

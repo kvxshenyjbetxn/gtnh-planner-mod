@@ -436,7 +436,7 @@ class FfSettingsTest {
                 .get("voltage"),
             "a housing has no voltage to pick");
         assertEquals(3, ia.machines());
-        // The website's bee card with no machine is its first, the Magic Apiary; its Alveary is not modelled yet.
+        // The website's bee card with no machine is its first, the Magic Apiary.
         final FfSettings.Mapped plain = FfSettings.map(
             card("NONE", null, null, null, null, 0, null, null, 1, Map.of("beeSpeedGene", "fast"), 1, null),
             bee,
@@ -479,17 +479,23 @@ class FfSettingsTest {
             FfSettings.map(card("NONE", null, null, null, null, 0, "apiary"), posted, 0, true, true)
                 .settings()
                 .get(com.gtnhplanner.machines.Bees.HOUSING));
-        final FfSettings.Mapped alveary = FfSettings
-            .map(card("NONE", null, null, null, null, 0, "alveary", null, 1, Map.of(), 1, null), bee, 0, true, true);
+        final FfSettings.Mapped alveary = FfSettings.map(
+            card("NONE", null, null, null, null, 0, "alveary", null, 1, Map.of("beeAlvearyComponent1", "hv2"), 1, null),
+            bee,
+            0,
+            true,
+            true);
         assertEquals(
-            "apiary",
+            "alveary",
             alveary.settings()
                 .get(com.gtnhplanner.machines.Bees.HOUSING));
+        assertEquals(
+            "hv2",
+            alveary.settings()
+                .get("beeAlvearyComponent1"));
         assertTrue(
             alveary.notes()
-                .stream()
-                .anyMatch(n -> n.contains("alveary")),
-            "the report says so");
+                .isEmpty());
     }
 
     @Test
@@ -524,7 +530,7 @@ class FfSettingsTest {
                 "crop-industrial-farm",
                 null,
                 1,
-                Map.of("cropBiome", "humid"),
+                Map.of("cropBiome", "humid", "cropFullFarms", "40"),
                 9000,
                 null),
             crop,
@@ -544,6 +550,27 @@ class FfSettingsTest {
                 .get("voltage"),
             "a harvester has no voltage of its own");
         assertEquals(9000, m.machines(), "crops planted, past any machine count's cap");
+        final var large = card(
+            "MV",
+            null,
+            null,
+            null,
+            null,
+            0,
+            "crop-industrial-farm",
+            null,
+            1,
+            Map.of(),
+            1_500_001,
+            null);
+        assertEquals(
+            1_500_001,
+            FfSettings.map(large, crop, 0, false, true)
+                .machines());
+        assertEquals(
+            "40",
+            m.settings()
+                .get("cropFullFarms"));
         assertTrue(m.pinned());
     }
 

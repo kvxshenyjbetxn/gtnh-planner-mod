@@ -41,6 +41,34 @@ class BeesTest {
     }
 
     @Test
+    void alvearyFramesAndPoweredBoardsUseTheSameBeeCycle() {
+        final Bees.Setup plain = setup(Bees.HOUSING, "alveary", Bees.FRAME + 1, "forestry:proven");
+        final Bees.Setup framed = setup(Bees.HOUSING, "alveary", Bees.COMPONENT + 1, "forestry:proven");
+        final Map<String, String> settings = Map
+            .of(Bees.HOUSING, "alveary", Bees.COMPONENT + 1, "forestry:proven", Bees.COMPONENT + 2, "hv2");
+        final Bees.Setup powered = Bees.setup(settings, BEE);
+        assertSame(Bees.ALVEARY, plain.housing());
+        assertEquals(0.27863654, out(Bees.run(plain, BEE), "forestry:beecombs"), 1e-6);
+        assertEquals(0.39955233, out(Bees.run(framed, BEE), "forestry:beecombs"), 1e-6);
+        assertEquals(0.64343173, out(Bees.run(powered, BEE), "forestry:beecombs"), 1e-6);
+        assertEquals(0, framed.mjPerCycle());
+        assertEquals(40, powered.mjPerCycle());
+        assertEquals(0, setup(Bees.HOUSING, "alveary", Bees.COMPONENT + 1, "hv2", Bees.CLIMATE, "wrong").mjPerCycle());
+        assertEquals(
+            550,
+            Bees.run(powered, BEE)
+                .ticks());
+        assertEquals(
+            0,
+            Bees.run(powered, BEE)
+                .euPerTick());
+        final Bees.Setup missing = Bees.setup(settings, BEE, false);
+        assertEquals(Bees.run(plain, BEE), Bees.run(missing, BEE));
+        assertEquals(0, missing.mjPerCycle());
+        assertEquals(0, setup(Bees.HOUSING, "apiary", Bees.COMPONENT + 1, "hv4").mjPerCycle());
+    }
+
+    @Test
     void getFinalChanceAsForestryWorksIt() {
         // 2.8 x 30^0.52 x 0.1^0.52 / 100: a plain Apiary's roll at 30%.
         assertEquals(0.0495748, Bees.finalChance(0.3f, 1f, -0.9f, 1f), 1e-6);

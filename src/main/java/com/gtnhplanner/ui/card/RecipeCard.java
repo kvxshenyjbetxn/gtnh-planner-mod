@@ -15,12 +15,16 @@ import com.cleanroommc.modularui.api.widget.IDraggable;
 import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.value.StringValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.sizer.Area;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtnhplanner.data.MachineConfig;
 import com.gtnhplanner.data.SettingDef;
 import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.provider.GTKeys;
+import com.gtnhplanner.machines.CropsNh;
+import com.gtnhplanner.machines.game.CropCards;
 import com.gtnhplanner.ui.BoardSession;
 import com.gtnhplanner.ui.PlannerSettings;
 import com.gtnhplanner.ui.canvas.BoardCanvas;
@@ -65,6 +69,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         CHIP,
         /** An empty crop farm's Pick a crop key. */
         PICK,
+        OUTPUTS,
+        SCROLL_OUTPUTS,
         BODY
     }
 
@@ -91,13 +97,21 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
     private List<UUID> sections = List.of();
     private List<CardModel> models = List.of();
     private CardLayout layout;
+    private final EyeOutputs eye;
+    private final TextFieldWidget outputSearch;
 
     private boolean moving;
 
-    public RecipeCard(final BoardSession session, final UUID nodeId) {
+    public RecipeCard(final BoardSession session, final UUID nodeId, @Nullable final EyeOutputs eye) {
+        this.eye = eye;
+        outputSearch = eye == null ? null
+            : new TextFieldWidget().value(new StringValue.Dynamic(eye::query, this::filterOutputs))
+                .hintText(tr("outputs.search"))
+                .size(CardLayout.RAIL_W, 17);
         this.session = session;
         this.nodeId = nodeId;
         refresh();
+        if (outputSearch != null) child(outputSearch);
         for (int s = 0; s < models.size(); s++) {
             final CardModel m = models.get(s);
             for (int i = 0; i < m.inputs.size(); i++) child(new PortSlot(this, s, false, i));
@@ -126,13 +140,14 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             final List<CardModel.PortView> ports = output ? models.get(s).outputs : models.get(s).inputs;
             for (int i = 0; i < ports.size(); i++) {
                 count++;
+                if (!layout.visible(s, output, i)) continue;
                 onlySection = s;
                 only = i;
                 final int top = layout.rowY(s, output, i);
                 if (y >= top && y < top + layout.rowH(s, output, i)) return new int[] { s, i };
             }
         }
-        return count == 1 ? new int[] { onlySection, only } : null;
+        return count == 1 && only >= 0 ? new int[] { onlySection, only } : null;
     }
 
     public CardModel model() {
@@ -186,19 +201,25 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         model = next.get(0);
         foot = buildFoot(session.rateUnit());
         footUnit = session.rateUnit();
-        final CardLayout nextLayout = new CardLayout(next, session.graph(), foot != null);
-        if (layout == null || layout.height != nextLayout.height || !nextLayout.sameRows(layout)) {
+        final CardLayout nextLayout = new CardLayout(next, session.graph(), foot != null, eye);
+        final boolean resized = layout == null || layout.height != nextLayout.height;
+        if (resized || !nextLayout.sameRows(layout)) {
             layout = nextLayout;
             size(CardLayout.W, layout.height);
             scheduleResize();
             final BoardCanvas board = canvas();
-            if (board != null) board.cardResized();
+            if (board != null) {
+                if (resized) board.cardResized();
+                else board.cardRowsChanged();
+            }
             for (final com.cleanroommc.modularui.api.widget.IWidget child : getChildren()) {
                 if (child instanceof final PortSlot slot) slot.place(layout);
             }
         } else {
             layout = nextLayout;
         }
+        if (outputSearch != null && layout.eye != null) outputSearch.pos(CardLayout.OUT_RAIL_X, layout.toggleY() + 23);
+        syncOutputSearch();
         pos(model.node.x, model.node.y);
     }
 
@@ -208,6 +229,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         if (!ids.equals(sections)) return true;
         for (int s = 0; s < ids.size(); s++) {
             final CardModel next = session.model(ids.get(s)), was = models.get(s);
+            if (s == 0 && next != null && EyeOutputs.applies(next) != (eye != null)) return true;
             if (next != null && (next.inputs.size() != was.inputs.size() || next.outputs.size() != was.outputs.size()))
                 return true;
         }
@@ -219,6 +241,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         super.onUpdate();
         syncModels();
         if (model != null) commitWheel();
+        if (outputSearch != null && outputSearch.isEnabled()) filterOutputs(outputSearch.getText());
     }
 
     /**
@@ -230,6 +253,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         for (int s = 0; s < sections.size() && !changed; s++) changed = session.model(sections.get(s)) != models.get(s);
         if (changed || sections.isEmpty()) refresh();
         if (layout != null && layout.pinsVersion != SettingPins.version()) refresh();
+        syncOutputSearch();
     }
 
     /** The machines the card runs: all its recipes' together on a shared machine. */
@@ -287,7 +311,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             && faceReadout == readout
             && faceUnset == unset) return face;
         com.gtnhplanner.data.flowchart.PinRule rule = session.rule(model.node);
-        double set = session.setCount(model.node);
+        double set = session.editableCount(model.node);
         if (pendingUnpin) {
             rule = com.gtnhplanner.data.flowchart.PinRule.ANY;
             set = 0;
@@ -295,7 +319,15 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             rule = CardFace.ruleForCount(rule, ruleFixed());
             set = pendingCount;
         }
-        face = CardFace.count(rule, set, machinesTotal(), readout, unset, crop(), ruleFixed());
+        face = CardFace.count(
+            rule,
+            set,
+            machinesTotal(),
+            readout,
+            unset,
+            crop(),
+            ruleFixed(),
+            model.node.machineConfig.pinnedFarms() > 0);
         faceFor = model;
         facePending = pendingUnpin ? -1 : pendingCount;
         faceReadout = readout;
@@ -425,6 +457,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                 Hyb.INK,
                 rule == c.rule(),
                 () -> { if (rule != c.rule()) session.setRule(node, rule, CardFace.ruleCount(c.set(), c.value())); }));
+        if (industrialFarm()) rows.add(cropUnit(node.machineConfig.pinnedFarms() == 0));
         Popup.open(
             session.panel(),
             PickList.popup("gtnhplanner_count_rule", tr("count.title"), rows, false, 160),
@@ -442,7 +475,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
                 .row(tr("count.running"), c.run())
                 .row(CardFace.ruleLabel(c.rule()), times + c.setText());
             if (c.rule() == com.gtnhplanner.data.flowchart.PinRule.UP_TO && c.set() > 0)
-                tip.row(tr("count.usage"), CardFace.usage(c.value(), c.set()));
+                tip.row(tr("count.usage"), CardFace.usage(c.value(), session.setCount(m.node)));
         } else {
             tip = Tip.of(crop() ? tr("count.planted") : tr("count.required"))
                 .row(tr("count.calculated"), c.run());
@@ -690,6 +723,10 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             case CIRCUIT -> model.circuit == null || shared() || model.isPower() ? null
                 : CardLayout.circuit(layout.well());
             case PICK -> emptyCropFarm() ? pickRect() : null;
+            case OUTPUTS -> layout.eye == null || layout.eye.others() == 0 ? null
+                : new int[] { CardLayout.OUT_RAIL_X, layout.toggleY(), CardLayout.RAIL_W, 22 };
+            case SCROLL_OUTPUTS -> layout.eye == null || !layout.eye.open() || layout.eye.maxOffset() == 0 ? null
+                : new int[] { CardLayout.W - 4, layout.toggleY() + CardLayout.ROW, 4, OUTPUT_TRACK };
             case SECTION, CHIP -> null;
             case BODY -> new int[] { 0, 0, CardLayout.W, layout.height };
         };
@@ -840,6 +877,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         }
         // After the rails: on a shared machine the well stands over the later recipes' rule lines.
         drawPicture(m, z, hover);
+        if (layout.eye != null && layout.eye.others() > 0) drawOutputList(hover);
         if (layout.powerRowY >= 0) drawPowerRow(m, hover == Part.POWER);
         if (emptyHolder()) drawSockets();
         if (emptyCropFarm()) drawPickCrop(hover == Part.PICK);
@@ -1336,6 +1374,82 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         Hyb.rect(x + 3, y + 3, 1, 1, color);
     }
 
+    private static final int OUTPUT_TRACK = EyeOutputs.PAGE_SIZE * CardLayout.ROW;
+
+    private void syncOutputSearch() {
+        if (outputSearch == null) return;
+        final boolean shown = layout.eye != null && layout.eye.open() && !glance();
+        if (!shown && outputSearch.isValid()
+            && getContext().getFocusedWidget()
+                .getElement() == outputSearch)
+            getContext().removeFocus();
+        outputSearch.setEnabled(shown);
+    }
+
+    private void filterOutputs(final String text) {
+        if (text != null && eye.filter(text) && isValid()) refresh();
+    }
+
+    /** Scroll the results without zooming the canvas. Rate controls take precedence in PortSlot. */
+    boolean scrollOutputs(final UpOrDown direction) {
+        final EyeOutputs.Page page = layout.eye;
+        if (page == null || !page.open()
+            || glance()
+            || !in(
+                localX(),
+                localY(),
+                CardLayout.OUT_RAIL_X,
+                layout.toggleY(),
+                CardLayout.RAIL_W + 4,
+                (page.heightInRows() - page.pinnedRows()) * CardLayout.ROW))
+            return false;
+        if (eye.scrollTo(page.offset() + (direction == UpOrDown.UP ? -1 : 1), page)) refresh();
+        return true;
+    }
+
+    private int thumbHeight() {
+        return Math.max(12, OUTPUT_TRACK * EyeOutputs.PAGE_SIZE / layout.eye.matches());
+    }
+
+    private void seekOutput() {
+        final EyeOutputs.Page page = layout.eye;
+        if (page == null || !page.open() || page.maxOffset() == 0) return;
+        final int thumb = thumbHeight();
+        final float y = localY() - layout.toggleY() - CardLayout.ROW - thumb / 2f;
+        if (eye.scrollTo(Math.round(y * page.maxOffset() / (OUTPUT_TRACK - thumb)), page)) refresh();
+    }
+
+    private void drawOutputList(final Part hover) {
+        final EyeOutputs.Page page = layout.eye;
+        final int x = CardLayout.OUT_RAIL_X, y = layout.toggleY();
+        Hyb.bevel(
+            x,
+            y + 1,
+            CardLayout.RAIL_W,
+            20,
+            hover == Part.OUTPUTS ? Hyb.KEY_HOVER : Hyb.KEY,
+            Hyb.KEY_HI,
+            Hyb.KEY_LO,
+            Hyb.KEY_EDGE,
+            1);
+        if (page.open()) Hyb.triangle(x + 5, y + 9, x + 11, y + 9, x + 8, y + 13, Hyb.MUTED);
+        else Hyb.triangle(x + 6, y + 8, x + 10, y + 11, x + 6, y + 14, Hyb.MUTED);
+        final String label = tr(page.open() ? "outputs.hide" : "outputs.more", page.others());
+        Hyb.text(Hyb.fit(label, CardLayout.RAIL_W - 18), x + 15, y + 7, Hyb.AMBER_INK);
+        if (!page.open()) return;
+        if (page.matches() == 0) Hyb.text(tr("outputs.none"), x + 6, y + CardLayout.ROW + 7, Hyb.MUTED);
+        if (page.maxOffset() == 0) return;
+        final int thumb = thumbHeight();
+        final int top = y + CardLayout.ROW;
+        Hyb.rect(CardLayout.W - 4, top, 4, OUTPUT_TRACK, Hyb.KEY_EDGE);
+        Hyb.rect(
+            CardLayout.W - 4,
+            top + (OUTPUT_TRACK - thumb) * page.offset() / page.maxOffset(),
+            3,
+            thumb,
+            hover == Part.SCROLL_OUTPUTS ? Hyb.INK : Hyb.MUTED);
+    }
+
     /**
      * A side's ports: each its icon at the card's edge, how much in large type and its name small under it, a thin line
      * between rows. A port still to wire has its icon ringed with a dashed line that breathes. A row lights up under the
@@ -1356,10 +1470,11 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         }
         final BoardCanvas board = canvas();
         for (final CardModel.PortView p : ports) {
+            if (!layout.visible(section, output, p.index())) continue;
             final int y = layout.rowY(section, output, p.index());
             // What the game gives for nothing (the Rock Breaker's lava): shown greyed, nothing to wire or set.
-            if (com.gtnhplanner.data.provider.FreeInputs.isFree(models.get(section).node, output, p.index())) {
-                CardPaint.giftRow(p, y, z);
+            if (com.gtnhplanner.data.provider.FreeInputs.nonConsuming(models.get(section).node, output, p.index())) {
+                CardPaint.giftRow(p, y, z, com.gtnhplanner.data.provider.FreeInputs.isFree(models.get(section).node, output, p.index()));
                 continue;
             }
             final boolean hot = hoveredSlot != null && hoveredSlot.section == section
@@ -1476,7 +1591,8 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      * rate set on a port goes when it is wired ({@link BoardSession#edit}). Never power.
      */
     public boolean showsControls(final int section, final CardModel.PortView p) {
-        return !p.isPower() && !p.wired();
+        return !p.isPower() && !p.wired()
+            && !com.gtnhplanner.data.provider.FreeInputs.nonConsuming(models.get(section).node, p.output(), p.index());
     }
 
     /** EU's icon: the power wing's bolt, at a whole scale, on a dark amber square filling the icon's box. */
@@ -2412,6 +2528,11 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
     private Result act(final Part part, final int mouseButton, final float x, final float y) {
         final Node node = model.node;
         switch (part) {
+            case OUTPUTS -> {
+                if (mouseButton != 0) return Result.IGNORE;
+                eye.toggle();
+                refresh();
+            }
             case ACTIONS -> {
                 if (mouseButton == 0) openActions();
             }
@@ -2525,6 +2646,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         if (model == null) return false;
         // While a leftover is carried the wheel is the board's: how much is in hand.
         if (canvas() != null && canvas().carryingSpare()) return false;
+        if (scrollOutputs(direction)) return true;
         // With "Scroll changes values" off nothing here takes it: the board zooms.
         if (!PlannerSettings.scrollChangesValues()) return false;
         final int step = direction == UpOrDown.UP ? 1 : -1;
@@ -3049,6 +3171,20 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      * leaves it. The rule is kept, Any becomes Up to. Off the board, a number box.
      */
     private void openPin() {
+        if (industrialFarm() && !pinned()) {
+            final int[] at = partRect(Part.MACHINES);
+            Popup.open(
+                session.panel(),
+                PickList.popup(
+                    "gtnhplanner_crop_unit",
+                    tr("count.title"),
+                    List.of(cropUnit(false), cropUnit(true)),
+                    false,
+                    174),
+                screenX(at[0]),
+                screenY(at[1] + at[3] + 2));
+            return;
+        }
         final BoardCanvas board = canvas();
         if (board != null && model != null && !countless()) {
             final CardFace.Count c = face();
@@ -3071,20 +3207,42 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      */
     public void openPin(final int screenX, final int screenY) {
         if (model == null || countless()) return;
+        openPin(screenX, screenY, model.node.machineConfig.pinnedFarms() > 0);
+    }
+
+    private boolean industrialFarm() {
+        return crop() && !shared() && CropCards.isFarm(model.machineStack);
+    }
+
+    private PickList.Entry cropUnit(final boolean farms) {
+        final int[] at = partRect(Part.MACHINES);
+        return new PickList.Entry(
+            null,
+            tr(farms ? "count.pin_farms" : "count.pin_crops"),
+            farms ? tr("count.per_farm", CropCards.cropsPerHarvester(model.node)) : tr("count.fixed_crops"),
+            Hyb.INK,
+            false,
+            () -> openPin(screenX(at[0]), screenY(at[1] + at[3] + 2), farms));
+    }
+
+    private void openPin(final int screenX, final int screenY, final boolean farms) {
         final CardFace.Count c = face();
+        final Node node = model.node;
+        final double crops = session.setCount(node);
         final com.gtnhplanner.data.flowchart.PinRule rule = CardFace.ruleForCount(c.rule(), c.ruleFixed());
         Popup.open(
             session.panel(),
             NumberPopup.create(
-                rule == com.gtnhplanner.data.flowchart.PinRule.EXACT
-                    ? crop() ? tr("count.exact_crops") : tr("count.exact_machines")
-                    : crop() ? tr("count.limit_crops") : tr("count.limit_machines"),
-                crop() ? tr("count.crops") : tr("count.machines"),
+                farms ? tr("count.pin_farms")
+                    : rule == com.gtnhplanner.data.flowchart.PinRule.EXACT
+                        ? crop() ? tr("count.exact_crops") : tr("count.exact_machines")
+                        : crop() ? tr("count.limit_crops") : tr("count.limit_machines"),
+                farms ? tr("count.farms") : crop() ? tr("count.crops") : tr("count.machines"),
                 tr("count.empty"),
-                c.pinned() ? c.set() : 0,
+                farms ? CropCards.harvesters(node, crops) : crops,
                 0,
-                100_000,
-                v -> session.pin(model.node, v)),
+                farms ? CropsNh.MAX_FARMS : industrialFarm() ? Integer.MAX_VALUE : 100_000,
+                industrialFarm() ? v -> session.pinCrop(node, v, farms) : v -> session.pin(node, v)),
             screenX,
             screenY);
     }
@@ -3102,6 +3260,10 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
     @Override
     public boolean onDragStart(final int button) {
         if (button != 0 || model == null || canvas() == null) return false;
+        if (pressed == Part.SCROLL_OUTPUTS) {
+            seekOutput();
+            return true;
+        }
         // Pressed anywhere, it may be moved: the board moves it once the mouse goes, with the rest of the selection
         // when it is selected. Let go first, it is a click on what was pressed.
         canvas().beginMove(nodeId);
@@ -3110,13 +3272,18 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
 
     @Override
     public void onDrag(final int mouseButton, final long timeSinceLastClick) {
-        if (canvas() != null) canvas().dragMove();
+        if (pressed == Part.SCROLL_OUTPUTS) seekOutput();
+        else if (canvas() != null) canvas().dragMove();
     }
 
     @Override
     public void onDragEnd(final boolean successful) {
         final Part part = pressed;
         pressed = null;
+        if (part == Part.SCROLL_OUTPUTS) {
+            if (successful) seekOutput();
+            return;
+        }
         if (canvas() == null || !canvas().endMove(successful) || part == null || model == null) return;
         act(part, 0, pressedX, pressedY);
     }

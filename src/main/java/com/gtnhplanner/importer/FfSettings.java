@@ -41,7 +41,7 @@ public final class FfSettings {
     private static final int MAX_AMPS = 16_777_216;
     private static final int MAX_MACHINES = 4096;
     /** A crop card counts crops planted: an Industrial Farm alone works over a thousand. */
-    private static final int MAX_CROPS = 1_000_000;
+    private static final int MAX_CROPS = Integer.MAX_VALUE;
 
     /**
      * FF's isSteamMachineHandler: every machine named "Steam ..." or "High Pressure ..." burns steam, never EU, so it
@@ -237,7 +237,7 @@ public final class FfSettings {
 
     /**
      * A bee's housing, FF's machine and our setting (machines/Bees), with no voltage of its own. FF's card with no
-     * machine is its first, the Magic Apiary; an Alveary comes in as an Apiary and a Mega Apiary as an Industrial
+     * machine is its first, the Magic Apiary; a Mega Apiary comes in as an Industrial
      * Apiary, the nearest the mod models. Its speed gene unset is FF's Normal (ours is the species' own).
      */
     private static void bee(final FfNode node, @Nullable final String handlerId, final Map<String, Object> s,
@@ -250,6 +250,21 @@ public final class FfSettings {
             notes.add("its " + id + " came in as an " + housing.label());
         }
         s.put(com.gtnhplanner.machines.Bees.HOUSING, housing.key());
+        if (housing == com.gtnhplanner.machines.Bees.ALVEARY) {
+            for (final var setting : node.machineConfigTiers()
+                .entrySet()) {
+                final String key = setting.getKey();
+                if (!key.startsWith("beeAlveary")) continue;
+                final String value = setting.getValue();
+                if (value.isEmpty() || "none".equals(value)) continue;
+                if (!com.gtnhplanner.machines.Bees.SETTING_KEYS.contains(key)
+                    || com.gtnhplanner.machines.Bees.ALVEARY_COMPONENTS.stream()
+                        .noneMatch(
+                            part -> part.key()
+                                .equals(value)))
+                    notes.add("unsupported Alveary setting " + key + " = " + value + " has no effect");
+            }
+        }
         if (!node.machineConfigTiers()
             .containsKey(com.gtnhplanner.machines.Bees.SPEED)) s.put(com.gtnhplanner.machines.Bees.SPEED, "normal");
     }

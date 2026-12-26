@@ -43,6 +43,7 @@ import gregtech.nei.GTNEIDefaultHandler;
 import gregtech.nei.GTNEIDefaultHandler.CachedDefaultRecipe;
 import gregtech.nei.formatter.HeatingCoilSpecialValueFormatter;
 import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.chemplant.MTEChemicalPlant;
+import tectech.recipe.EyeOfHarmonyRecipe;
 
 public class GTProvider implements PropertyProvider {
 
@@ -86,6 +87,13 @@ public class GTProvider implements PropertyProvider {
         RecipePropertyAPI.registerExtractor(GTNEIDefaultHandler.class, this);
 
         MachineProfileRegistry.register(PROFILE);
+        MachineProfileRegistry.register(
+            MachineProfile.builder(EyeOfHarmonyPorts.PROFILE, "Eye of Harmony")
+                .setting(Settings.MACHINES.def())
+                .effect(
+                    (s, ctx) -> EyeOfHarmonyPorts
+                        .effect(ctx.getOrDefault(RecipePropertyAPI.DURATION_TICKS, 1), ctx.getOrDefault(TOTAL_EU, 0L)))
+                .build());
         new GTSteamProvider().register();
         // The modelled machines (machines/): their multipliers and the radio hatch's burn, after every refresh.
         Node.afterRefresh = node -> {
@@ -134,7 +142,13 @@ public class GTProvider implements PropertyProvider {
     @Nullable
     public String getProfileId(final IRecipeHandler handler, final int recipeIndex) {
         if (handler instanceof FurnaceRecipeHandler) return PROFILE.id();
-        if (handler instanceof GTNEIDefaultHandler) return PROFILE.id();
+        if (handler instanceof final GTNEIDefaultHandler gt) {
+            final var recipes = RecipeHandlerAccess.getArecipes(gt);
+            if (recipeIndex >= 0 && recipeIndex < recipes.size()
+                && recipes.get(recipeIndex) instanceof CachedDefaultRecipe cached && cached.mRecipe != null
+                && cached.mRecipe.mSpecialItems instanceof EyeOfHarmonyRecipe) return EyeOfHarmonyPorts.PROFILE;
+            return PROFILE.id();
+        }
         return null;
     }
 
@@ -255,6 +269,12 @@ public class GTProvider implements PropertyProvider {
         node.inputs.clear();
         node.outputs.clear();
 
+        // Only legacy saves need the old display layout to remap their wires.
+        if (r.mSpecialItems instanceof EyeOfHarmonyRecipe eye && node.captureLegacySlots == null) {
+            readEye(node, props, eye);
+            return props;
+        }
+
         // Copies, never GT's own stacks: Node.deduplicate merges ports by writing the summed amount
         // into the first one, which on an aliased stack rewrites the recipe itself (and grows it
         // again on every refresh).
@@ -301,11 +321,35 @@ public class GTProvider implements PropertyProvider {
         node.inputs.removeIf(p -> p.getValue() instanceof ItemStack stack && stack.getItem() instanceof ItemFluidDisplay);
         node.outputs.removeIf(p -> p.getValue() instanceof ItemStack stack && stack.getItem() instanceof ItemFluidDisplay);
 
+        if (r.mSpecialItems instanceof EyeOfHarmonyRecipe eye) {
+            readEye(node, props, eye);
+            return props;
+        }
+
         // The Tree Growth Simulator: NEI's outputs by mode (a mode the tree lacks is null) and the sapling's genes.
         if (com.gtnhplanner.machines.game.MachineModels.isTgs(props))
             com.gtnhplanner.machines.game.MachineModels.readTgs(node, r, props);
 
         return props;
+    }
+
+    private static void readEye(final Node node, final Map<RecipeProperty<?>, Object> props,
+        final EyeOfHarmonyRecipe eye) {
+        EyeOfHarmonyPorts.start(
+            node,
+            eye.getRecipeTriggerItem(),
+            gregtech.api.enums.Materials.Hydrogen.getGas(1),
+            eye.getHydrogenRequirement(),
+            gregtech.api.enums.Materials.Helium.getGas(1),
+            eye.getHeliumRequirement());
+        // Each quantity is the full yield of one successful cycle. The tooltip's percentage is its share of
+        // the ore mix, not another roll. Use the base success chance just once for the entire recipe.
+        final float chance = (float) eye.getBaseRecipeSuccessChance();
+        for (final var item : eye.getOutputItems())
+            node.outputs.add(EyeOfHarmonyPorts.item(item.itemStack, item.stackSize, chance));
+        for (final var fluid : eye.getOutputFluids())
+            node.outputs.add(EyeOfHarmonyPorts.fluid(fluid.fluidStack, fluid.amount, chance));
+        EyeOfHarmonyPorts.cycle(props, eye.getRecipeTimeInTicks(), eye.getEUStartCost(), eye.getEUOutput());
     }
 
     @Nullable

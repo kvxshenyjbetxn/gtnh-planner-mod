@@ -202,12 +202,16 @@ public final class PlanExport {
         return Energy.KEY.equals(d.getResourceKey()) ? EU : world.resource(d.getResourceKey());
     }
 
-    /** Interchange only. A native plan code keeps the saved keys even without ARI installed. */
-    public static List<ImportReport.Entry> aspectLosses(Graph graph, World world) {
+    private static boolean specialResource(String key) {
+        return key.startsWith("aspect:") || key.startsWith(com.gtnhplanner.data.properties.ReagentItems.PREFIX);
+    }
+
+    /** Interchange only. Native plan codes keep saved keys even without their display items. */
+    public static List<ImportReport.Entry> resourceLosses(Graph graph, World world) {
         final ImportReport report = new ImportReport();
         for (Drawer drawer : graph.getDrawers()) {
             final String key = drawer.getResourceKey();
-            if (!key.startsWith("aspect:")) continue;
+            if (!specialResource(key)) continue;
             if (resource(drawer, world) == null || drawer.held()
                 .isEmpty()) {
                 report.add(
@@ -220,22 +224,22 @@ public final class PlanExport {
                         + drawer.getRate()
                         + "/s "
                         + (drawer.held()
-                            .isEmpty() ? "without a wire" : "without its aspect display item"));
+                            .isEmpty() ? "without a wire" : "without its display item"));
             }
         }
         for (Node node : graph.getNodes()) {
             final String held = CustomRate.is(node) ? CustomRate.resource(node) : null;
-            if (held != null && held.startsWith("aspect:") && world.resource(held) == null) {
+            if (held != null && specialResource(held) && world.resource(held) == null) {
                 report.add(
                     ImportReport.Kind.DROPPED,
                     node.machineName,
-                    "cannot restore " + held + " at " + CustomRate.rate(node) + "/s without its aspect display item");
+                    "cannot restore " + held + " at " + CustomRate.rate(node) + "/s without its display item");
                 continue;
             }
             for (List<Port<?>> side : List.of(node.inputs, node.outputs)) {
                 for (Port<?> port : side) {
                     final String key = port.key();
-                    if (key.startsWith("aspect:") && world.port(port) == null) report.add(
+                    if (specialResource(key) && world.port(port) == null) report.add(
                         ImportReport.Kind.DROPPED,
                         node.machineName,
                         "cannot restore " + (side == node.inputs ? "input " : "output ") + key + " or its rate");
@@ -902,7 +906,9 @@ public final class PlanExport {
             if (!settings.entrySet()
                 .isEmpty()) o.add("machineConfigTiers", settings);
         }
-        if (n.isMachineCountFixed()) o.addProperty("solvePin", count);
+        // A crop card can run below its Up to limit, including zero. Keep the cap in crops for older readers.
+        if (n.isMachineCountFixed()) o.addProperty("solvePin",
+            world.crop(n) != null ? n.machineConfig.getMachineCount() : count);
         // Exactly only: a set count without it is Up to, the website's default.
         if (n.isMachineCountExact()) o.addProperty("solvePinExact", true);
         o.add("position", position(n.x, n.y));

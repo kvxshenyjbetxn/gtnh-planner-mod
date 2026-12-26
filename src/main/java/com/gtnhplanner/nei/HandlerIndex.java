@@ -42,13 +42,19 @@ public final class HandlerIndex {
         }
     }
 
-    /** The id's handler name; null on NEI before GTNH 2.9 beta-3, whose ids have none, so the name check is skipped. */
+    /** NEI before GTNH 2.9 beta-3 called this getHandleName. */
     @Nullable
-    private static String handlerNameOf(final Recipe.RecipeId id) {
+    static String handlerNameOf(final Recipe.RecipeId id) {
         try {
             return id.getHandlerName();
         } catch (final LinkageError e) {
-            return null;
+            try {
+                return (String) id.getClass()
+                    .getMethod("getHandleName")
+                    .invoke(id);
+            } catch (final ReflectiveOperationException ignored) {
+                return null;
+            }
         }
     }
 

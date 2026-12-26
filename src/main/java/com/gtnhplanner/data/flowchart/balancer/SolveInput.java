@@ -416,6 +416,8 @@ public record SolveInput(BalanceMode mode, @Nullable ChoiceKey choice, List<Mach
                 .getKey();
             if ("item".equals(kind) && port.getValue() instanceof final ItemStack stack) {
                 if (stack.getItem() == null) return List.of(); // connects to nothing
+                final String reagent = com.gtnhplanner.data.properties.ReagentItems.key(stack);
+                if (reagent != null) return List.of(reagent);
                 final String aspect = com.gtnhplanner.data.properties.AspectItems.key(stack);
                 if (aspect != null) return List.of(aspect);
                 final List<Object> keys = new ArrayList<>();

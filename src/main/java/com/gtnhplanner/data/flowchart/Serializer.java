@@ -939,7 +939,8 @@ public final class Serializer {
 
         final JsonObject settingsObj = new JsonObject();
         for (final SettingDef<?> def : profile.settings()) {
-            final Object val = cfg.settings.get(def.key);
+            final Object val = def.key.equals(com.gtnhplanner.data.Settings.MACHINES.key()) ? cfg.getMachineCount()
+                : cfg.settings.get(def.key);
             if (val == null) continue;
             if (val.equals(def.defaultValue)) continue;
             if (val instanceof final Boolean b) settingsObj.addProperty(def.key, b);
@@ -970,9 +971,14 @@ public final class Serializer {
 
     private static void jsonToMachineConfig(final JsonObject obj, final MachineConfig cfg) {
         // "profile" is omitted for the default profile, but its settings are still written.
+        // Keep a more specific profile resolved from NEI when an older save used the generic one.
         if (obj.has("profile")) {
-            cfg.profileId = obj.get("profile")
+            final String saved = obj.get("profile")
                 .getAsString();
+            final boolean oldAltar = "bloodmagic:altar".equals(saved)
+                && ("bloodmagic:alchemy".equals(cfg.profileId) || "bloodmagic:calcinator".equals(cfg.profileId));
+            final boolean oldEye = "gregtech:unified".equals(saved) && "tectech:eye-of-harmony".equals(cfg.profileId);
+            if (!oldAltar && !oldEye) cfg.profileId = saved;
         }
         if (obj.has("settings")) readSettings(obj.getAsJsonObject("settings"), cfg.settings);
 

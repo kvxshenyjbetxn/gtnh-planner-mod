@@ -39,6 +39,13 @@ public final class FreeInputs {
         return port != null && port.getValue() instanceof final ItemStack stack && isFree(stack);
     }
 
+    /** A retained tool or a free placeholder needs no supply rate or wire. */
+    public static boolean nonConsuming(@Nullable final Node node, final boolean output, final int index) {
+        if (node == null || output || index < 0 || index >= node.inputs.size()) return false;
+        final Port<?> port = node.inputs.get(index);
+        return port.amount() == 0 || isFree(port);
+    }
+
     /** Whether input {@code index} of {@code node} is one the game gives away; never an output. */
     public static boolean isFree(@Nullable final Node node, final boolean output, final int index) {
         return node != null && !output && index >= 0 && index < node.inputs.size() && isFree(node.inputs.get(index));

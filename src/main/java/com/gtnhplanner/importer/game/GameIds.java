@@ -12,6 +12,7 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.oredict.OreDictionary;
 
 import com.gtnhplanner.data.properties.AspectItems;
+import com.gtnhplanner.data.properties.ReagentItems;
 import com.gtnhplanner.importer.FfIds;
 
 /** Game stacks as Factory Flow ids, and back. */
@@ -23,6 +24,8 @@ public final class GameIds {
 
     /** The stack's FF id ({@code gregtech:gt.metaitem.01@2377}). */
     public static String itemId(final ItemStack stack) {
+        final String reagent = ReagentItems.key(stack);
+        if (reagent != null) return reagent;
         final String aspect = AspectItems.key(stack);
         if (aspect != null) return FfIds.ASPECT_PREFIX + aspect.substring("aspect:".length());
         return FfIds.itemId(String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem())), stack.getItemDamage());
@@ -32,7 +35,7 @@ public final class GameIds {
     static List<String> itemIds(final ItemStack stack) {
         final List<String> ids = new ArrayList<>();
         final String id0 = itemId(stack);
-        if (id0.startsWith(FfIds.ASPECT_PREFIX)) return List.of(id0);
+        if (id0.startsWith(FfIds.ASPECT_PREFIX) || id0.startsWith(ReagentItems.PREFIX)) return List.of(id0);
         ids.add(id0);
         try {
             for (final int ore : OreDictionary.getOreIDs(stack)) {
@@ -59,6 +62,7 @@ public final class GameIds {
      */
     @Nullable
     public static ItemStack stackOf(final String ffId) {
+        if (ffId.startsWith(ReagentItems.PREFIX)) return com.gtnhplanner.ui.Resources.item(ffId);
         if (ffId.startsWith(FfIds.ASPECT_PREFIX)) return AspectItems.stack(FfIds.toKey("item", ffId));
         if (ffId.startsWith(OREDICT)) {
             final String name = ffId.substring(OREDICT.length());

@@ -156,12 +156,12 @@ class ThaumcraftProviderTest {
                         .nodeId()).inputs.getFirst()
                             .key());
             assertTrue(
-                PlanExport.aspectLosses(network, world)
+                PlanExport.resourceLosses(network, world)
                     .isEmpty());
             final Drawer loose = new Drawer(Drawer.Kind.SOURCE, networkKey);
             loose.setTarget(Drawer.Rule.EXACTLY, 7);
             network.addDrawer(loose);
-            final String losses = PlanExport.aspectLosses(network, world)
+            final String losses = PlanExport.resourceLosses(network, world)
                 .toString();
             assertTrue(losses.contains(networkKey) && losses.contains("7.0/s"), losses);
             final Graph old = Serializer.fromJson(

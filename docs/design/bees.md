@@ -95,11 +95,20 @@ preferred, No is tolerated, Wrong climate stops the bee; controlled reads as Yes
 machine is the Magic Apiary). The upgrades, frames and climate carry to the next bee card; the housing comes from
 the plan button's machine menu, remembered per tab.
 
+## Alveary
+
+Forestry's plain Alveary starts at p = 0 and t = 1. The nine top blocks and the centre stay plain.
+With Extra Bees, the other 17 positions can take frame housings or powered stimulators. The card shows
+one empty slot after the last installed component. The component order sets the order of frame bonuses.
+Each stimulator models one board with one to four matching Low Voltage, High Voltage or Inhibitor circuits.
+Binnie's StimulatorModifierComponent starts a fresh modifier sum per board and spends the MJ on equipment
+wear, once per bee cycle. A plain Alveary still works when Extra Bees is absent. In that case the card
+keeps the saved components and ignores their bonuses and costs.
+
 ## Left to do
 
-- The Alveary (Forestry's multiblock, ExtraBees' frame housings and electrical stimulators) and the Mega Apiary
-  (kubatech's MTEMegaIndustrialApiary, its BeeSimulator, royal jelly, voltage slots). Imported, an Alveary comes in as
-  an Apiary and a Mega Apiary as an Industrial Apiary, each with a note. The Bee House (p = -0.75) is a one-liner.
+- The Mega Apiary (kubatech's MTEMegaIndustrialApiary, its BeeSimulator, royal jelly, voltage slots).
+  Import still substitutes an Industrial Apiary and records the change. The Bee House has p = -0.75.
 - Frames wear out (one use a cycle; Untreated 80, Impregnated 240, Proven 720 uses): an input at that rate, as the
   vat's radio hatch burns.
 - The Industrial Apiary's other upgrades: lifespan (shorter lives, so the acceleration cap sooner), climate and biome

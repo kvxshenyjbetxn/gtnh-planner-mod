@@ -195,7 +195,10 @@ class PlanExportTest {
             2,
             null,
             List.of(new com.gtnhplanner.machines.CropsNh.Drop("cropsnh:berry@1", 1, 10000)));
-        final JsonObject p = PlanExport.project(g, "Crops", new PlanExport.World() {
+        beet.properties
+            .put(com.gtnhplanner.machines.game.CropCards.STATS, com.gtnhplanner.machines.game.CropCards.write(stats));
+        com.gtnhplanner.data.flowchart.PinRule.setFarms(beet, com.gtnhplanner.data.flowchart.PinRule.UP_TO, 2);
+        final PlanExport.World world = new PlanExport.World() {
 
             @Override
             public PlanExport.Res port(final Port<?> port) {
@@ -226,7 +229,20 @@ class PlanExportTest {
             public PlanExport.Crop crop(final Node node) {
                 return new PlanExport.Crop("cropsnh:sugarBeet", stats);
             }
-        });
+        };
+        final JsonObject p = PlanExport.project(g, "Crops", world);
+        com.gtnhplanner.data.flowchart.PinRule.set(beet, com.gtnhplanner.data.flowchart.PinRule.UP_TO, 700);
+        for (final int running : new int[] { 0, 225 }) {
+            final JsonObject seedPin = PlanExport.card(beet, "seeds", world, running)
+                .node();
+            assertEquals(
+                700,
+                seedPin.get("solvePin")
+                    .getAsInt());
+            assertFalse(
+                seedPin.getAsJsonObject("machineConfigTiers")
+                    .has("cropFullFarms"));
+        }
         final JsonObject recipe = p.getAsJsonArray("recipes")
             .get(0)
             .getAsJsonObject();
@@ -276,6 +292,14 @@ class PlanExportTest {
             "crops planted");
         final JsonObject settings = node.getAsJsonObject("machineConfigTiers");
         assertEquals(
+            "2",
+            settings.get("cropFullFarms")
+                .getAsString());
+        assertEquals(
+            1058,
+            node.get("solvePin")
+                .getAsInt());
+        assertEquals(
             "humid",
             settings.get("cropBiome")
                 .getAsString());
@@ -304,6 +328,11 @@ class PlanExportTest {
         ia.machineConfig.settings.put(com.gtnhplanner.machines.Bees.IA_SPEED, "speed-4");
         ia.machineConfig.settings.put(com.gtnhplanner.machines.Bees.CLIMATE, "tolerated");
         g.addNode(ia);
+        final Node alveary = new Node(java.util.UUID.randomUUID(), 800, 0);
+        alveary.outputs.add(com.gtnhplanner.harness.TestIngredients.port("Parched Comb", 1));
+        alveary.machineConfig.settings.put(com.gtnhplanner.machines.Bees.HOUSING, "alveary");
+        alveary.machineConfig.settings.put(com.gtnhplanner.machines.Bees.COMPONENT + 1, "hv2");
+        g.addNode(alveary);
         final com.gtnhplanner.machines.Bees.Species species = new com.gtnhplanner.machines.Bees.Species(
             "gregtech.bee.speciesPulsatingiron",
             "Pulsating Iron",
@@ -402,6 +431,16 @@ class PlanExportTest {
                 .getAsString(),
             "the plain Apiary comes with the recipe: the site has none of its own");
         final JsonObject first = nodeOf(p, apiary), second = nodeOf(p, ia);
+        final JsonObject third = nodeOf(p, alveary);
+        assertEquals(
+            "alveary",
+            third.get("machineHandlerId")
+                .getAsString());
+        assertEquals(
+            "hv2",
+            third.getAsJsonObject("machineConfigTiers")
+                .get("beeAlvearyComponent1")
+                .getAsString());
         assertEquals(
             "apiary",
             first.get("machineHandlerId")

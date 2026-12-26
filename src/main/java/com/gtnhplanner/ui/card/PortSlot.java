@@ -41,6 +41,7 @@ public final class PortSlot extends Widget<PortSlot>
      * it, click it for NEI's recipes.
      */
     void place(final CardLayout layout) {
+        setEnabled(layout.visible(section, output, index));
         size(CardLayout.RAIL_W, layout.rowH(section, output, index));
         pos(CardLayout.railX(output), layout.rowY(section, output, index));
     }
@@ -64,7 +65,7 @@ public final class PortSlot extends Widget<PortSlot>
     /** Far out the ports are not drawn: they take no hover, clicks or drags, and the card under them does. */
     @Override
     public boolean canHover() {
-        return !RecipeCard.glanceAt(
+        return isEnabled() && !RecipeCard.glanceAt(
             card.session()
                 .graph()
                 .getZoom());
@@ -144,6 +145,9 @@ public final class PortSlot extends Widget<PortSlot>
                 .model(node());
         if (model == null || canvas.edit()
             .active()) return false;
+        if (output && !canvas.carryingSpare()
+            && (!overRate() || !com.gtnhplanner.ui.PlannerSettings.scrollChangesValues())
+            && card.scrollOutputs(direction)) return true;
         // With "Scroll changes values" off the wheel changes no rate or item: the board zooms.
         if (!com.gtnhplanner.ui.PlannerSettings.scrollChangesValues()) return false;
         final com.gtnhplanner.ui.BoardSession session = canvas.session();
@@ -268,7 +272,7 @@ public final class PortSlot extends Widget<PortSlot>
         if (button != 0) return false;
         pressed = -1;
         // What the game gives for nothing (the Rock Breaker's lava) has no wire to give.
-        if (com.gtnhplanner.data.provider.FreeInputs.isFree(
+        if (com.gtnhplanner.data.provider.FreeInputs.nonConsuming(
             canvas.session()
                 .graph().nodes.get(node()),
             output,

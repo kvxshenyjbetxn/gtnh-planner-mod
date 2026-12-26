@@ -43,7 +43,7 @@ public class GuiOverlayButtonMixin {
         final Graph graph = Plan.loadedActiveGraph();
         if (graph == null) return false;
         for (final Node node : graph.getNodes()) {
-            if (currentId.equals(node.recipeId)) {
+            if (com.gtnhplanner.nei.RecipeRefs.same(currentId, node.recipeId)) {
                 return true;
             }
         }

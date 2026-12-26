@@ -1573,7 +1573,12 @@ final class OverviewRail extends ParentWidget<OverviewRail>
         return m.runs();
     }
 
-    /** Whether a machine line is a crop card's, whose count field is crops planted. */
+    /** The editable unit stays independent of the number of harvesters currently running. */
+    private boolean farmPin(final BoardSession.MachineLine m) {
+        final com.gtnhplanner.ui.card.CardModel card = session.model(m.nodeId());
+        return card != null && card.node.machineConfig.pinnedFarms() > 0;
+    }
+
     private boolean crop(final BoardSession.MachineLine m) {
         final com.gtnhplanner.ui.card.CardModel card = session.model(m.nodeId());
         return card != null && com.gtnhplanner.machines.game.CropCards.isCrop(card.node);
@@ -1862,7 +1867,8 @@ final class OverviewRail extends ParentWidget<OverviewRail>
                     : List.of("Pin", hint + "Click: place it in the world, or list it on screen while playing");
             }
             case COUNT -> List.of(
-                crop((BoardSession.MachineLine) hit.data()) ? "Crops planted" : "Machine count",
+                farmPin((BoardSession.MachineLine) hit.data()) ? "Full Industrial Farms"
+                    : crop((BoardSession.MachineLine) hit.data()) ? "Crops planted" : "Machine count",
                 hint + "Click: type a count",
                 hint + "Wheel: one more or fewer (below one lets the plan decide)",
                 hint + "Middle click: let the plan decide");
@@ -1880,7 +1886,8 @@ final class OverviewRail extends ParentWidget<OverviewRail>
                 hint + "Wheel: one more or fewer (Ctrl x10, Shift x4)");
             case MACHINE_RULE -> {
                 final BoardSession.MachineLine m = (BoardSession.MachineLine) hit.data();
-                final String set = com.gtnhplanner.ui.card.CardFace.setText(m.set()) + (crop(m) ? " crops" : "");
+                final String set = com.gtnhplanner.ui.card.CardFace.setText(m.set())
+                    + (farmPin(m) ? " farms" : crop(m) ? " crops" : "");
                 yield switch (m.rule()) {
                     case UP_TO -> List.of(
                         "Up to",

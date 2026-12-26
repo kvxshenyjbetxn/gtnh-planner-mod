@@ -21,6 +21,7 @@ import com.gtnhplanner.layout.WireRouter;
 import com.gtnhplanner.ui.BoardSession;
 import com.gtnhplanner.ui.Resources;
 import com.gtnhplanner.ui.card.CardLayout;
+import com.gtnhplanner.ui.card.CardModel;
 import com.gtnhplanner.ui.card.RecipeCard;
 import com.gtnhplanner.ui.drawer.DrawerCard;
 import com.gtnhplanner.ui.theme.Hyb;
@@ -308,7 +309,13 @@ final class WireLayer {
         final Graph graph = session.graph();
         long sig = 17;
         for (final RecipeCard card : cards.values()) {
-            if (card.layout() != null) sig = sig * 31 + card.layout().height;
+            final CardLayout layout = card.layout();
+            if (layout == null) continue;
+            sig = sig * 31 + layout.height;
+            if (layout.eye != null) {
+                for (final CardModel.PortView p : card.model().outputs)
+                    if (p.wired()) sig = sig * 31 + layout.anchorY(true, p.index());
+            }
         }
         for (final Node n : graph.getNodes()) sig = ((sig * 31 + n.id.hashCode()) * 31 + n.x) * 31 + n.y;
         for (final Drawer d : drawers()) {
@@ -409,7 +416,7 @@ final class WireLayer {
             // Both ends inside one collapsed group: not drawn.
             if (a.equals(b) && groupIndex.contains(a)) continue;
             final Port<?> port = src.outputs.get(e.sourceOutputIndex);
-            between.add(new int[] { a, b });
+            between.add(new int[] { a, b, outputRow(cards.get(src.id), e.sourceOutputIndex) });
             pending.add(
                 new Wire(
                     e.id,
@@ -445,7 +452,9 @@ final class WireLayer {
                 final UUID key = UUID.nameUUIDFromBytes(
                     (d.getId() + ":" + link.nodeId() + ":" + link.portIndex() + (d.isTaker(link) ? ":in" : ""))
                         .getBytes(StandardCharsets.UTF_8));
-                between.add(source ? new int[] { drawer, card } : new int[] { card, drawer });
+                between.add(
+                    source ? new int[] { drawer, card, -1 }
+                        : new int[] { card, drawer, outputRow(cards.get(n.id), link.portIndex()) });
                 pending.add(
                     new Wire(
                         key,
@@ -475,11 +484,25 @@ final class WireLayer {
             // Steered through its dots, when it has any (the website's waypoints).
             requests.add(
                 a == b ? new WireRouter.Wire(w.key(), a, b, WireRouter.RIGHT, WireRouter.LEFT, w.width(), w.stops())
-                    : new WireRouter.Wire(w.key(), a, b, WireRouter.ANY, WireRouter.ANY, w.width(), w.stops()));
+                    : new WireRouter.Wire(
+                        w.key(),
+                        a,
+                        b,
+                        WireRouter.ANY,
+                        WireRouter.ANY,
+                        w.width(),
+                        w.stops(),
+                        between.get(i)[2]));
             final WireRouter.Box from = boxes.get(a), to = boxes.get(b);
             ends.add(new int[] { from.x(), from.y(), from.w(), from.h(), to.x(), to.y(), to.w(), to.h() });
         }
         return new Plan(List.copyOf(boxes), List.copyOf(keys), List.copyOf(requests), sized, ends);
+    }
+
+    private static int outputRow(final RecipeCard card, final int index) {
+        if (card == null || card.layout() == null || card.layout().eye == null) return -1;
+        return card.layout()
+            .anchorY(true, index);
     }
 
     /** The plan's wires along the latest routes. */

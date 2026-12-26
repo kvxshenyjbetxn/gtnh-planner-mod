@@ -39,8 +39,10 @@ public final class CleanCardView {
             CardLayout.PICTURE_MIN,
             Math.max(
                 inputs(c).size(),
-                c.outputs()
-                    .size())
+                c.eye() == null ? c.outputs()
+                    .size()
+                    : c.eye()
+                        .heightInRows())
                 * ROW);
     }
 
@@ -89,14 +91,27 @@ public final class CleanCardView {
         final List<PlanSnapshot.Flow> ins = inputs(c);
         for (int i = 0; i < ins.size(); i++) flow(ins.get(i), false, top + i * ROW, unit);
         for (int i = 0; i < c.outputs()
-            .size(); i++)
-            flow(
+            .size(); i++) {
+            final int row = c.eye() == null ? i
+                : c.eye()
+                    .rows()[i];
+            if (row >= 0) flow(
                 c.outputs()
                     .get(i),
                 true,
-                top + i * ROW,
+                top + row * ROW,
                 unit);
-        final int[] well = CardLayout.well(body(c));
+        }
+        final EyeOutputs.Page page = c.eye();
+        if (page != null) {
+            final int hidden = page.others() - Math.min(EyeOutputs.PAGE_SIZE, page.matches());
+            if (hidden > 0) Hyb.text(
+                com.gtnhplanner.ui.BoardText.tr("outputs.more", hidden),
+                CardLayout.OUT_RAIL_X + 4,
+                top + page.pinnedRows() * ROW + 7,
+                Hyb.AMBER_INK);
+        }
+        final int[] well = CardLayout.well(c.eye() == null ? body(c) : CardLayout.PICTURE_MIN);
         CardPaint.well(well);
         final int[] picture = CardLayout.picture(well);
         art(c, picture);

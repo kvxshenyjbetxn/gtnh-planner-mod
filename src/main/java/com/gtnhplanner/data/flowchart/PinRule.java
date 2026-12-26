@@ -1,5 +1,7 @@
 package com.gtnhplanner.data.flowchart;
 
+import com.gtnhplanner.machines.CropsNh;
+import com.gtnhplanner.machines.game.CropCards;
 import com.gtnhplanner.power.CustomRate;
 
 /**
@@ -57,8 +59,22 @@ public enum PinRule {
             set(node, ANY);
             return;
         }
+        node.machineConfig.settings.remove(CropsNh.FULL_FARMS);
         node.machineConfig.setMachineCount(machines(count));
         set(node, rule);
+    }
+
+    /** Keep the entered unit alongside the planting that older versions understand. */
+    public static void setFarms(final Node node, final PinRule rule, final double count) {
+        final CropsNh.Setup setup = CropCards.setup(node);
+        if (setup == null || !setup.farm()) return;
+        if (rule == ANY || !(count > 0) || !Double.isFinite(count)) {
+            set(node, ANY);
+            return;
+        }
+        final int farms = Math.min(CropsNh.MAX_FARMS, machines(count));
+        set(node, rule, farms * CropsNh.cropsPerMachine(setup));
+        node.machineConfig.settings.put(CropsNh.FULL_FARMS, Integer.toString(farms));
     }
 
     /** Sets a shared machine's rule and keeps its capacity. */

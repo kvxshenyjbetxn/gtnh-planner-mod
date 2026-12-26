@@ -103,7 +103,7 @@ class BeesGoldensTest {
                 + s.housing()
                     .t();
             boolean ceiling = false;
-            for (final Bees.Frame f : s.frames()) if (f != null) {
+            for (final Bees.Component part : s.components()) if (part instanceof final Bees.Frame f) {
                 additive += f.value();
                 ceiling |= f.rule() == Bees.FrameRule.CEILING && f.value() > 0;
             }

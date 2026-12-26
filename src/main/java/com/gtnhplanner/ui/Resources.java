@@ -64,6 +64,9 @@ public final class Resources {
 
     @Nullable
     public static ItemStack item(final String key) {
+        if (key.startsWith(com.gtnhplanner.data.properties.ReagentItems.PREFIX))
+            return com.gtnhplanner.Compat.BLOODMAGIC.isLoaded
+                ? com.gtnhplanner.data.provider.BloodMagicProvider.reagentIcon(key) : null;
         if (!key.startsWith("item:")) return com.gtnhplanner.data.properties.AspectItems.stack(key);
         final int lastColon = key.lastIndexOf(':');
         if (lastColon <= "item:".length()) return null;

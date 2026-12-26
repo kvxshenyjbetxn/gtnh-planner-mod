@@ -39,6 +39,40 @@ class WireRouterTest {
     }
 
     @Test
+    void prefersTheOutputRowWhenAListExpandsAndWhenTheRowMoves() {
+        final WireRouter router = new WireRouter();
+        final UUID id = UUID.randomUUID();
+        final List<UUID> keys = List.of(UUID.randomUUID(), UUID.randomUUID());
+        for (final int height : new int[] { 214, 340 }) {
+            final List<Box> boxes = List.of(new Box(0, 0, 320, height), new Box(520, 140, 116, 48));
+            for (final int row : new int[] { 59, 101 }) {
+                final Wire wire = new Wire(id, 0, 1, WireRouter.ANY, WireRouter.ANY, 1, List.of(), row);
+                final List<int[]> path = router.reroute(boxes, keys, List.of(wire), null, true)
+                    .get(id);
+                assertEquals(320, path.getFirst()[0]);
+                assertTrue(Math.abs(path.getFirst()[1] - row) <= 10, () -> describe(path));
+            }
+        }
+    }
+
+    @Test
+    void crossingWiresKeepTheirOutputRowsWhenDrawersAreInReverseOrder() {
+        final Wire iron = new Wire(UUID.randomUUID(), 0, 1, WireRouter.ANY, WireRouter.ANY, 8, List.of(), 59);
+        final Wire matter = new Wire(UUID.randomUUID(), 0, 2, WireRouter.ANY, WireRouter.ANY, 3, List.of(), 101);
+        for (final int height : new int[] { 214, 382 }) {
+            final List<Box> boxes = List
+                .of(new Box(40, 40, 320, height), new Box(382, 197, 116, 48), new Box(430, 80, 116, 48));
+            final List<Wire> wires = List.of(iron, matter);
+            final var routes = new WireRouter().route(boxes, wires);
+            for (final Wire wire : wires) {
+                final List<int[]> path = routes.get(wire.key());
+                assertEquals(360, path.getFirst()[0]);
+                assertTrue(Math.abs(path.getFirst()[1] - 40 - wire.fromRowY()) <= 10, () -> describe(path));
+            }
+        }
+    }
+
+    @Test
     void aWireGoesRoundABoxInTheWayInTheEightDirections() {
         final List<Box> boxes = List
             .of(new Box(0, 0, 320, 200), new Box(900, 0, 320, 200), new Box(420, -60, 380, 320));

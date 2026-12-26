@@ -385,7 +385,7 @@ public final class CardPaint {
      * in the row at {@code y}: its tile, icon and name with "free" for its rate, greyed as the website's (its row at
      * 60%) by the card's surface over it.
      */
-    public static void giftRow(final CardModel.PortView p, final int y, final float z) {
+    public static void giftRow(final CardModel.PortView p, final int y, final float z, final boolean free) {
         portTile(false, y, false);
         icon(p.item(), p.fluid(), false, false, y, z);
         // "free" small where the rate goes, the name under it, smaller when long.
@@ -394,7 +394,7 @@ public final class CardPaint {
         final float size = Hyb.width(label) <= room ? 1 : NAME_SMALL;
         final String shown = Hyb.width(label) * size <= room ? label : Hyb.fit(label, (int) (room / size));
         final float top = RecipeCard.crisp(y + (CardLayout.ROW - (10 + 8 * size)) / 2f);
-        Hyb.text(FREE, edge, top, Hyb.MUTED);
+        Hyb.text(free ? FREE : "Retained", edge, top, Hyb.MUTED);
         Hyb.text(shown, edge, top + 10, size, Hyb.MUTED);
         Hyb.rect(
             CardLayout.railX(false),
