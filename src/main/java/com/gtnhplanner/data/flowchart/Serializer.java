@@ -971,13 +971,14 @@ public final class Serializer {
 
     private static void jsonToMachineConfig(final JsonObject obj, final MachineConfig cfg) {
         // "profile" is omitted for the default profile, but its settings are still written.
-        // An older save called every Blood Magic machine an altar. Keep the profile resolved from its NEI row.
+        // Keep a more specific profile resolved from NEI when an older save used the generic one.
         if (obj.has("profile")) {
             final String saved = obj.get("profile")
                 .getAsString();
             final boolean oldAltar = "bloodmagic:altar".equals(saved)
                 && ("bloodmagic:alchemy".equals(cfg.profileId) || "bloodmagic:calcinator".equals(cfg.profileId));
-            if (!oldAltar) cfg.profileId = saved;
+            final boolean oldEye = "gregtech:unified".equals(saved) && "tectech:eye-of-harmony".equals(cfg.profileId);
+            if (!oldAltar && !oldEye) cfg.profileId = saved;
         }
         if (obj.has("settings")) readSettings(obj.getAsJsonObject("settings"), cfg.settings);
 

@@ -3,6 +3,7 @@
 - Pin full Industrial Farms or a fixed crop count. A full-farm pin follows the seed bed tier.
 - Choose a Forestry Alveary on bee cards. With Extra Bees, add frame housings and powered stimulators.
 - Plan Alchemy Table and Alchemic Calcinator recipes with their own processing times, LP costs and reusable orbs. Wire the Calcinator's reagent separately from its ingredient.
+- Add an Eye of Harmony recipe from NEI to wire its full material list, including outputs beyond the visible grid. Its gas and power costs are already included.
 
 - Right-click any drawer to rename it. Clear its name to show the resource name again.
 

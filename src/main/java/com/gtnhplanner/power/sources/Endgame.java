@@ -203,11 +203,7 @@ public final class Endgame {
                 final String starName = read.select("star");
                 final PowerData.EohStar found = find(stars, entry -> entry.name.equals(starName));
                 final PowerData.EohStar star = found != null ? found : stars.get(0);
-                // Base upgrade tiers: EU-output efficiency 0.6, no overclocks.
-                final double netPerCycle = star.euOutput * 0.6 - star.euInput;
-                // EyeOfHarmonyRecipeStorage.timeCalculator returns seconds (18,000 x 1.4^tier); the recipe runs that
-                // many seconds x 20 ticks.
-                final double euPerTick = netPerCycle / (star.durationSeconds * 20);
+                final double euPerTick = eyeNetEuPerTick(star.euInput, star.euOutput, star.durationSeconds * 20);
                 // Each craft needs BILLION x (rocket tier + 1) L of hydrogen and of helium, and MTEEyeOfHarmony
                 // consumes all it holds when the craft starts. The Deep Dark is the sheet's T10 but runs at rocket
                 // tier 9.
@@ -225,6 +221,11 @@ public final class Endgame {
                         stat("Star matter", formatAmount(star.starMatter))),
                     List.of("Simplified model: base upgrade tiers, success assumed."));
             });
+    }
+
+    /** Base upgrades, no overclocks. The power card and NEI material recipe describe the same cycle. */
+    public static double eyeNetEuPerTick(double input, double output, double ticks) {
+        return (output * 0.6 - input) / ticks;
     }
 
     // ---- Antimatter
