@@ -66,8 +66,15 @@ public final class WireRouter {
      * {@code weight} orders the routing, heaviest first (its drawn width), so the busiest wires get the cleanest lines.
      * {@code stops} are the points ({x, y}, world px) the player pinned on it, the website's waypoints: the route
      * passes through each one's cell, in order (empty for none).
+     * {@code fromRowY} prefers a right-hand output at this offset from the top of its box, or -1 for automatic docking.
      */
-    public record Wire(UUID key, int from, int to, int fromSides, int toSides, double weight, List<int[]> stops) {
+    public record Wire(UUID key, int from, int to, int fromSides, int toSides, double weight, List<int[]> stops,
+        int fromRowY) {
+
+        public Wire(final UUID key, final int from, final int to, final int fromSides, final int toSides,
+            final double weight, final List<int[]> stops) {
+            this(key, from, to, fromSides, toSides, weight, stops, -1);
+        }
 
         public Wire(final UUID key, final int from, final int to, final int fromSides, final int toSides,
             final double weight) {
@@ -384,6 +391,7 @@ public final class WireRouter {
                 final boolean same = old[w.from] == ow.from && old[w.to] == ow.to
                     && !changed[w.from]
                     && !changed[w.to]
+                    && w.fromRowY == ow.fromRowY
                     && w.fromSides == ow.fromSides
                     && w.toSides == ow.toSides
                     && sameStops(w.stops, ow.stops);
@@ -1034,6 +1042,16 @@ public final class WireRouter {
 
     // region Search
 
+    /** Keep compact output lists readable. If the port is obstructed the normal wider search is still available. */
+    private List<Dock> plannedExits(final Wire wire, final Dock planned) {
+        if (wire.fromRowY < 0 || (wire.fromSides & RIGHT) == 0)
+            return docks(wire.from, wire.fromSides, false, planned, false);
+        final int y = boxes.get(wire.from).y + wire.fromRowY;
+        final List<Dock> exits = docks(wire.from, RIGHT, false, null, false);
+        exits.removeIf(d -> Math.abs(d.y - y) > cell);
+        return exits;
+    }
+
     /**
      * A wire's route: from near its planned places, in a window round them; if that crosses another wire or finds
      * nothing, from anywhere on its sides in a wider window, then a wider one again; the cheaper wins. A wire walled
@@ -1049,13 +1067,14 @@ public final class WireRouter {
         if (plannedSource != null && plannedTarget != null) {
             best = search(
                 w,
-                docks(w.from, w.fromSides, false, plannedSource, false),
+                plannedExits(w, plannedSource),
                 docks(w.to, w.toSides, true, plannedTarget, false),
                 WINDOW,
                 false,
                 NEAR_WEIGHT);
         }
-        if (best != null && (conflicts(best) == 0 || !wide || statPops > widenBudget)) return best;
+        // A crossing is preferable to a wire that appears to belong to another output.
+        if (best != null && (w.fromRowY >= 0 || conflicts(best) == 0 || !wide || statPops > widenBudget)) return best;
         // Walled apart: no open region holds both a place to leave from and one to arrive at.
         if (best == null && sealed(w)) {
             statSealed++;
@@ -1094,13 +1113,8 @@ public final class WireRouter {
         final int[] stops = stopCells(w);
         if (stops == null) return null;
         Route best = plannedSource == null || plannedTarget == null ? null
-            : legs(
-                w,
-                docks(w.from, w.fromSides, false, plannedSource, false),
-                docks(w.to, w.toSides, true, plannedTarget, false),
-                stops,
-                wide);
-        if (best != null && (conflicts(best) == 0 || !wide || statPops > widenBudget)) return best;
+            : legs(w, plannedExits(w, plannedSource), docks(w.to, w.toSides, true, plannedTarget, false), stops, wide);
+        if (best != null && (w.fromRowY >= 0 || conflicts(best) == 0 || !wide || statPops > widenBudget)) return best;
         statWidened++;
         final Route any = legs(
             w,
