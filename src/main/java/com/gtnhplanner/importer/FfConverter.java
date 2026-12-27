@@ -1092,7 +1092,7 @@ public final class FfConverter {
             final PortInfo first = d.infos.getFirst();
             final boolean buffer = d.kind == Drawer.Kind.BUFFER;
             if (!buffer && d.dial != null && makeCustomRate(d, first)) return;
-            // Start a buffer as a product. Linking an input converts it only if a maker was resolved too.
+            // Collect both sides before deciding whether an incomplete buffer is a source or a product.
             final Drawer drawer = new Drawer(buffer ? Drawer.Kind.PRODUCT : d.kind, first.key());
             drawer.setLabel(first.label());
             if (d.label != null && !d.label.equals(first.label())) drawer.rename(d.label);
@@ -1103,6 +1103,7 @@ public final class FfConverter {
             if (buffer) {
                 for (final Drawer.Link link : d.links) graph.linkDrawerPort(drawer.getId(), link, false);
                 for (final Drawer.Link link : d.takers) graph.linkDrawerPort(drawer.getId(), link, true);
+                drawer.settleBuffer();
                 buffers.put(id, drawer);
                 return;
             }
