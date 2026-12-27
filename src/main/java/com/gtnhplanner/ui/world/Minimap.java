@@ -155,7 +155,7 @@ public final class Minimap {
      * {@code scissor} in window pixels, or one found from the drawing space when null.
      */
     private void drawAt(final int x0, final int y0, final int size, final float k, @Nullable final int[] scissor) {
-        follow.frame(System.nanoTime());
+        follow.frame(System.nanoTime(), PlannerSettings.animateMovement());
         final boolean circle = PlannerSettings.minimapCircle();
         final PlanSnapshot snap = PlanSnapshot.latest();
         GL11.glPushMatrix();

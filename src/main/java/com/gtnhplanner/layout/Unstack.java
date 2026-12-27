@@ -8,7 +8,7 @@ import java.util.List;
  * Pulls apart boxes that lie on each other (an imported plan's cards, which are sized differently here than where
  * the plan was made). Top to bottom, then left to right, each box touching one already settled moves to the clear
  * grid spot nearest it, nearest first on rings of growing size, as a card carried on the board lands
- * (BoardCanvas.nearestClear, the website's search). Boxes that touch nothing stay put.
+ * (DragPlacement.nearestClear, the website's search). Boxes that touch nothing stay put.
  */
 public final class Unstack {
 

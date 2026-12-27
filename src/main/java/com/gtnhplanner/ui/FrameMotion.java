@@ -20,8 +20,9 @@ public final class FrameMotion {
         return new FrameMotion(0.75);
     }
 
-    public void frame(final long now) {
+    public void frame(final long now, final boolean animate) {
         remaining = started ? Math.exp(decayPerNanosecond * Math.max(0L, now - previous)) : 1;
+        if (!animate) remaining = 0;
         previous = now;
         started = true;
     }

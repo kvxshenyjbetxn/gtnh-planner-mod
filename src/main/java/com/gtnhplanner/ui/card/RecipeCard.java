@@ -839,8 +839,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         final boolean accepts = board != null && (board.cardAcceptsDrag(nodeId) || board.cardTakesSpare(nodeId));
         final boolean there = accepts
             && (nodeId.equals(board.dragSnappedTo()) || nodeId.equals(board.spareTargetCard()));
-        final float breath = there ? 1
-            : 0.65f + 0.35f * (float) Math.sin(System.currentTimeMillis() / 1000.0 * Math.PI * 1.4);
+        final float breath = accepts ? targetGlow(there) : 0;
         if (accepts) {
             Hyb.ring(0, 0, w, h, there ? 2 : 1, there ? CardPaint.ACCEPT : alpha(0x4ADE80, 0.75f * breath));
             for (int i = 1; i <= 4; i++) Hyb.ring(
@@ -1091,6 +1090,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
     private static float breathe() {
         // A picture of the plan holds still.
         if (com.gtnhplanner.ui.canvas.PlanPicture.drawing()) return 0;
+        if (!PlannerSettings.animateValues()) return 0.5f;
         final double t = (System.currentTimeMillis() % 1900L) / 1900.0;
         return (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * t));
     }
@@ -1564,10 +1564,9 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      * {@code there}: where it would go now, steady and brighter.
      */
     private static void acceptGlow(final float x, final float y, final float w, final float h, final boolean there) {
-        final float breath = there ? 1
-            : 0.65f + 0.35f * (float) Math.sin(System.currentTimeMillis() / 1000.0 * Math.PI * 1.4);
+        final float breath = targetGlow(there);
         Hyb.rect(x, y, w, h, alpha(0x4ADE80, (there ? 0.16f : 0.1f) * breath));
-        Hyb.ring(x, y, w, h, 1, there ? CardPaint.ACCEPT : alpha(0x4ADE80, 0.75f * breath));
+        Hyb.ring(x, y, w, h, there ? 2 : 1, there ? CardPaint.ACCEPT : alpha(0x4ADE80, 0.75f * breath));
         for (int i = 1; i <= 3; i++) Hyb.ring(
             x - i,
             y - i,
@@ -1575,6 +1574,12 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
             h + 2 * i,
             1,
             alpha(0x4ADE80, (there ? 0.3f : 0.24f * breath) * (4 - i) / 4f));
+    }
+
+    private static float targetGlow(final boolean snapped) {
+        if (snapped) return 1;
+        if (!PlannerSettings.animateValues()) return 0.65f;
+        return 0.65f + 0.35f * (float) Math.sin(System.currentTimeMillis() / 1000.0 * Math.PI * 1.4);
     }
 
     /**

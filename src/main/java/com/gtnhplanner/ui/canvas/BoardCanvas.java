@@ -32,6 +32,7 @@ import com.gtnhplanner.data.flowchart.Node;
 import com.gtnhplanner.data.flowchart.Waypoints;
 import com.gtnhplanner.layout.WireRouter;
 import com.gtnhplanner.ui.BoardSession;
+import com.gtnhplanner.ui.PlannerSettings;
 import com.gtnhplanner.ui.card.CardLayout;
 import com.gtnhplanner.ui.card.CardModel;
 import com.gtnhplanner.ui.card.CardPaint;
@@ -546,10 +547,14 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         }
         final boolean timed = com.gtnhplanner.dev.DevPerf.on();
         final long started = timed ? System.nanoTime() : 0;
-        routed = wires.wires(cards, drawers, moveStart != null || lifting || dotMoved);
-        final List<WireLayer.Wire> displayed = wires.forDisplay(routed, activeGlide());
+        routed = wires.wires(cards, drawers, moveStarted || lifting || dotMoved);
+        final List<WireLayer.Wire> displayed = wires.forDisplay(
+            routed,
+            activeGlide(),
+            PlannerSettings.sharedTrunks() && !inHand() && RecipeCard.glanceAt(graph().getZoom()));
         wires.hot(dotPress != null ? dotInHand() : hoveredDot());
         final long drawing = timed ? System.nanoTime() : 0;
+        wires.clipFlow(this);
         wires.draw(displayed, session.lit(), graph().getZoom() * com.gtnhplanner.ui.PlannerScale.board());
         drawBufferRates(displayed);
         // A port in hand is not on the plan yet: the minimap and the world see it once it is put down.
@@ -748,16 +753,16 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     private boolean moveStarted;
     /** How far the mouse goes, in GUI pixels, before a press on a card, drawer or note moves it. */
     private static final int DRAG_SLOP = 6;
-    /** The grid moves snap to, in board pixels. */
-    private static final int MOVE_STEP = 10;
-    /** How far the clear spot is looked for around the mouse, in grid steps, before giving up and overlapping. */
-    private static final int MOVE_SEARCH = 40;
     /** Where the carried things are drawn, gliding to the grid spot the move puts them on, and when it last stepped. */
     private float glideDX, glideDY;
     private int placedDX, placedDY;
     private long glideNanos;
     /** How quickly the glide closes in on its spot: about 120 ms to get there, as the website's ease. */
     private static final float MOVE_EASE_SECONDS = 0.035f;
+
+    private static float moveFraction(final float dt) {
+        return PlannerSettings.animateMovement() ? 1 - (float) Math.exp(-dt / MOVE_EASE_SECONDS) : 1;
+    }
 
     /**
      * A card or drawer body was pressed and is being dragged: it moves, with the rest of the selection when it is
@@ -799,7 +804,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         glideDX = glideDY = 0;
         placedDX = placedDY = 0;
         glideNanos = System.nanoTime();
-        carried = obstacles = null;
+        placement = null;
         moveUndo = com.gtnhplanner.api.PlanAPI.undoHistory()
             .beginEdit(graph());
     }
@@ -1061,7 +1066,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final float zoom = graph().getZoom();
         // Cards and drawers never land on each other, as on the website: they go to the clear spot nearest the mouse,
         // so they hug the near side of what is in the way and come out the far side once the mouse is past its middle.
-        final int[] to = nearestClear(BoardSession.snap(rawX / zoom), BoardSession.snap(rawY / zoom));
+        if (placement == null) placement = takeStock();
+        final int[] to = placement.nearestClear(BoardSession.snap(rawX / zoom), BoardSession.snap(rawY / zoom));
         moveDX = to[0];
         moveDY = to[1];
         aim(rawX / zoom, rawY / zoom);
@@ -1094,36 +1100,6 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     }
 
     /**
-     * The clear offset nearest {@code wantX, wantY}: it if clear, else the first clear grid spot on rings of growing
-     * size
-     * round it (nearest first in each ring), as the website's search; none within reach, it itself.
-     */
-    private int[] nearestClear(final int wantX, final int wantY) {
-        if (clearAt(wantX, wantY)) return new int[] { wantX, wantY };
-        for (int r = 1; r <= MOVE_SEARCH; r++) for (final int[] o : ring(r)) {
-            final int x = wantX + o[0] * MOVE_STEP, y = wantY + o[1] * MOVE_STEP;
-            if (clearAt(x, y)) return new int[] { x, y };
-        }
-        return new int[] { wantX, wantY };
-    }
-
-    private static final java.util.Map<Integer, List<int[]>> RINGS = new HashMap<>();
-
-    /** The grid steps {dx, dy} at ring {@code r} (the larger of |dx| and |dy| is r), nearest first, then top left. */
-    private static List<int[]> ring(final int r) {
-        return RINGS.computeIfAbsent(r, k -> {
-            final List<int[]> out = new ArrayList<>();
-            for (int dy = -k; dy <= k; dy++) for (int dx = -k; dx <= k; dx++)
-                if (Math.max(Math.abs(dx), Math.abs(dy)) == k) out.add(new int[] { dx, dy });
-            out.sort((a, b) -> {
-                final int d = a[0] * a[0] + a[1] * a[1] - (b[0] * b[0] + b[1] * b[1]);
-                return d != 0 ? d : a[1] != b[1] ? a[1] - b[1] : a[0] - b[0];
-            });
-            return out;
-        });
-    }
-
-    /**
      * Moves what is carried a step of its glide toward the spot the move puts it on, every frame while it is not there:
      * smooth between grid spots, landing exactly on one.
      */
@@ -1132,7 +1108,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final long now = System.nanoTime();
         final float dt = Math.min(0.05f, (now - glideNanos) / 1e9f);
         glideNanos = now;
-        final float k = 1 - (float) Math.exp(-dt / MOVE_EASE_SECONDS);
+        final float k = moveFraction(dt);
         glideDX += (moveDX - glideDX) * k;
         glideDY += (moveDY - glideDY) * k;
         if (Math.abs(moveDX - glideDX) < 0.5f) glideDX = moveDX;
@@ -1157,24 +1133,24 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
      * carry. Notes take no part (they lie under the cards). Something already under a carried thing when the move
      * began is let be, so things stacked before can be pulled apart.
      */
-    private List<int[]> carried, obstacles;
+    private DragPlacement placement;
 
-    private void takeStock() {
-        carried = new ArrayList<>();
-        obstacles = new ArrayList<>();
+    private DragPlacement takeStock() {
+        final List<DragPlacement.Box> carried = new ArrayList<>(), obstacles = new ArrayList<>();
         for (final RecipeCard card : cards.values()) {
             if (card.model() == null || card.layout() == null) continue;
             final int[] start = moveStart.get(card.nodeId);
             final Node n = card.model().node;
-            if (start != null) carried.add(new int[] { start[0], start[1], CardLayout.W, card.layout().height });
-            else obstacles.add(new int[] { n.x, n.y, CardLayout.W, card.layout().height });
+            if (start != null)
+                carried.add(new DragPlacement.Box(start[0], start[1], CardLayout.W, card.layout().height));
+            else obstacles.add(new DragPlacement.Box(n.x, n.y, CardLayout.W, card.layout().height));
         }
         for (final DrawerCard drawer : drawers.values()) {
             if (drawer.model() == null) continue;
             final Drawer d = drawer.model().drawer;
             final int[] start = moveStart.get(drawer.drawerId);
-            if (start != null) carried.add(new int[] { start[0], start[1], DrawerCard.W, DrawerCard.H });
-            else obstacles.add(new int[] { d.getX(), d.getY(), DrawerCard.W, DrawerCard.H });
+            if (start != null) carried.add(new DragPlacement.Box(start[0], start[1], DrawerCard.W, DrawerCard.H));
+            else obstacles.add(new DragPlacement.Box(d.getX(), d.getY(), DrawerCard.W, DrawerCard.H));
         }
         // A collapsed group is a card on the board; an open group carried keeps its frame off other things.
         for (final com.gtnhplanner.ui.group.GroupCard card : groupCards.values()) {
@@ -1184,23 +1160,10 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             final int w = card.getArea().width, h = card.getArea().height;
             if (start != null) {
                 if (g.getParent() == null || !moveStart.containsKey(g.getParent()))
-                    carried.add(new int[] { start[0], start[1], w, h });
-            } else if (g.isCollapsed()) obstacles.add(new int[] { g.getX(), g.getY(), w, h });
+                    carried.add(new DragPlacement.Box(start[0], start[1], w, h));
+            } else if (g.isCollapsed()) obstacles.add(new DragPlacement.Box(g.getX(), g.getY(), w, h));
         }
-        obstacles.removeIf(
-            o -> carried.stream()
-                .anyMatch(c -> overlaps(c, 0, 0, o)));
-    }
-
-    /** Whether the carried things, moved by {@code dx, dy} from their start, touch nothing they must not. */
-    private boolean clearAt(final int dx, final int dy) {
-        if (carried == null) takeStock();
-        for (final int[] c : carried) for (final int[] o : obstacles) if (overlaps(c, dx, dy, o)) return false;
-        return true;
-    }
-
-    private static boolean overlaps(final int[] c, final int dx, final int dy, final int[] o) {
-        return c[0] + dx < o[0] + o[2] && o[0] < c[0] + dx + c[2] && c[1] + dy < o[1] + o[3] && o[1] < c[1] + dy + c[3];
+        return new DragPlacement(carried, obstacles);
     }
 
     /**
@@ -1643,11 +1606,24 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             && drawer.takesSide(!portDrag.output());
     }
 
-    /** Tooltip for the wire under the mouse: what it carries and how much. */
-    /** Every routed wire as {resource, its world points as "x,y" pairs}, for the dev harness. */
+    public Map<String, Object> devWireView() {
+        Map<String, Object> info = new java.util.LinkedHashMap<>();
+        wires.report(info);
+        info.put("trunks", PlannerSettings.sharedTrunks());
+        info.put("trunkNanos", wires.trunkNanos());
+        info.put("routeNanos", wires.routeNanos());
+        info.put("hover", wireKeyUnderMouse());
+        info.put("paths", wirePaths(wires.displayed()));
+        return info;
+    }
+
     public List<List<String>> wirePaths() {
+        return wirePaths(wires.wires(cards, drawers, false));
+    }
+
+    private List<List<String>> wirePaths(List<WireLayer.Wire> visible) {
         final List<List<String>> out = new ArrayList<>();
-        for (final WireLayer.Wire w : wires.wires(cards, drawers, false)) {
+        for (final WireLayer.Wire w : visible) {
             final List<String> row = new ArrayList<>();
             row.add(w.resource());
             // Which boxes it joins (a card by its first recipe, a drawer by its id), source first, and its width.
@@ -2593,7 +2569,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         if (!was) liftNanos = now;
         final float dt = Math.min(0.05f, (now - liftNanos) / 1e9f);
         liftNanos = now;
-        final float k = 1 - (float) Math.exp(-dt / MOVE_EASE_SECONDS);
+        final float k = moveFraction(dt);
         liftGX += (liftAt[0] - liftGX) * k;
         liftGY += (liftAt[1] - liftGY) * k;
         if (Math.abs(liftAt[0] - liftGX) < 0.5f) liftGX = liftAt[0];
@@ -2609,11 +2585,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
      */
     private int[] liftClear(final int wantX, final int wantY) {
         if (!liftBlocked(wantX, wantY)) return new int[] { wantX, wantY };
-        for (int r = 1; r <= MOVE_SEARCH; r++) for (final int[] o : ring(r)) {
-            final int x = wantX + o[0] * MOVE_STEP, y = wantY + o[1] * MOVE_STEP;
-            if (!liftBlocked(x, y)) return new int[] { x, y };
-        }
-        return new int[] { wantX, wantY };
+        return DragPlacement.around(wantX, wantY, this::liftBlocked);
     }
 
     /** How far the drawer in hand keeps from its own card: room for its wire to run straight between them. */
@@ -2795,6 +2767,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         cameraSY = sy;
         cameraStart = System.currentTimeMillis();
         cameraView = session.viewRevision();
+        if (!PlannerSettings.animateMovement()) stepCamera();
     }
 
     /**
@@ -2812,7 +2785,9 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     private void stepCamera() {
         if (cameraView != session.viewRevision()) cameraStart = -1;
         if (cameraStart < 0) return;
-        final float t = Math.min(1, (System.currentTimeMillis() - cameraStart) / (float) CAMERA_MS);
+        final float t = PlannerSettings.animateMovement()
+            ? Math.min(1, (System.currentTimeMillis() - cameraStart) / (float) CAMERA_MS)
+            : 1;
         final float e = 1 - (1 - t) * (1 - t) * (1 - t);
         final float z = (float) (fromZoom * Math.pow(toZoom / fromZoom, e));
         final float wx = fromWX + (toWX - fromWX) * e, wy = fromWY + (toWY - fromWY) * e;
@@ -3091,7 +3066,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             Waypoints.afterArrange(g, groupMoves);
         });
         Sfx.SWEEP.play();
-        glide = new ArrangeGlide(session.viewRevision(), now, from, to);
+        glide = PlannerSettings.animateMovement() ? new ArrangeGlide(session.viewRevision(), now, from, to) : null;
         int bx0 = Integer.MAX_VALUE, by0 = Integer.MAX_VALUE, bx1 = Integer.MIN_VALUE, by1 = Integer.MIN_VALUE;
         for (final java.util.Map.Entry<UUID, int[]> e : to.entrySet()) {
             final RecipeCard card = cards.get(e.getKey());
@@ -3123,7 +3098,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     private ArrangeGlide glide;
 
     void stepArrangeGlide(final long now) {
-        if (glide != null && !glide.advance(session.viewRevision(), now)) glide = null;
+        if (glide != null && (!PlannerSettings.animateMovement() || !glide.advance(session.viewRevision(), now)))
+            glide = null;
     }
 
     @Nullable
@@ -3470,7 +3446,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
 
     private void startPanGlide() {
         final double now = System.nanoTime() / 1e6;
-        if (panSamples.size() >= 2) {
+        if (PlannerSettings.animateMovement() && panSamples.size() >= 2) {
             final double[] oldest = panSamples.peekFirst(), newest = panSamples.peekLast();
             final double span = newest[0] - oldest[0];
             if (span >= GLIDE_MIN_SPAN_MS && now - newest[0] <= GLIDE_STALE_MS) {
@@ -3501,10 +3477,15 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final double now = System.nanoTime() / 1e6, dt = Math.min(50, now - glideLast);
         glideLast = now;
         final int[] keys = heldPanKeys();
+        final boolean animate = PlannerSettings.animateMovement();
+        if (!animate && keys == null) {
+            glideVX = glideVY = 0;
+            return;
+        }
         if (keys != null) {
             // Held keys steer the same velocity a fling leaves: they ease up to cruise, and glide out when let go.
             final double len = Math.hypot(keys[0], keys[1]);
-            final double approach = 1 - Math.exp(-dt / KEY_ACCEL_TAU_MS);
+            final double approach = animate ? 1 - Math.exp(-dt / KEY_ACCEL_TAU_MS) : 1;
             glideVX += (KEY_CRUISE_PX_MS * keys[0] / len - glideVX) * approach;
             glideVY += (KEY_CRUISE_PX_MS * keys[1] / len - glideVY) * approach;
         } else if (glideVX == 0 && glideVY == 0) return;

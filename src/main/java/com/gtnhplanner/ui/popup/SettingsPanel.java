@@ -235,6 +235,8 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         i -> PlannerSettings
                             .setZoomedOutPercent(PlannerSettings.ZOOMED_OUT_MIN + i * PlannerSettings.ZOOMED_OUT_STEP))
                                 .about("Cards turn simple below this zoom."),
+                    toggle("Shared wire trunks", null, PlannerSettings::sharedTrunks, PlannerSettings::setSharedTrunks)
+                        .about("Groups branches when zoomed out if crossings don't increase."),
                     toggle(
                         "Problem outlines",
                         null,
@@ -259,6 +261,22 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                         () -> PlannerSettings.seeThrough() / PlannerSettings.SEE_THROUGH_STEP,
                         i -> PlannerSettings.setSeeThrough(i * PlannerSettings.SEE_THROUGH_STEP))
                             .about("Fades the board so the game shows through."))));
+
+        out.add(
+            new Section(
+                "Motion",
+                "These settings apply to every plan on this computer.",
+                List.of(
+                    toggle(
+                        "Animate movement",
+                        null,
+                        PlannerSettings::animateMovement,
+                        PlannerSettings::setAnimateMovement)
+                            .about("Smooths dragging, Arrange, zoom, panning and the minimap."),
+                    toggle("Animate values", null, PlannerSettings::animateValues, PlannerSettings::setAnimateValues)
+                        .about("Pulses prompts and warnings. Smooths live wire width and speed."),
+                    toggle("Live wire flow", null, PlannerSettings::liveWireFlow, PlannerSettings::setLiveWireFlow)
+                        .about("Moving dashes show flow when Animate movement is on."))));
 
         final String[] mapSeeThrough = new String[PlannerSettings.MINIMAP_SEE_THROUGH_MAX
             / PlannerSettings.MINIMAP_SEE_THROUGH_STEP + 1];

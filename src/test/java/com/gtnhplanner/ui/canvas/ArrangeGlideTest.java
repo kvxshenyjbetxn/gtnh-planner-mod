@@ -142,6 +142,20 @@ class ArrangeGlideTest {
     }
 
     @Test
+    void disablingMovementMidArrangeShowsTheDestinationAndKeepsUndo() {
+        arrange();
+        PlannerSettings.setAnimateMovement(false);
+        canvas.stepArrangeGlide(1126);
+        assertEquals(220, canvas.shownX(maker, 220));
+        assertEquals(140, canvas.shownY(maker, 140));
+        assertLayout(session.graph(), true);
+        session.undo();
+        assertLayout(session.graph(), false);
+        session.redo();
+        assertLayout(session.graph(), true);
+    }
+
+    @Test
     void undoMidGlideThenRedo() {
         arrange();
         session.undo();
@@ -190,7 +204,7 @@ class ArrangeGlideTest {
             List.of());
         final WireLayer layer = new WireLayer(session);
         final List<WireLayer.Wire> committed = List.of(internal, external);
-        final List<WireLayer.Wire> drawn = layer.forDisplay(committed, glide);
+        final List<WireLayer.Wire> drawn = layer.forDisplay(committed, glide, false);
         assertArrayEquals(
             new int[] { 340, 45 },
             drawn.get(0)
@@ -223,7 +237,7 @@ class ArrangeGlideTest {
             new int[] { 555, 165 },
             link.waypoints()
                 .getFirst());
-        assertSame(committed, layer.forDisplay(committed, null));
+        assertSame(committed, layer.forDisplay(committed, null, false));
     }
 
     @Test
