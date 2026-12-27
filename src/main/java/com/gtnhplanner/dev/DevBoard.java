@@ -254,6 +254,10 @@ final class DevBoard {
             .pin(card(index).node, count);
     }
 
+    static void lookup(int index) {
+        Planner.lookUp(card(index).node.recipeId.getResult(), false);
+    }
+
     /** Card {@code index} in the report's order. */
     private static CardModel card(final int index) {
         final BoardScreen screen = screen();

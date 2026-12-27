@@ -47,6 +47,7 @@ import com.cleanroommc.modularui.widget.sizer.Area;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.gtnhplanner.GtnhPlanner;
+import com.gtnhplanner.ui.SecondWindow;
 import com.gtnhplanner.ui.gt.MultiblockPictures;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -285,6 +286,33 @@ public final class DevHarness {
                 return help();
             case "/status":
                 return onClient(this::status);
+            case "/second":
+                requireWorld();
+                return onClient(() -> {
+                    if (q.containsKey("open")) SecondWindow.request("1".equals(q.get("open")));
+                    final Map<String, Object> result = new LinkedHashMap<>();
+                    result.put("available", SecondWindow.available());
+                    result.put("shown", SecondWindow.shown());
+                    result.put("focused", SecondWindow.focused());
+                    SecondWindow.runInWindow(() -> {
+                        result.put("screen", String.valueOf(mc.currentScreen));
+                        if (DevBoard.screen() == null) return;
+                        if (q.containsKey("card")) DevBoard.pin(intArg(q, "card"), Double.parseDouble(arg(q, "count")));
+                        if (q.containsKey("zoom")) DevBoard.view(
+                            Float.parseFloat(arg(q, "zoom")),
+                            Float.parseFloat(q.getOrDefault("panX", "0")),
+                            Float.parseFloat(q.getOrDefault("panY", "0")));
+                        if (q.containsKey("undo")) DevBoard.screen()
+                            .session()
+                            .undo();
+                        if (q.containsKey("redo")) DevBoard.screen()
+                            .session()
+                            .redo();
+                        result.put("board", DevBoard.board());
+                        if (q.containsKey("lookup")) DevBoard.lookup(intArg(q, "lookup"));
+                    });
+                    return result;
+                });
             case "/open":
                 requireWorld();
                 return onClient(() -> {
