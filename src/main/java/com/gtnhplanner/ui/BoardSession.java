@@ -68,12 +68,24 @@ public final class BoardSession implements BoardWorkspace.View {
 
     private static BoardWorkspace world = new BoardWorkspace();
     private final BoardWorkspace workspace = world;
-    private final Map<UUID, BoardCamera> cameras;
+    private Map<UUID, BoardCamera> cameras;
     int sizedPanelX = -1, sizedScreenW = -1;
     private BoardCamera camera;
 
     public boolean detached() {
         return cameras != null;
+    }
+
+    /** F7 moves the live screen. Keep its current view across the move, but isolate it while away. */
+    void setDetached(boolean detached) {
+        if (detached == detached()) return;
+        if (!detached) {
+            graph.setZoom(camera.getZoom());
+            graph.setPanX(camera.getPanX());
+            graph.setPanY(camera.getPanY());
+        }
+        cameras = detached ? new HashMap<>() : null;
+        bind(graph);
     }
 
     public BoardCamera camera() {
@@ -212,8 +224,7 @@ public final class BoardSession implements BoardWorkspace.View {
     private boolean closed;
     private SolveService.Result lastResult;
 
-    BoardSession(boolean detached) {
-        cameras = detached ? new HashMap<>() : null;
+    BoardSession() {
         bind(Plan.getActiveGraph());
         workspace.attach(this);
         takeView();

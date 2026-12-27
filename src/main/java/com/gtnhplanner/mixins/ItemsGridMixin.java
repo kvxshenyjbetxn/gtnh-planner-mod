@@ -17,6 +17,6 @@ public abstract class ItemsGridMixin {
 
     @Inject(method = "getGridRenderingCacheMode", at = @At("HEAD"), cancellable = true, remap = false)
     private void gtnhplanner$hostedGrid(CallbackInfoReturnable<Integer> cir) {
-        if (SecondWindow.owns(Minecraft.getMinecraft().currentScreen)) cir.setReturnValue(0);
+        if (SecondWindow.hosted(Minecraft.getMinecraft().currentScreen)) cir.setReturnValue(0);
     }
 }

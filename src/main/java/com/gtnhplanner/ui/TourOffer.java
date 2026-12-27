@@ -20,7 +20,8 @@ final class TourOffer extends Widget<TourOffer> implements Interactable {
     private static final int FILL = 0xFF222327, GOLD = 0xFFFFD257, PAD = 9, LINE = 11, KEY_H = 15;
 
     private static boolean wanted() {
-        return !PlannerSettings.tourOffered() && !com.gtnhplanner.ui.tutorial.Tutorial.active();
+        return !PlannerSettings.tourOffered() && !SecondWindow.shown()
+            && !com.gtnhplanner.ui.tutorial.Tutorial.active();
     }
 
     @Override

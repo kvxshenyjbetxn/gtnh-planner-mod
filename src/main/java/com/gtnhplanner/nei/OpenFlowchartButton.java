@@ -35,9 +35,9 @@ public class OpenFlowchartButton extends Button {
     public boolean onButtonPress(final boolean rightclick) {
         if (!rightclick) {
             final Minecraft mc = Minecraft.getMinecraft();
-            if (SecondWindow.owns(mc.currentScreen)) {
+            if (SecondWindow.hosted(mc.currentScreen)) {
                 if (mc.currentScreen instanceof final GuiRecipe<?> page) mc.displayGuiScreen(page.firstGui);
-                else SecondWindow.request(false);
+                else SecondWindow.closeBoard(mc.currentScreen);
             } else if (mc.currentScreen instanceof GuiContainerWrapper) {
                 mc.displayGuiScreen(previousScreen != null ? previousScreen : new GuiInventory(mc.thePlayer));
             } else {

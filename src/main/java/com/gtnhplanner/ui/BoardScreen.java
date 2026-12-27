@@ -66,11 +66,7 @@ public final class BoardScreen extends ModularScreen {
     }
 
     public static BoardScreen create() {
-        return create(false);
-    }
-
-    static BoardScreen create(boolean detached) {
-        final BoardSession session = new BoardSession(detached);
+        final BoardSession session = new BoardSession();
         final ModularPanel panel = ModularPanel.defaultPanel("gtnhplanner_board")
             .fullScreenInvisible()
             .left(0)
@@ -513,6 +509,14 @@ public final class BoardScreen extends ModularScreen {
         return SecondWindow.acceptsInput(this);
     }
 
+    void movedToWindow(boolean detached) {
+        if (session.detached() == detached) return;
+        cancelInput();
+        // The release may go to the old window. Otherwise ModularUI consumes the next click as a drop.
+        if (getContext().hasDraggable()) getContext().dropDraggable(true);
+        session.setDetached(detached);
+    }
+
     /** A host may synthesize button releases when the player switches windows. */
     void cancelInput() {
         canvas.cancelDrag();
@@ -810,7 +814,6 @@ public final class BoardScreen extends ModularScreen {
 
     @Override
     public boolean onKeyPressed(final char typedChar, final int keyCode) {
-        if (!textFocused(this) && !neiTyping() && SecondWindow.shortcut(keyCode)) return true;
         historyModifiers |= HistoryKey.modifier(keyCode, Minecraft.isRunningOnMac);
         // A tab in hand: Esc puts it back; Ctrl+Shift+Left or Right moves the open plan's tab a place.
         if (parts.get("tabs") instanceof final PlanTabs planTabs) {

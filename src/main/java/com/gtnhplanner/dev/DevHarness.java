@@ -298,12 +298,11 @@ public final class DevHarness {
                     }));
                 }
                 return onClient(() -> {
-                    if (q.containsKey("open")) SecondWindow.request("1".equals(q.get("open")));
                     final Map<String, Object> result = new LinkedHashMap<>();
                     result.put("available", SecondWindow.available());
                     result.put("shown", SecondWindow.shown());
-                    result.put("focused", SecondWindow.focused());
                     SecondWindow.runInWindow(() -> {
+                        result.put("focused", SecondWindow.focused());
                         result.put("screen", String.valueOf(mc.currentScreen));
                         if (DevBoard.screen() == null) return;
                         if (q.containsKey("card")) DevBoard.pin(intArg(q, "card"), Double.parseDouble(arg(q, "count")));
@@ -317,6 +316,11 @@ public final class DevHarness {
                         if (q.containsKey("redo")) DevBoard.screen()
                             .session()
                             .redo();
+                        result.put(
+                            "detached",
+                            DevBoard.screen()
+                                .session()
+                                .detached());
                         result.put("board", DevBoard.board());
                         if (q.containsKey("lookup")) DevBoard.lookup(intArg(q, "lookup"));
                     });
@@ -1794,8 +1798,8 @@ public final class DevHarness {
             }
         }
 
-        /** SDL scancodes of synthetic keys pressed and not yet released. */
-        private static final java.util.Set<Integer> HELD = new java.util.HashSet<>();
+        // Offscreen swaps the SDL key buffer on focus changes. Release the original press as well as its copy.
+        private static final Map<Integer, java.nio.ByteBuffer> HELD = new LinkedHashMap<>();
 
         static void key(final int code, final int codepoint, final boolean down) {
             try {
@@ -1811,10 +1815,14 @@ public final class DevHarness {
                 final int scancode = (int) Class.forName("org.lwjglx.input.KeyCodes")
                     .getMethod("lwjglToSdlScancode", int.class)
                     .invoke(null, code);
-                if (down) HELD.add(scancode);
-                else HELD.remove(scancode);
-                if (pressed != null && scancode > 0 && scancode < pressed.limit())
-                    pressed.put(scancode, (byte) (down ? 1 : 0));
+                if (!down) {
+                    final var original = HELD.remove(scancode);
+                    if (original != null) original.put(scancode, (byte) 0);
+                }
+                if (pressed != null && scancode > 0 && scancode < pressed.limit()) {
+                    if (down) HELD.putIfAbsent(scancode, pressed);
+                    else pressed.put(scancode, (byte) 0);
+                }
                 reassertHeld();
             } catch (final ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
@@ -1823,17 +1831,7 @@ public final class DevHarness {
 
         /** SDL refreshes its key state array as it pumps events, so re-assert every key still held (modifiers). */
         static void reassertHeld() {
-            if (HELD.isEmpty()) return;
-            try {
-                final java.lang.reflect.Field state = Class.forName("org.lwjglx.input.Keyboard")
-                    .getDeclaredField("sdlKeyPressedArray");
-                state.setAccessible(true);
-                final java.nio.ByteBuffer pressed = (java.nio.ByteBuffer) state.get(null);
-                if (pressed != null)
-                    for (final int held : HELD) if (held > 0 && held < pressed.limit()) pressed.put(held, (byte) 1);
-            } catch (final ReflectiveOperationException e) {
-                throw new IllegalStateException(e);
-            }
+            HELD.forEach((code, buffer) -> buffer.put(code, (byte) 1));
         }
 
         /**

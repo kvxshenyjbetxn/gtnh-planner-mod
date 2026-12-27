@@ -72,7 +72,8 @@ class BoardWorkspaceTest {
                 .toFile());
         Plan.enterSandbox();
         try {
-            BoardSession second = new BoardSession(true);
+            BoardSession second = new BoardSession();
+            second.setDetached(true);
             try {
                 var bearers = List.of(
                     new BoardSession.SpareBearer("a", null, true, 0, "", "", null, null, "", 1, false, List.of()),
@@ -96,6 +97,56 @@ class BoardWorkspaceTest {
     }
 
     @Test
+    void movingABoardOutAndBackPreservesItsViewWithoutMovingTheOtherBoard(@TempDir Path dir) {
+        GtnhFlowLoader.ensureDefaultMachineProfile();
+        PlannerSettings.useFile(
+            dir.resolve("settings.properties")
+                .toFile());
+        Plan.enterSandbox();
+        try {
+            BoardSession moved = new BoardSession();
+            BoardSession extra = new BoardSession();
+            extra.setDetached(true);
+            try {
+                Graph graph = moved.graph();
+                graph.setZoom(0.8f);
+                moved.setDetached(true);
+                assertEquals(
+                    0.8f,
+                    moved.camera()
+                        .getZoom());
+                moved.camera()
+                    .setZoom(0.4f);
+                moved.camera()
+                    .setPanX(56);
+                extra.camera()
+                    .setZoom(0.6f);
+                assertEquals(0.8f, graph.getZoom());
+                moved.setDetached(true);
+                assertEquals(
+                    0.4f,
+                    moved.camera()
+                        .getZoom());
+                moved.setDetached(false);
+                assertSame(graph, moved.camera());
+                assertEquals(0.4f, graph.getZoom());
+                assertEquals(56, graph.getPanX());
+                assertEquals(
+                    0.6f,
+                    extra.camera()
+                        .getZoom());
+                assertTrue(extra.detached());
+            } finally {
+                extra.close();
+                moved.close();
+            }
+        } finally {
+            Plan.leaveSandbox();
+            PlannerSettings.useFile(null);
+        }
+    }
+
+    @Test
     void aRecipeReturningAfterUndoCannotEditTheReplacementPlan(@TempDir Path dir) {
         GtnhFlowLoader.ensureDefaultMachineProfile();
         PlannerSettings.useFile(
@@ -104,8 +155,9 @@ class BoardWorkspaceTest {
         PlannerSettings.setSoundIndex(0);
         Plan.enterSandbox();
         try {
-            BoardSession main = new BoardSession(false);
-            BoardSession second = new BoardSession(true);
+            BoardSession main = new BoardSession();
+            BoardSession second = new BoardSession();
+            second.setDetached(true);
             try {
                 Graph original = main.graph();
                 assertSame(original, second.graph());
@@ -165,6 +217,12 @@ class BoardWorkspaceTest {
                     .request(graph.solveVersion(), () -> fail("duplicate snapshot")));
             workspace.detach(a);
             assertTrue(workspace.primary(b));
+            var moved = new View(true);
+            workspace.attach(moved);
+            assertTrue(workspace.primary(b));
+            assertFalse(workspace.primary(moved));
+            workspace.detach(b);
+            assertTrue(workspace.primary(moved));
             assertSame(solver, workspace.solver());
             assertTrue(solver.awaitIdle(30000));
             var result = workspace.latest(graph);
@@ -177,7 +235,7 @@ class BoardWorkspaceTest {
             assertFalse(workspace.started(graph, true));
             graph.touch();
             assertNull(workspace.latest(graph));
-            workspace.detach(b);
+            workspace.detach(moved);
             assertNull(workspace.solver());
         }
     }

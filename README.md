@@ -54,9 +54,9 @@ GTNH's Java 17+ packs already include [LWJGL3ify](https://github.com/GTNewHorizo
 | 2.9.0-RC-2 | [0.0.7](https://github.com/GTNewHorizons/Offscreen/releases/tag/0.0.7) |
 | 2.9.0 through 2.9.3 | [0.0.8](https://github.com/GTNewHorizons/Offscreen/releases/tag/0.0.8) |
 
-Put the plain JAR (for example, `offscreen-0.0.5.jar`) in your instance's `mods` folder and restart Minecraft. In a world, press **F10** or choose **Settings → Board → Second window** in the planner. Drag the new window to your other monitor.
+Put the plain JAR (for example, `offscreen-0.0.5.jar`) in your instance's `mods` folder and restart Minecraft. Open the planner and press **F7** to move it into a separate window. Drag it to your other monitor. To bring it back, leave Minecraft showing the world, focus the moved planner and press **F7** again.
 
-Both windows share the active plan, edits and undo history. Pan and zoom independently to keep an overview in one window and work on a single machine in the other. See [version requirements and in-game test coverage](docs/design/second-window.md#choosing-a-version).
+For two views, open the planner again in Minecraft while the moved window is open. Both views share the active plan, edits and undo history. Pan and zoom independently to keep an overview in one window and work on a single machine in the other. See [version requirements and in-game test coverage](docs/design/second-window.md#choosing-a-version).
 
 ## Building
 
