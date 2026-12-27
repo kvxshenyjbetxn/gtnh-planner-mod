@@ -82,6 +82,22 @@ class WireTrunksTest {
     }
 
     @Test
+    void movingOffACrossingStillUsedByOtherWiresCannotPayForANewOne() {
+        UUID branch = wires.get(0)
+            .key(),
+            vertical = wires.get(1)
+                .key(),
+            other = wires.get(2)
+                .key();
+        var old = Map
+            .of(branch, line(320, 225, 620, 225), vertical, line(545, 185, 545, 305), other, line(505, 225, 585, 225));
+        var moved = Map.of(branch, line(320, 250, 620, 250));
+        assertFalse(WireTrunks.safe(old, Map.of(), moved));
+        assertFalse(WireTrunks.safe(old, Map.of(other, line(535, 215, 555, 235)), moved));
+        assertTrue(WireTrunks.safe(old, Map.of(other, line(505, 225, 525, 225)), moved));
+    }
+
+    @Test
     void oneCrossingOnAnExistingSpineCannotBecomeTwoOnItsBranches() {
         UUID a = wires.get(0)
             .key(),

@@ -547,11 +547,11 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         }
         final boolean timed = com.gtnhplanner.dev.DevPerf.on();
         final long started = timed ? System.nanoTime() : 0;
-        routed = wires.wires(cards, drawers, moveStart != null || lifting || dotMoved);
+        routed = wires.wires(cards, drawers, moveStarted || lifting || dotMoved);
         final List<WireLayer.Wire> displayed = wires.forDisplay(
             routed,
             activeGlide(),
-            PlannerSettings.sharedTrunks() && moveStart == null && !lifting && RecipeCard.glanceAt(graph().getZoom()));
+            PlannerSettings.sharedTrunks() && !inHand() && RecipeCard.glanceAt(graph().getZoom()));
         wires.hot(dotPress != null ? dotInHand() : hoveredDot());
         final long drawing = timed ? System.nanoTime() : 0;
         wires.clipFlow(this);

@@ -106,7 +106,27 @@ final class WireTrunks {
             if (next > hits.size()) return false;
             before.addAll(hits);
         }
+        if (after.size() > before.size()) return false;
+        if (before.containsAll(after)) return true;
+        // Moving a branch away doesn't remove a crossing if two outside routes still meet there.
+        before.removeIf(p -> !after.contains(p) && stillOccupied(p, paths, accepted, proposed.keySet()));
         return after.size() <= before.size();
+    }
+
+    private static boolean stillOccupied(Point2D point, Map<UUID, List<int[]>> paths, Map<UUID, List<int[]>> accepted,
+        Set<UUID> group) {
+        // Allow for the rounding used to identify a crossing shared by several branches.
+        Rectangle2D site = new Rectangle2D.Double(point.getX() - 1e-6, point.getY() - 1e-6, 2e-6, 2e-6);
+        int runs = 0;
+        for (var entry : paths.entrySet()) {
+            if (group.contains(entry.getKey())) continue;
+            List<int[]> path = accepted.getOrDefault(entry.getKey(), entry.getValue());
+            for (int i = 1; i < path.size(); i++) {
+                int[] a = path.get(i - 1), b = path.get(i);
+                if (site.intersectsLine(a[0], a[1], b[0], b[1]) && ++runs > 1) return true;
+            }
+        }
+        return false;
     }
 
     private static Rectangle2D bounds(Map<UUID, List<int[]>> branches) {
@@ -145,7 +165,9 @@ final class WireTrunks {
                     if (t > 0 && t < 1 && u > 0 && u < 1) {
                         // The same site reached along different lengths of spine can differ by a few ulps.
                         hits.add(
-                            new Point2D.Double(Math.rint((a[0] + t * dx) * 1e6), Math.rint((a[1] + t * dy) * 1e6)));
+                            new Point2D.Double(
+                                Math.rint((a[0] + t * dx) * 1e6) / 1e6,
+                                Math.rint((a[1] + t * dy) * 1e6) / 1e6));
                     } else if (rejectTouches) return false;
                 }
             }
