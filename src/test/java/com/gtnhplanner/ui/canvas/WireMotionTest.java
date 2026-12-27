@@ -14,7 +14,7 @@ import com.gtnhplanner.ui.canvas.WireLayer.Wire;
 class WireMotionTest {
 
     private final UUID id = UUID.randomUUID();
-    private final WireMotion motion = new WireMotion(true);
+    private final WireMotion motion = new WireMotion();
 
     private Wire wire(int y, double amount) {
         return new Wire(
@@ -28,38 +28,35 @@ class WireMotionTest {
             amount,
             List.of(new int[] { 0, 0 }, new int[] { 50, y }, new int[] { 100, 0 }),
             "test",
-            List.of());
+            List.of(new int[] { 50, y }));
     }
 
     private Wire frame(Wire w, long ms, boolean move, boolean values) {
-        return motion.frame(List.of(w), ms * 1000000, move, values, false)
+        return motion.frame(List.of(w), ms * 1_000_000, move, values)
             .get(0);
     }
 
     @Test
-    void retargetsBothChannelsFromTheVisibleFrameAndSettles() {
+    void onlyWidthsAndSpeedsEaseEvenWhenInterrupted() {
         frame(wire(0, 1), 1, true, true);
         Wire two = wire(80, 5);
         frame(two, 10, true, true);
         Wire midway = frame(two, 130, true, true);
-        assertEquals(
-            40,
-            midway.path()
-                .get(1)[1]);
-        assertEquals(4, midway.perSecond());
+        assertSame(two.path(), midway.path());
+        assertSame(two.stops(), midway.stops());
+        assertEquals(5, midway.perSecond());
         assertEquals(4, midway.width());
+        double partial = motion.currentSpeed(id);
+        assertTrue(partial > WireMotion.speed(1) && partial < WireMotion.speed(5));
         Wire next = wire(-30, 2);
         Wire start = frame(next, 130, true, true);
-        assertEquals(
-            40,
-            start.path()
-                .get(1)[1]);
-        assertEquals(4, start.perSecond());
+        assertSame(next.path(), start.path());
+        assertSame(next.stops(), start.stops());
+        assertEquals(2, start.perSecond());
+        assertEquals(4, start.width());
+        assertEquals(partial, motion.currentSpeed(id));
         assertSame(next, frame(next, 370, true, true));
-        assertEquals(
-            80,
-            two.path()
-                .get(1)[1]);
+        assertEquals(WireMotion.speed(2), motion.currentSpeed(id));
     }
 
     @Test
@@ -67,73 +64,30 @@ class WireMotionTest {
         frame(wire(0, 2), 1, true, true);
         Wire goal = wire(55, 6);
         Wire still = frame(goal, 30, false, true);
-        assertEquals(
-            55,
-            still.path()
-                .get(1)[1]);
-        assertEquals(2, still.perSecond());
+        assertEquals(2, still.width());
         assertEquals(0, motion.phase(id));
-        Wire moved = frame(wire(95, 7), 50, true, false);
-        assertEquals(7, moved.perSecond());
-        assertEquals(
-            55,
-            moved.path()
-                .get(1)[1]);
+        Wire moved = wire(95, 7);
+        assertSame(moved, frame(moved, 50, true, false));
+        assertEquals(WireMotion.speed(7), motion.currentSpeed(id));
         float phase = motion.phase(id);
         assertTrue(phase > 0);
-        assertEquals(0, frame(wire(95, 0), 100, true, true).perSecond());
+        Wire stopped = wire(95, 0);
+        assertSame(stopped, frame(stopped, 100, true, true));
         assertEquals(phase, motion.phase(id));
-        assertEquals(0, WireMotion.speed(0));
-        assertTrue(WireMotion.speed(7) > WireMotion.speed(2));
+        assertEquals(0, motion.currentSpeed(id));
+        Wire restart = wire(12, 4);
+        assertSame(restart, frame(restart, 110, false, false));
+        assertEquals(phase, motion.phase(id));
     }
 
     @Test
-    void steerAndArrangeUseExactPaths() {
-        frame(wire(0, 1), 1, true, true);
-        Wire next = wire(-30, 1);
-        frame(next, 20, true, true);
-        assertSame(
-            next,
-            motion.frame(List.of(next), 40000000, true, true, true)
-                .get(0));
-        Wire dot = new Wire(
-            id,
-            next.kind(),
-            null,
-            null,
-            null,
-            0,
-            1,
-            1,
-            wire(80, 1).path(),
-            "test",
-            List.of(new int[] { 50, 80 }));
-        assertSame(dot, frame(dot, 50, true, true));
-    }
-
-    @Test
-    void movingDocksStayAttachedAndHiddenFieldsRestartAtTheirActualRate() {
-        frame(wire(0, 1), 1, true, true);
-        motion.value(id, true, 0, 12);
-        for (int x = 5; x <= 40; x += 5) {
-            Wire w = wire(x, 1).withPath(List.of(new int[] { x, 0 }, new int[] { 100, 0 }));
-            assertSame(w, frame(w, x, true, true));
-        }
-        assertEquals(55, motion.value(id, true, 0, 55));
-    }
-
-    @Test
-    void displayValuesSettleEvenWhenInterrupted() {
-        Wire w = wire(0, 1);
-        frame(w, 1, true, true);
-        assertEquals(0, motion.value(id, false, -1, 0));
-        frame(w, 10, true, true);
-        assertEquals(0, motion.value(id, false, -1, 1));
-        frame(w, 130, true, true);
-        assertEquals(0.75, motion.value(id, false, -1, 0.2));
-        frame(w, 400, true, true);
-        assertEquals(0.2, motion.value(id, false, -1, 0.2));
-        frame(w, 420, true, false);
-        assertEquals(0.8, motion.value(id, false, -1, 0.8));
+    void stableFlowUsesElapsedTimeAndKeepsTheDisplayCache() {
+        List<Wire> board = List.of(wire(0, 4));
+        assertSame(board, motion.frame(board, 1, true, true));
+        assertSame(board, motion.frame(board, 500_000_001, true, true));
+        assertEquals(WireMotion.speed(4) / 2, motion.phase(id), 1e-6);
+        motion.frame(List.of(), 600_000_001, true, true);
+        motion.frame(board, 700_000_001, true, true);
+        assertEquals(0, motion.phase(id));
     }
 }

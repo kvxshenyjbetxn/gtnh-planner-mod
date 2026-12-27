@@ -548,10 +548,13 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final boolean timed = com.gtnhplanner.dev.DevPerf.on();
         final long started = timed ? System.nanoTime() : 0;
         routed = wires.wires(cards, drawers, moveStart != null || lifting || dotMoved);
-        final List<WireLayer.Wire> displayed = wires
-            .forDisplay(routed, activeGlide(), devTrunks && RecipeCard.glanceAt(graph().getZoom()));
+        final List<WireLayer.Wire> displayed = wires.forDisplay(
+            routed,
+            activeGlide(),
+            PlannerSettings.sharedTrunks() && moveStart == null && !lifting && RecipeCard.glanceAt(graph().getZoom()));
         wires.hot(dotPress != null ? dotInHand() : hoveredDot());
         final long drawing = timed ? System.nanoTime() : 0;
+        wires.clipFlow(this);
         wires.draw(displayed, session.lit(), graph().getZoom() * com.gtnhplanner.ui.PlannerScale.board());
         drawBufferRates(displayed);
         // A port in hand is not on the plan yet: the minimap and the world see it once it is put down.
@@ -1603,19 +1606,10 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             && drawer.takesSide(!portDrag.output());
     }
 
-    /** Only the local development harness can switch on the overview experiment. */
-    private boolean devTrunks;
-
-    public double displayValue(UUID card, boolean output, int index, double target) {
-        return wires.value(card, output, index, target);
-    }
-
-    public Map<String, Object> devWireView(Map<String, String> q) {
-        if (q.containsKey("trunks")) devTrunks = "1".equals(q.get("trunks"));
+    public Map<String, Object> devWireView() {
         Map<String, Object> info = new java.util.LinkedHashMap<>();
-        if (q.containsKey("flow")) wires.flowMode(q.get("flow"));
         wires.report(info);
-        info.put("trunks", devTrunks);
+        info.put("trunks", PlannerSettings.sharedTrunks());
         info.put("trunkNanos", wires.trunkNanos());
         info.put("routeNanos", wires.routeNanos());
         info.put("hover", wireKeyUnderMouse());

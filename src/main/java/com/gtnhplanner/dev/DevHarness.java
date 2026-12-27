@@ -364,7 +364,7 @@ public final class DevHarness {
                 return onClient(
                     () -> DevBoard.screen()
                         .canvas()
-                        .devWireView(q));
+                        .devWireView());
             case "/board":
                 return onClient(DevBoard::board);
             case "/totals":

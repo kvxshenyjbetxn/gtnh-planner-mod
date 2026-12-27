@@ -25,6 +25,25 @@ class PlannerSettingsTest {
     }
 
     @Test
+    void wireOptionsAreOptInAndIndependent(@TempDir final File dir) {
+        final File file = new File(dir, "settings.properties");
+        PlannerSettings.useFile(file);
+        assertFalse(PlannerSettings.liveWireFlow());
+        assertFalse(PlannerSettings.sharedTrunks());
+        for (boolean live : new boolean[] { true, false }) {
+            PlannerSettings.setLiveWireFlow(live);
+            for (boolean trunks : new boolean[] { true, false }) {
+                PlannerSettings.setSharedTrunks(trunks);
+                PlannerSettings.useFile(file);
+                assertEquals(live, PlannerSettings.liveWireFlow());
+                assertEquals(trunks, PlannerSettings.sharedTrunks());
+                assertTrue(PlannerSettings.animateMovement());
+                assertTrue(PlannerSettings.animateValues());
+            }
+        }
+    }
+
+    @Test
     void motionPreferencesAreIndependentAndSurviveRestart(@TempDir final File dir) {
         final File file = new File(dir, "settings.properties");
         PlannerSettings.useFile(file);

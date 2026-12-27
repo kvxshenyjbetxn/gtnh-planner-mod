@@ -19,6 +19,7 @@ import com.gtnhplanner.data.flowchart.balancer.PortRef;
 import com.gtnhplanner.layout.WireHops;
 import com.gtnhplanner.layout.WireRouter;
 import com.gtnhplanner.ui.BoardSession;
+import com.gtnhplanner.ui.PlannerSettings;
 import com.gtnhplanner.ui.Resources;
 import com.gtnhplanner.ui.card.CardLayout;
 import com.gtnhplanner.ui.card.CardModel;
@@ -63,45 +64,29 @@ final class WireLayer {
     private Map<UUID, List<int[]>> branches = Map.of();
     private boolean shared;
     private WireMotion motion;
-    private String mode = "static";
-
-    void flowMode(String next) {
-        if (mode.equals(next)) return;
-        motion = switch (next) {
-            case "static" -> null;
-            case "dashes" -> new WireMotion(false);
-            case "full" -> new WireMotion(true);
-            default -> throw new IllegalArgumentException("Expected static, dashes or full");
-        };
-        mode = next;
-    }
-
-    double value(UUID card, boolean output, int index, double target) {
-        return motion == null || PlanPicture.drawing() ? target : motion.value(card, output, index, target);
-    }
 
     void report(Map<String, Object> info) {
-        info.put("flow", mode);
-        info.put("movement", com.gtnhplanner.ui.PlannerSettings.animateMovement());
-        info.put("values", com.gtnhplanner.ui.PlannerSettings.animateValues());
+        info.put("flow", PlannerSettings.liveWireFlow());
+        info.put("movement", PlannerSettings.animateMovement());
+        info.put("values", PlannerSettings.animateValues());
         if (motion != null) {
             Map<UUID, double[]> state = new HashMap<>();
             for (Wire w : displayed) state.put(
                 w.key(),
                 new double[] { w.perSecond(), w.width(), motion.phase(w.key()),
-                    com.gtnhplanner.ui.PlannerSettings.animateMovement() ? WireMotion.speed(w.perSecond()) : 0 });
+                    PlannerSettings.animateMovement() ? motion.currentSpeed(w.key()) : 0 });
             info.put("state", state);
         }
     }
 
-    private List<Wire> show(List<Wire> frame, boolean direct) {
-        if (motion == null) return displayed = frame;
-        return displayed = motion.frame(
-            frame,
-            System.nanoTime(),
-            com.gtnhplanner.ui.PlannerSettings.animateMovement(),
-            com.gtnhplanner.ui.PlannerSettings.animateValues(),
-            direct);
+    private List<Wire> show(List<Wire> frame) {
+        if (!PlannerSettings.liveWireFlow()) {
+            motion = null;
+            return displayed = frame;
+        }
+        if (motion == null) motion = new WireMotion();
+        return displayed = motion
+            .frame(frame, System.nanoTime(), PlannerSettings.animateMovement(), PlannerSettings.animateValues());
     }
 
     private long trunkNanos;
@@ -141,9 +126,14 @@ final class WireLayer {
                     w.link()
                         .portIndex()));
         }
-        branches = WireTrunks.paths(boxes, requests, sources);
-        overview = new ArrayList<>(routed.size());
-        for (Wire w : routed) overview.add(branches.containsKey(w.key()) ? w.withPath(branches.get(w.key())) : w);
+        Map<UUID, List<int[]>> paths = new HashMap<>();
+        for (Wire w : routed) paths.put(w.key(), w.path());
+        branches = WireTrunks.paths(boxes, requests, sources, paths);
+        overview = routed;
+        if (!branches.isEmpty()) {
+            overview = new ArrayList<>(routed.size());
+            for (Wire w : routed) overview.add(branches.containsKey(w.key()) ? w.withPath(branches.get(w.key())) : w);
+        }
         overviewFor = routed;
         trunkNanos = System.nanoTime() - start;
         return overview;
@@ -667,9 +657,12 @@ final class WireLayer {
 
     /** The board and its hit tests see the glide. The minimap and exports use the committed routes. */
     List<Wire> forDisplay(final List<Wire> routed, @Nullable final ArrangeGlide glide, boolean trunks) {
-        boolean wasShared = shared;
-        shared = trunks && glide == null;
-        if (glide == null) return show(shared ? overview(routed) : routed, shared || wasShared || draftKey != null);
+        shared = trunks && glide == null && routedGeometry == builtGeometry && draftKey == null;
+        if (glide == null) {
+            List<Wire> visible = shared ? overview(routed) : routed;
+            shared = shared && !branches.isEmpty();
+            return show(visible);
+        }
         final List<Wire> frame = new ArrayList<>(routed.size());
         for (final Wire wire : routed) {
             final UUID from, to;
@@ -704,7 +697,7 @@ final class WireLayer {
                     wire.resource(),
                     com.gtnhplanner.data.flowchart.Waypoints.shifted(wire.stops(), dx, dy)));
         }
-        return show(frame, true);
+        return show(frame);
     }
 
     /** A wire not routed yet: square out of its source's side facing the target, across, and into the target. */
@@ -806,6 +799,22 @@ final class WireLayer {
         return length * pixels >= 4;
     }
 
+    private final java.awt.geom.Rectangle2D.Float flowClip = new java.awt.geom.Rectangle2D.Float();
+
+    /** Skip off-screen runs without losing the dash offset along the rest of the path. */
+    void clipFlow(BoardCanvas board) {
+        if (motion == null) return;
+        var area = board.getArea();
+        float unitsPerPixel = 1f / session.graph()
+            .getZoom();
+        float margin = Math.max(6, unitsPerPixel);
+        flowClip.setRect(
+            board.worldX(area.x) - margin,
+            board.worldY(area.y) - margin,
+            area.width * unitsPerPixel + 2 * margin,
+            area.height * unitsPerPixel + 2 * margin);
+    }
+
     /** Draws every wire at {@code pixels} screen pixels to a board unit (see {@link #pixels}). */
     void draw(final List<Wire> wires, final com.gtnhplanner.ui.HoverScope lit, final float pixels) {
         this.pixels = pixels;
@@ -854,9 +863,9 @@ final class WireLayer {
         org.lwjgl.opengl.GL11.glCallList(listId);
         drawRings(wires, hopped);
         final float flow = PlanPicture.flowPhase();
-        if (flow >= 0 || (motion != null && wires == displayed
-            && !PlanPicture.drawing()
-            && com.gtnhplanner.ui.PlannerSettings.animateMovement())) drawFlow(wires, flow, hopped);
+        if (flow >= 0
+            || (motion != null && wires == displayed && !PlanPicture.drawing() && PlannerSettings.animateMovement()))
+            drawFlow(wires, flow, hopped);
         // The dots are for steering on the board: a picture of the plan leaves them out.
         if (!PlanPicture.drawing()) drawStops(wires);
     }
@@ -864,7 +873,7 @@ final class WireLayer {
     /**
      * The flow along every wire something runs through, in a GIF's frame: short bright dashes spaced evenly along the
      * wire, moved on a whole dash period over one loop ({@code phase} 0 to under 1) so the last frame leads into the
-     * first. The live prototype uses a separate phase per active wire.
+     * first. The live board uses a separate phase per active wire.
      */
     private void drawFlow(final List<Wire> wires, final float phase, Map<Wire, WireHops.Hopped> hopped) {
         // Never narrower than 4 screen pixels a dash, nor the period's dash than a third of it.
@@ -886,7 +895,8 @@ final class WireLayer {
                 final float len = dist(a, b);
                 if (len > 0) {
                     final float ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
-                    if (branch && i < path.size() - 1) {
+                    if ((branch && i < path.size() - 1)
+                        || (phase < 0 && !flowClip.intersectsLine(a[0], a[1], b[0], b[1]))) {
                         at += len;
                         continue;
                     }
@@ -1375,7 +1385,8 @@ final class WireLayer {
 
     /** How near a wire a point is still on it. */
     private double tolerance(final Wire w) {
-        if (shared && branches.containsKey(w.key())) return 7;
+        // At minimum zoom a mouse pixel spans 16 board pixels. Use one tolerance along a shared span.
+        if (shared && branches.containsKey(w.key())) return 8;
         return Math.max(3, w.width() / 2 + 2);
     }
 

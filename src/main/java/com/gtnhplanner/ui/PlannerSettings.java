@@ -152,6 +152,22 @@ public final class PlannerSettings {
     /** Read on every wheel and every tip: kept, as the zoom is. */
     private static Boolean scrollChangesValues;
 
+    public static boolean sharedTrunks() {
+        return bool("board.sharedTrunks", false);
+    }
+
+    public static void setSharedTrunks(final boolean on) {
+        set("board.sharedTrunks", on);
+    }
+
+    public static boolean liveWireFlow() {
+        return bool("board.liveWireFlow", false);
+    }
+
+    public static void setLiveWireFlow(final boolean on) {
+        set("board.liveWireFlow", on);
+    }
+
     public static boolean animateMovement() {
         return bool("board.animateMovement", true);
     }
