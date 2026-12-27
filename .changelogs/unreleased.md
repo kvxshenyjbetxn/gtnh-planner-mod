@@ -1,7 +1,9 @@
 ## New
 
 - Dragging cards and groups on crowded boards skips collision checks against distant machines and drawers.
-- Turn off board movement and pulsing indicators independently in Board settings. These preferences stay on your computer.
+- Turn off board movement and pulsing indicators independently in Motion settings. These preferences stay on your computer.
+- Turn on Shared wire trunks in Board settings to group branches when zoomed out. The planner keeps individual routes if sharing would add crossings. Hover or edit the branch near its destination.
+- Turn on Live wire flow in Motion settings for moving dashes and smooth changes in wire thickness. Numbers and bars update immediately.
 
 - Pin full Industrial Farms or a fixed crop count. A full-farm pin follows the seed bed tier.
 - Choose a Forestry Alveary on bee cards. With Extra Bees, add frame housings and powered stimulators.

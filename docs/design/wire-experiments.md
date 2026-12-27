@@ -1,44 +1,41 @@
-# Wire experiments (#45 and #48)
+# Shared wire trunks and live flow (#45 and #48)
 
-These are per-canvas development experiments. They do not write to plans, change the solver, or replace the routes
-used for exports or the minimap. A new canvas starts with the usual static rendering.
+Both options start off and are saved on this computer. They change how the open board is drawn. Plans, the solver,
+the router, the minimap and picture exports keep the original data.
 
-## Repeating the comparison
+## Settings → Board → Shared wire trunks
 
-With the [development harness](../dev-harness.md) running, open the same plan for each run. Use the player's normal
-settings for movement and values. For the overview, zoom below the player's Zoomed-out view threshold.
+Below the player's **Zoomed-out view** threshold, three or more connections from one output or supply drawer can
+share a vertical line. Zoom in for the original routes. Hover, right-click or double-click a distinct branch near
+its destination. A shared span has no single owner, so it won't let a click edit an arbitrary connection.
 
-```sh
-tools/dev/mc.sh call 'wireview?trunks=0&flow=static'
-tools/dev/mc.sh call 'wireview?trunks=1&flow=static'
-tools/dev/mc.sh call 'wireview?trunks=0&flow=dashes'
-tools/dev/mc.sh call 'wireview?trunks=0&flow=full'
-tools/dev/mc.sh call 'wireview?trunks=1&flow=full'
-```
+The planner looks for a clear left-to-right path with room between neighbouring trunks. It leaves steered wires
+and destinations with multiple incoming wires alone. It skips sources that use more than one output on the same box.
+Each candidate is checked against the current paths, including trunks accepted earlier. It must not increase the
+crossings on any other wire or the number of distinct crossing locations in the comparison. An ambiguous touch or
+overlap with another connection rules out that candidate. During a drag, steering edit, Arrange glide or pending
+reroute, the board uses the individual paths.
 
-After changing a setting, let the client draw before querying `wireview` for the displayed paths. Compare them to
-`board` for the underlying paths. `routeNanos` measures the most recent routing job on the worker. `trunkNanos`
-measures the extra client work to build the overview once per changed wire list. Neither number includes drawing.
+## Settings → Motion → Live wire flow
 
-## What the experiments do
+With **Animate movement** on, dashes travel from source to destination at a speed based on throughput. They stop
+at zero. A shared trunk shows moving dashes only along the distinct branches. Dashes skip crossing gaps. The
+renderer skips off-screen runs and keeps their lengths in the phase calculation.
 
-* **Trunks** group three or more wires from a single output or supply drawer. The prototype looks for a clear
-  left-to-right aisle and spaces vertical spines at least 20 board pixels apart. It keeps the individual routes
-  for steered wires, obstructed runs, multiple outputs sharing a box, and destinations with several incoming wires.
-  A point shared by multiple branches has no editable owner. Pick a distinct branch to inspect it or add a dot.
-* **Dashes** move from source to destination on active wires. Phase advances with elapsed time and a bounded
-  logarithmic speed based on the flow per second. Dashes skip crossing gaps and run only along distinct branches
-  on shared routes. When movement is off, the normal direction arrows remain.
-* **Full** also eases wire widths, throughput, visible recipe port rates and Up to bar fills over 240 ms with
-  Animate values enabled. The solver, limits and reason labels stay authoritative. With Animate movement enabled,
-  bends can move between routes with fixed endpoints. Dragged docks, steered wires, transitions to and from
-  trunks and the existing Arrange glide take precedence. A new target starts from the displayed state. Zero
-  throughput stops the dashes immediately.
+With **Animate values** on, wire thickness and dash speed ease for 240 ms after a change. A new change starts
+from the displayed state. Rates, bar fills and routes update immediately. With both animation settings off, direction
+arrows remain stationary and widths update directly.
+
+The [development harness](../dev-harness.md) reports the display through `wireview` and the committed routes through
+`board`. Both reads should follow a rendered frame. The original per-canvas prototype switches have been removed.
+
+`routeNanos` measures the most recent routing job on the worker. `trunkNanos` measures the extra client work to
+build the overview once per changed wire list. Neither number includes drawing.
 
 ## Minecraft results
 
 Tested in GTNH 2.9.0-beta-2 on a Ryzen 5 4600H with a 5,376 MiB heap, 1920 × 1080, GUI scale 2, Normal planner
-size, VSync off and uncapped FPS. These are synthetic boards using real recipes. They measure the cost of following
+size, VSync off and a 300 FPS limit. These are synthetic boards using real recipes. They measure the cost of following
 a small distribution network, not FPS on a whole late-game factory.
 
 One Basic Chemical Reactor at (40, 920) supplies phosphoric acid to nine Basic Canning Machines at x = 820,
@@ -59,42 +56,36 @@ enabled or disabled. Overview used 21% except for the wide (14.6%) and sparse (3
 | Nine branches | 5,925 | 4,060 | 31.5% | 0 → 0 |
 | Two clusters | 13,800 | 8,580 | 37.8% | 0 → 0 |
 | Steered crossing | 6,944 | 5,505 | 20.7% | 8 → 7 |
-| Two suppliers | 6,410 | 5,005 | 21.9% | 0 → 2 |
+| Two suppliers | 6,410 | 6,410 | 0.0% | 0 → 0 |
 | Two branches | 953 | 953 | 0.0% | 0 → 0 |
 
-Moving the source 60 px to the right then undoing gave median worker times of 4.21 ms at normal zoom,
-4.34 ms at overview and 3.40 ms with the overview prototype (five identical drops per condition). The worker
-runs the same router in all three cases. Building the shared paths added a median 0.052 ms on the client.
-Do not infer a routing speedup from the differences between worker samples.
+The earlier prototype added two crossings on the two-supplier board. The planner now keeps its original paths.
+All three steering dots survived on the steered board.
+
+### Interaction checks
+
+All nine branch probes hit the intended connection. Double-clicking the shared span on centre or five board
+pixels away placed no steering dot. A double-click on a distinct branch added a dot and a second double-click
+removed it, in both views. Moving a dot during two consecutive changes to the reactor count moved the intended
+wire. All four movement and value combinations settled at the same rates and widths. Disabling movement held
+the dash phase steady. With values disabled there were no intermediate widths. On a copy with no other pins,
+unpinning the reactor left every wire at zero and stopped the dashes. Both new switches were visible at GUI
+scale 4 with the planner at Normal and Large.
 
 ### Live rendering
 
-Median of three p95 frame times per setting after a warm-up, rotating the order each round. Each trial changes
-the reactor count to 2, 7, 3 and 7 with 620 ms between requests. Recording was off during timing.
-The viewport and pointer were fixed for each zoom. The normal camera shows the middle branches.
+With recording off, change the reactor count to 2, 7, 3 and 7, waiting 620 ms between requests. Hold the
+camera and pointer still. For each condition, discard one warm-up and take the median of three trials.
+Repeat the comparison with both options off and both on. Movement and value animation stay enabled.
+The detail view uses individual wires throughout.
 
-| View | Static | Dashes | Dashes + transitions |
+| View | Frame p95 off | Frame p95 on | Wire drawing per frame, off → on |
 | --- | ---: | ---: | ---: |
-| Normal · 70% | 20.31 ms | 21.86 ms | 21.98 ms |
-| Overview · 21% | 14.28 ms | 14.89 ms | 14.92 ms |
-| Overview · shared | 13.98 ms | 14.04 ms | 14.18 ms |
+| Detail · 70% · first | 25.78 ms | 20.06 ms | 0.13 → 0.26 ms |
+| Overview · 21% · first | 15.50 ms | 15.71 ms | 0.07 → 0.18 ms |
+| Detail · 70% · repeat | 19.03 ms | 18.85 ms | 0.06 → 0.27 ms |
+| Overview · 21% · repeat | 14.23 ms | 13.67 ms | 0.05 → 0.15 ms |
 
-All nine branch probes hit the expected wire in each of six overview combinations. The shared source span
-rejected ambiguous double-clicks both on centre and five board pixels away. Right-click menus and adding and
-removing a steering dot worked in detail and on an overview branch. The three points on the crossing wire
-survived grouping. Changing the pin twice and moving a dot retargeted the same wire. All four motion
-combinations settled at the same rates and widths. With movement off, phase stayed constant. With values off,
-the new rates appeared directly. Unpinning the source on an otherwise unpinned copy stopped all nine wires.
-Very small positive solver rates can still show motion.
-
-### Recommendation
-
-* **Trunks** stay experimental. They reduce clutter for one source, but add crossings in the two-supplier case.
-  The common line cannot identify one editable wire, and a single width can misrepresent the total.
-* **Moving dashes** are the best candidate for a future opt-in. They show direction on active branches at a small
-  measured frame cost. Keep the existing arrows as the steady view.
-* **Width and speed easing** are useful with live flow, especially after an interrupted solve. Keep them paired
-  with that experiment. **Rate text and bar fills** should remain immediate by default. Intermediate numbers
-  can disagree briefly with the solved counts and reason labels.
-* **Route interpolation** stays off. It only helps on a bend change with fixed endpoints. In-between segments
-  are not checked for obstacle clearance. Keep direct updates during edits and the existing Arrange behaviour.
+Wire drawing is the median of the three per-frame averages for `wires.draw`. The repeat run added 0.21 ms in
+detail and 0.10 ms in overview. Total frame times varied substantially as the client warmed up. The figures
+do not establish a speedup or predict the cost on a larger board.
