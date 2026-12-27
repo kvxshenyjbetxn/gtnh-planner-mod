@@ -805,7 +805,7 @@ final class WireLayer {
     void clipFlow(BoardCanvas board) {
         if (motion == null) return;
         var area = board.getArea();
-        float unitsPerPixel = 1f / session.graph()
+        float unitsPerPixel = 1f / session.camera()
             .getZoom();
         float margin = Math.max(6, unitsPerPixel);
         flowClip.setRect(

@@ -142,7 +142,7 @@ public final class GroupCard extends Widget<GroupCard> implements Interactable, 
     private float grip() {
         return GRIP / Math.max(
             0.01f,
-            session.graph()
+            session.camera()
                 .getZoom() * com.gtnhplanner.ui.PlannerScale.board());
     }
 
@@ -368,7 +368,7 @@ public final class GroupCard extends Widget<GroupCard> implements Interactable, 
             c.dragMove();
             return;
         }
-        final float zoom = session.graph()
+        final float zoom = session.camera()
             .getZoom();
         final int dx = BoardSession.snap((getContext().getAbsMouseX() - startMouseX) / zoom);
         final int dy = BoardSession.snap((getContext().getAbsMouseY() - startMouseY) / zoom);

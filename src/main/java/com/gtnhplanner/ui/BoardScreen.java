@@ -65,7 +65,11 @@ public final class BoardScreen extends ModularScreen {
     }
 
     public static BoardScreen create() {
-        final BoardSession session = new BoardSession();
+        return create(false);
+    }
+
+    static BoardScreen create(boolean detached) {
+        final BoardSession session = new BoardSession(detached);
         final ModularPanel panel = ModularPanel.defaultPanel("gtnhplanner_board")
             .fullScreenInvisible()
             .left(0)

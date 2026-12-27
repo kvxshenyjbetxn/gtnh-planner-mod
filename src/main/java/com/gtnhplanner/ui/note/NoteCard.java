@@ -188,7 +188,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     private float keyUnit() {
         return Math.max(
             1f,
-            1f / session.graph()
+            1f / session.camera()
                 .getZoom());
     }
 
@@ -292,7 +292,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             h,
             Math.max(
                 1,
-                1.5f / session.graph()
+                1.5f / session.camera()
                     .getZoom()),
             Hyb.SELECTION);
         // The paper, its corner folded over: the flap darker, the corner past it gone.
@@ -370,7 +370,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             h + 4,
             Math.max(
                 1,
-                1f / session.graph()
+                1f / session.camera()
                     .getZoom()),
             Hyb.SELECTION);
         final boolean alone = session.isSelected(noteId) && session.selection()
@@ -750,6 +750,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
                 gripMouseX = getContext().getAbsMouseX();
                 gripMouseY = getContext().getAbsMouseY();
                 gripMoved = false;
+                BoardSession.finishEdits();
                 gripUndo = com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
                     .beginEdit(session.graph());
                 if (!session.isSelected(noteId) || session.selection()
@@ -770,6 +771,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             startH = liveH = n.getHeight();
             startMouseX = getContext().getAbsMouseX();
             startMouseY = getContext().getAbsMouseY();
+            BoardSession.finishEdits();
             resizeUndo = com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
                 .beginEdit(session.graph());
             return true;
@@ -786,7 +788,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             return;
         }
         if (resizing) {
-            final float zoom = session.graph()
+            final float zoom = session.camera()
                 .getZoom();
             final Note self = note();
             final boolean drawing = self != null && self.isDrawing();
@@ -858,7 +860,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     private void dragGrip() {
         final Note n = note();
         if (n == null) return;
-        final float zoom = session.graph()
+        final float zoom = session.camera()
             .getZoom();
         final int mx = getContext().getAbsMouseX() - gripMouseX, my = getContext().getAbsMouseY() - gripMouseY;
         gripMoved |= Math.max(Math.abs(mx), Math.abs(my)) >= 3;

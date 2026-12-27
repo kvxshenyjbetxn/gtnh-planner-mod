@@ -54,7 +54,7 @@ public final class SocketSlot extends Widget<SocketSlot> implements Interactable
     public boolean canHover() {
         return !RecipeCard.glanceAt(
             card.session()
-                .graph()
+                .camera()
                 .getZoom());
     }
 

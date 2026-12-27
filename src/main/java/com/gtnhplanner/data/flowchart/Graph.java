@@ -23,7 +23,7 @@ import com.gtnhplanner.data.flowchart.balancer.ChoiceKey;
 import lombok.Getter;
 import lombok.Setter;
 
-public class Graph {
+public class Graph implements BoardCamera {
 
     // TODO make these use getters
     /**

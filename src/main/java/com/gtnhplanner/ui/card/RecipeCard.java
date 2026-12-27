@@ -820,7 +820,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
         if (m == null) return;
         final float z = context.getCurrentDrawingZ();
         if (glanceAt(
-            session.graph()
+            session.camera()
                 .getZoom())) {
             drawGlance(m, z);
             return;
@@ -944,7 +944,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
 
     private boolean glance() {
         return glanceAt(
-            session.graph()
+            session.camera()
                 .getZoom());
     }
 
@@ -954,7 +954,7 @@ public final class RecipeCard extends ParentWidget<RecipeCard> implements Intera
      */
     private void drawGlance(final CardModel m, final float z) {
         final int w = CardLayout.W, h = layout.height;
-        final float zoom = session.graph()
+        final float zoom = session.camera()
             .getZoom();
         // The clean card's surface, its edge holding two screen pixels however far out (in a ring's tone, pulsing, for
         // a card in a dead loop or a clog lock), and the machine large on it.

@@ -174,7 +174,6 @@ public final class PlanPicture {
     private static BufferedImage render(final BoardCanvas canvas, final Options o, final float phase) {
         final boolean transparent = o.transparent() && !o.gif();
         final BoardSession session = canvas.session();
-        final Graph g = session.graph();
         final int maxSide = Math
             .min(o.gif() ? GifPicture.MAX_SIDE : MAX_SIDE, GL11.glGetInteger(GL30.GL_MAX_RENDERBUFFER_SIZE));
         final long maxPixels = o.gif() ? GifPicture.MAX_PIXELS : MAX_PIXELS;
@@ -207,7 +206,12 @@ public final class PlanPicture {
         final int previousRenderbuffer = GL11.glGetInteger(GL30.GL_RENDERBUFFER_BINDING);
         final IntBuffer viewport = BufferUtils.createIntBuffer(16);
         GL11.glGetInteger(GL11.GL_VIEWPORT, viewport);
-        final float zoomBefore = g.getZoom(), panXBefore = g.getPanX(), panYBefore = g.getPanY();
+        final float zoomBefore = session.camera()
+            .getZoom(),
+            panXBefore = session.camera()
+                .getPanX(),
+            panYBefore = session.camera()
+                .getPanY();
         final Area area = canvas.getArea();
         final int[] areaBefore = { area.x, area.y, area.rx, area.ry, area.width, area.height };
         int fbo = 0, color = 0, depth = 0;
@@ -272,9 +276,12 @@ public final class PlanPicture {
                 GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_STENCIL_BUFFER_BIT);
 
                 // The board, drawn by itself: the camera framing the plan, the canvas as big as the picture's board.
-                g.setZoom(zoom);
-                g.setPanX(-(b[0] - MARGIN) * zoom);
-                g.setPanY(-(b[1] - MARGIN) * zoom);
+                session.camera()
+                    .setZoom(zoom);
+                session.camera()
+                    .setPanX(-(b[0] - MARGIN) * zoom);
+                session.camera()
+                    .setPanY(-(b[1] - MARGIN) * zoom);
                 area.x = area.rx = (width - boardW) / 2;
                 area.y = area.ry = 0;
                 area.width = boardW;
@@ -324,9 +331,12 @@ public final class PlanPicture {
             bare = false;
             noNotes = false;
             flow = -1;
-            g.setZoom(zoomBefore);
-            g.setPanX(panXBefore);
-            g.setPanY(panYBefore);
+            session.camera()
+                .setZoom(zoomBefore);
+            session.camera()
+                .setPanX(panXBefore);
+            session.camera()
+                .setPanY(panYBefore);
             area.x = areaBefore[0];
             area.y = areaBefore[1];
             area.rx = areaBefore[2];
