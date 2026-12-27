@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.gtnhplanner.nei.FlowchartLayoutStyle;
 import com.gtnhplanner.nei.OpenFlowchartButton;
 import com.gtnhplanner.ui.Planner;
+import com.gtnhplanner.ui.SecondWindow;
 
 import codechicken.nei.Button;
 import codechicken.nei.LayoutManager;
@@ -22,8 +23,14 @@ import codechicken.nei.api.LayoutStyle;
 @Mixin(value = LayoutManager.class, remap = false)
 public class LayoutManagerMixin {
 
+    /** Offscreen enters NEI's layout before a newly pushed recipe page receives its first resize. */
+    @Inject(method = "layout", at = @At("HEAD"), remap = false)
+    private static void gtnhplanner$hostedRecipe(final GuiContainer gui, final CallbackInfo ci) {
+        if (gui != null && gui.mc == null && SecondWindow.onRecipePage(gui)) gui.mc = Minecraft.getMinecraft();
+    }
+
     @Unique
-    private static final Button planNH$openFlowchartButton = new OpenFlowchartButton();
+    private static final java.util.Map<Object, Button> gtnhplanner$buttons = new java.util.WeakHashMap<>();
 
     @Unique
     private static final int FC_BUTTON_GAP = 2;
@@ -40,6 +47,8 @@ public class LayoutManagerMixin {
     private static void gtnhplanner$onUpdateWidgetVisiblities(final GuiContainer gui, final VisiblityData visiblity,
         final CallbackInfo ci) {
         if (!visiblity.showNEI) return;
+        final Button planNH$openFlowchartButton = gtnhplanner$buttons
+            .computeIfAbsent(LayoutManager.itemPanel, ignored -> new OpenFlowchartButton());
 
         planNH$openFlowchartButton.x = LayoutManager.bookmarksButton.x + LayoutManager.bookmarksButton.w
             + FC_BUTTON_GAP;

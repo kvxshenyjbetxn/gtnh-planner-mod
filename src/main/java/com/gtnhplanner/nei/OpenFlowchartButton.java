@@ -14,8 +14,10 @@ import org.lwjgl.opengl.GL11;
 
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.gtnhplanner.GtnhPlanner;
+import com.gtnhplanner.ui.SecondWindow;
 
 import codechicken.nei.Button;
+import codechicken.nei.recipe.GuiRecipe;
 
 /** GTNH Planner's key on NEI's bar: the logo; a click opens the planner, or closes it back to where you were. */
 public class OpenFlowchartButton extends Button {
@@ -33,7 +35,10 @@ public class OpenFlowchartButton extends Button {
     public boolean onButtonPress(final boolean rightclick) {
         if (!rightclick) {
             final Minecraft mc = Minecraft.getMinecraft();
-            if (mc.currentScreen instanceof GuiContainerWrapper) {
+            if (SecondWindow.owns(mc.currentScreen)) {
+                if (mc.currentScreen instanceof final GuiRecipe<?> page) mc.displayGuiScreen(page.firstGui);
+                else SecondWindow.request(false);
+            } else if (mc.currentScreen instanceof GuiContainerWrapper) {
                 mc.displayGuiScreen(previousScreen != null ? previousScreen : new GuiInventory(mc.thePlayer));
             } else {
                 previousScreen = mc.currentScreen;

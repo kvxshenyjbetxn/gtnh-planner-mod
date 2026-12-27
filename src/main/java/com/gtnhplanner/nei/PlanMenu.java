@@ -55,12 +55,13 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
 
     private PlanMenu() {}
 
-    // The open menu: the screen it is on, where, its title and rows.
+    // Offscreen swaps the NEI item panel with the window. Each panel owns its menu and hit boxes.
+    private final java.util.Map<Object, Menu> menus = new java.util.WeakHashMap<>();
+
     @Nullable
-    private GuiContainer menuOn;
-    private int mx, my, mw, mh, first, visible;
-    private String title = "";
-    private List<Row> rows = List.of();
+    private Menu menu() {
+        return menus.get(codechicken.nei.LayoutManager.itemPanel);
+    }
 
     // region What the button does
 
@@ -70,22 +71,24 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
      */
     void click(final PlanButton button) {
         final Plan plan = Plan.getInstance();
-        if (GuiScreen.isShiftKeyDown()) add(button, plan.getActiveIndex(), null);
+        if (GuiScreen.isShiftKeyDown()) add(button, Plan.getActiveGraph(), null);
         else offerPlans(button);
     }
 
     private void offerPlans(final PlanButton button) {
         final Plan plan = Plan.getInstance();
         final List<Row> list = new ArrayList<>();
-        list.add(new Row(null, "+ New plan", "", false, NEW_INK, () -> offerMachines(button, -1)));
+        list.add(new Row(null, "+ New plan", "", false, NEW_INK, () -> offerMachines(button, null)));
         for (final int i : plan.byRecency()) {
+            final Graph target = plan.getGraphs()
+                .get(i);
             final boolean open = i == plan.getActiveIndex();
-            list.add(new Row(null, planName(i), open ? "current" : "", open, () -> offerMachines(button, i)));
+            list.add(new Row(null, planName(i), open ? "current" : "", open, () -> offerMachines(button, target)));
         }
         open(button, "Which plan to add to?", list);
     }
 
-    private void offerMachines(final PlanButton button, final int plan) {
+    private void offerMachines(final PlanButton button, @Nullable Graph plan) {
         final RecipeHandlerRef ref = button.handlerRef;
         final List<MachineChoices.Choice> choices = button.choices();
         if (choices.size() <= 1) {
@@ -118,16 +121,17 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     }
 
     /**
-     * Puts the recipe in {@code plan} (-1: a new one) on {@code choice}, or on the tab's remembered machine, and shows
+     * Puts the recipe in {@code target} (null: a new one) on {@code choice}, or on the tab's remembered machine, and shows
      * it: the board opens on that plan (or the page closes back to it) with the new card centred and selected. It
      * lands as + would land it, beside what it wires to.
      */
-    private void add(final PlanButton button, int plan, @Nullable final MachineChoices.Choice choice) {
+    private void add(final PlanButton button, @Nullable Graph target, @Nullable final MachineChoices.Choice choice) {
         final RecipeHandlerRef ref = button.handlerRef;
         final Node node = MachineChoices.newNode(ref.handler, ref.recipeIndex, choice);
         final Plan p = Plan.getInstance();
-        if (plan < 0 || plan >= p.getGraphs()
-            .size()) {
+        int plan = target == null ? -1 : p.getGraphs().indexOf(target);
+        if (target != null && plan < 0) return;
+        if (target == null) {
             p.getGraphs()
                 .add(new Graph(planName(-1)));
             plan = p.getGraphs()
@@ -153,7 +157,7 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     List<String> tooltip(final PlanButton button) {
         final List<String> lines = new ArrayList<>();
         // Its menu says it all.
-        if (menuOn != null) return lines;
+        if (isOpen()) return lines;
         final Plan p = Plan.getInstance();
         final boolean machines = button.choices()
             .size() > 1;
@@ -176,102 +180,110 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
 
     private void open(final PlanButton button, final String heading, final List<Row> list) {
         com.gtnhplanner.ui.sound.Sfx.OPEN.play();
-        int width = Hyb.width(heading) + 12;
-        for (final Row r : list) {
-            final int detail = r.detail.isEmpty() ? 0 : Hyb.width(r.detail) + 12;
-            width = Math.max(width, (r.icon == null ? 8 : 26) + Hyb.width(r.label) + detail + 10);
+        if (Minecraft.getMinecraft().currentScreen instanceof GuiContainer gui)
+            menus.put(codechicken.nei.LayoutManager.itemPanel, new Menu(gui, button, heading, list));
+    }
+
+    private static final class Menu {
+
+        final GuiContainer gui;
+        final int my, mw, mh, visible;
+        int mx, first;
+        final String title;
+        final List<Row> rows;
+
+        Menu(GuiContainer gui, PlanButton button, String heading, List<Row> list) {
+            int width = Hyb.width(heading) + 12;
+            for (final Row r : list) {
+                final int detail = r.detail.isEmpty() ? 0 : Hyb.width(r.detail) + 12;
+                width = Math.max(width, (r.icon == null ? 8 : 26) + Hyb.width(r.label) + detail + 10);
+            }
+            this.gui = gui;
+            title = heading;
+            rows = list;
+            mw = Math.min(width, 260);
+            visible = Math.min(list.size(), Math.max(1, (gui.height - TITLE - 8) / ROW));
+            first = 0;
+            mh = TITLE + visible * ROW + 4;
+            // Left of the button, its top level with the button's; on the right when there is no room, and on screen.
+            mx = button.screenX - mw - 3;
+            if (mx < 2) mx = button.screenX + button.width + 3;
+            mx = Math.max(2, Math.min(mx, gui.width - mw - 2));
+            my = Math.max(2, Math.min(button.screenY - 2, gui.height - mh - 2));
         }
-        final GuiScreen screen = Minecraft.getMinecraft().currentScreen;
-        if (!(screen instanceof final GuiContainer gui)) return;
-        menuOn = gui;
-        title = heading;
-        rows = list;
-        mw = Math.min(width, 260);
-        visible = Math.min(list.size(), Math.max(1, (gui.height - TITLE - 8) / ROW));
-        first = 0;
-        mh = TITLE + visible * ROW + 4;
-        // Left of the button, its top level with the button's; on the right when there is no room, and on screen.
-        mx = button.screenX - mw - 3;
-        if (mx < 2) mx = button.screenX + button.width + 3;
-        mx = Math.max(2, Math.min(mx, gui.width - mw - 2));
-        my = Math.max(2, Math.min(button.screenY - 2, gui.height - mh - 2));
+
+        private boolean overMenu(final int x, final int y) {
+            return x >= mx && x < mx + mw && y >= my && y < my + mh;
+        }
+
+        private int rowAt(final int x, final int y) {
+            if (!overMenu(x, y) || x < mx + 2 || x >= mx + mw - 2) return -1;
+            final int r = (y - my - TITLE) / ROW;
+            return y >= my + TITLE && r >= 0 && r < visible ? first + r : -1;
+        }
+
+        private void drawMenu(final int mouseX, final int mouseY) {
+            // Popup chrome, as the board's menus wear it.
+            Hyb.rect(mx + 4, my + 4, mw, mh, 0x59000000);
+            Hyb.rect(mx, my, mw, mh, Hyb.KEY_EDGE);
+            Hyb.rect(mx + 1, my + 1, mw - 2, mh - 2, Hyb.MENU);
+            Hyb.rect(mx + 1, my + 1, mw - 2, 1, Hyb.HIGHLIGHT);
+            Hyb.rect(mx + 1, my + 1, 1, mh - 2, Hyb.HIGHLIGHT);
+            Hyb.rect(mx + 1, my + mh - 2, mw - 2, 1, Hyb.SHADOW);
+            Hyb.rect(mx + mw - 2, my + 1, 1, mh - 2, Hyb.SHADOW);
+            Hyb.text(Hyb.fit(title, mw - 12), mx + 6, my + 5, Hyb.MUTED);
+            final int hovered = rowAt(mouseX, mouseY);
+            if (visible < rows.size()) {
+                final int track = visible * ROW;
+                Hyb.rect(
+                    mx + mw - 4,
+                    my + TITLE + track * first / rows.size(),
+                    2,
+                    Math.max(2, track * visible / rows.size()),
+                    Hyb.MUTED);
+            }
+            for (int i = first; i < first + visible; i++) {
+                final Row r = rows.get(i);
+                final int y = my + TITLE + (i - first) * ROW;
+                if (i == hovered) Hyb.rect(mx + 2, y, mw - 4, ROW, Hyb.MENU_HOVER);
+                else if (r.current) Hyb.rect(mx + 2, y, mw - 4, ROW, Hyb.TILE);
+                int x = mx + 6;
+                if (r.icon != null) {
+                    GL11.glEnable(GL11.GL_DEPTH_TEST);
+                    Hyb.item(r.icon, x, y + 2, 16, 0);
+                    GL11.glDisable(GL11.GL_DEPTH_TEST);
+                    GL11.glDisable(GL11.GL_LIGHTING);
+                    x += 20;
+                }
+                final int detailW = r.detail.isEmpty() ? 0 : Hyb.width(r.detail) + 8;
+                Hyb.text(Hyb.fit(r.label, mx + mw - 6 - detailW - x), x, y + 6, r.ink);
+                if (!r.detail.isEmpty()) Hyb.textRight(r.detail, mx + mw - 6, y + 6, Hyb.MUTED);
+            }
+        }
+
     }
 
     private void close() {
-        menuOn = null;
-        rows = List.of();
+        menus.remove(codechicken.nei.LayoutManager.itemPanel);
     }
 
-    /**
-     * The GUI rectangle {x, y, w, h} of the open menu's first row whose label contains {@code label}; null when the
-     * menu is shut or has none. For the tour.
-     */
     @Nullable
     public int[] rowRect(final String label) {
-        if (menuOn == null || Minecraft.getMinecraft().currentScreen != menuOn) return null;
-        for (int i = first; i < first + visible; i++) {
-            if (rows.get(i).label.contains(label))
-                return new int[] { mx + 2, my + TITLE + (i - first) * ROW, mw - 4, ROW };
+        if (!isOpen()) return null;
+        Menu m = menu();
+        for (int i = m.first; i < m.first + m.visible; i++) {
+            if (m.rows.get(i).label.contains(label))
+                return new int[] { m.mx + 2, m.my + TITLE + (i - m.first) * ROW, m.mw - 4, ROW };
         }
         return null;
     }
 
-    /** Whether the menu is open. */
     public boolean isOpen() {
-        return menuOn != null && Minecraft.getMinecraft().currentScreen == menuOn;
+        return menu() != null && menu().gui == Minecraft.getMinecraft().currentScreen;
     }
 
     private boolean menuOpenOn(final GuiContainer gui) {
-        return menuOn != null && menuOn == gui;
-    }
-
-    private boolean overMenu(final int x, final int y) {
-        return x >= mx && x < mx + mw && y >= my && y < my + mh;
-    }
-
-    private int rowAt(final int x, final int y) {
-        if (!overMenu(x, y) || x < mx + 2 || x >= mx + mw - 2) return -1;
-        final int r = (y - my - TITLE) / ROW;
-        return y >= my + TITLE && r >= 0 && r < visible ? first + r : -1;
-    }
-
-    private void drawMenu(final int mouseX, final int mouseY) {
-        // Popup chrome, as the board's menus wear it.
-        Hyb.rect(mx + 4, my + 4, mw, mh, 0x59000000);
-        Hyb.rect(mx, my, mw, mh, Hyb.KEY_EDGE);
-        Hyb.rect(mx + 1, my + 1, mw - 2, mh - 2, Hyb.MENU);
-        Hyb.rect(mx + 1, my + 1, mw - 2, 1, Hyb.HIGHLIGHT);
-        Hyb.rect(mx + 1, my + 1, 1, mh - 2, Hyb.HIGHLIGHT);
-        Hyb.rect(mx + 1, my + mh - 2, mw - 2, 1, Hyb.SHADOW);
-        Hyb.rect(mx + mw - 2, my + 1, 1, mh - 2, Hyb.SHADOW);
-        Hyb.text(Hyb.fit(title, mw - 12), mx + 6, my + 5, Hyb.MUTED);
-        final int hovered = rowAt(mouseX, mouseY);
-        if (visible < rows.size()) {
-            final int track = visible * ROW;
-            Hyb.rect(
-                mx + mw - 4,
-                my + TITLE + track * first / rows.size(),
-                2,
-                Math.max(2, track * visible / rows.size()),
-                Hyb.MUTED);
-        }
-        for (int i = first; i < first + visible; i++) {
-            final Row r = rows.get(i);
-            final int y = my + TITLE + (i - first) * ROW;
-            if (i == hovered) Hyb.rect(mx + 2, y, mw - 4, ROW, Hyb.MENU_HOVER);
-            else if (r.current) Hyb.rect(mx + 2, y, mw - 4, ROW, Hyb.TILE);
-            int x = mx + 6;
-            if (r.icon != null) {
-                GL11.glEnable(GL11.GL_DEPTH_TEST);
-                Hyb.item(r.icon, x, y + 2, 16, 0);
-                GL11.glDisable(GL11.GL_DEPTH_TEST);
-                GL11.glDisable(GL11.GL_LIGHTING);
-                x += 20;
-            }
-            final int detailW = r.detail.isEmpty() ? 0 : Hyb.width(r.detail) + 8;
-            Hyb.text(Hyb.fit(r.label, mx + mw - 6 - detailW - x), x, y + 6, r.ink);
-            if (!r.detail.isEmpty()) Hyb.textRight(r.detail, mx + mw - 6, y + 6, Hyb.MUTED);
-        }
+        return menu() != null && menu().gui == gui;
     }
 
     // endregion
@@ -281,7 +293,7 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     @Override
     public void onPreDraw(final GuiContainer gui) {
         // The page went away under the menu.
-        if (menuOn != null && Minecraft.getMinecraft().currentScreen != menuOn) close();
+        if (menu() != null && !isOpen()) close();
     }
 
     @Override
@@ -291,7 +303,7 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     public void postRenderObjects(final GuiContainer gui, final int mouseX, final int mouseY) {
         if (!menuOpenOn(gui)) return;
         Tip.beginPanel();
-        drawMenu(mouseX, mouseY);
+        menu().drawMenu(mouseX, mouseY);
         Tip.endPanel();
     }
 
@@ -308,8 +320,8 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     @Override
     public boolean mouseClicked(final GuiContainer gui, final int mouseX, final int mouseY, final int button) {
         if (!menuOpenOn(gui)) return false;
-        final int row = rowAt(mouseX, mouseY);
-        final Runnable action = row >= 0 && button == 0 ? rows.get(row).action : null;
+        final int row = menu().rowAt(mouseX, mouseY);
+        final Runnable action = row >= 0 && button == 0 ? menu().rows.get(row).action : null;
         // Any click closes it; one outside does nothing else.
         close();
         if (action != null) {
@@ -329,7 +341,8 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
     @Override
     public boolean mouseScrolled(final GuiContainer gui, final int mouseX, final int mouseY, final int scrolled) {
         if (!menuOpenOn(gui)) return false;
-        first = Math.max(0, Math.min(rows.size() - visible, first - Integer.signum(scrolled)));
+        Menu m = menu();
+        m.first = Math.max(0, Math.min(m.rows.size() - m.visible, m.first - Integer.signum(scrolled)));
         return true;
     }
 
@@ -374,14 +387,14 @@ public final class PlanMenu implements IContainerDrawHandler, IContainerInputHan
 
     @Override
     public boolean objectUnderMouse(final GuiContainer gui, final int mouseX, final int mouseY) {
-        return menuOpenOn(gui) && overMenu(mouseX, mouseY);
+        return menuOpenOn(gui) && menu().overMenu(mouseX, mouseY);
     }
 
     @Override
     public boolean shouldShowTooltip(final GuiContainer gui) {
         if (!menuOpenOn(gui)) return true;
         final java.awt.Point mouse = codechicken.lib.gui.GuiDraw.getMousePosition();
-        return !overMenu(mouse.x, mouse.y);
+        return !menu().overMenu(mouse.x, mouse.y);
     }
 
     // endregion

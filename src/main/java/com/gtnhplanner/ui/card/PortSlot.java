@@ -67,7 +67,7 @@ public final class PortSlot extends Widget<PortSlot>
     public boolean canHover() {
         return isEnabled() && !RecipeCard.glanceAt(
             card.session()
-                .graph()
+                .camera()
                 .getZoom());
     }
 

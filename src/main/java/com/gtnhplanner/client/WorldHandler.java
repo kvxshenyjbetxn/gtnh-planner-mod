@@ -13,6 +13,8 @@ public class WorldHandler {
     public void onClientDisconnect(final FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         Minecraft.getMinecraft()
             .func_152344_a(() -> {
+                com.gtnhplanner.ui.SecondWindow.shutdown();
+                com.gtnhplanner.ui.BoardSession.unload();
                 Plan.unloadPlan();
                 com.gtnhplanner.hologram.HologramStore.get()
                     .unload();

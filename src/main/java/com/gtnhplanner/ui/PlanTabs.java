@@ -66,6 +66,7 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
 
     /** The plan slot pressed (left button, on a tab's body), or -1; a click when let go without moving. */
     private int pressed = -1;
+    private Graph pressedPlan;
     private int pressX, grabX;
     /** Whether the pressed tab is in hand, and the open slots in the order they would take now. */
     private boolean lifted;
@@ -106,9 +107,10 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         final List<Tab> out = new ArrayList<>();
         int x = 0;
         final int most = Math.max(TAB_MIN, stripW());
-        for (final int slot : lifted ? order
-            : Plan.getInstance()
-                .openSlots()) {
+        final List<Integer> open = Plan.getInstance()
+            .openSlots();
+        if (pressed >= 0 && !validPress(open)) cancel();
+        for (final int slot : lifted ? order : open) {
             final int w = Math.min(most, tabWidth(slots.get(slot)));
             out.add(new Tab(slot, x, w));
             x += w + TAB_GAP;
@@ -285,12 +287,6 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
     /** The tab in hand's frame: lifts it past the slop, follows the mouse, scrolls at the edge, finds its place. */
     private void carry(final List<Tab> tabs, final List<Graph> slots, final float dt) {
         if (pressed < 0) return;
-        if (pressed >= slots.size() || !Plan.getInstance()
-            .openSlots()
-            .contains(pressed)) {
-            cancel();
-            return;
-        }
         if (!lifted) {
             if (Math.abs(mouseX() - pressX) < DRAG_SLOP) return;
             lifted = true;
@@ -328,9 +324,16 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         }
     }
 
+    /** Another window can close, replace or delete a plan between the press and the next frame. */
+    private boolean validPress(List<Integer> open) {
+        return slotGraph(pressed) == pressedPlan && TabOrder.valid(open, pressed, order);
+    }
+
     /** Esc: puts a tab in hand back where it was; false when none is. */
     boolean cancel() {
+        draggingBar = false;
         if (pressed < 0) return false;
+        pressedPlan = null;
         pressed = -1;
         lifted = false;
         order = List.of();
@@ -433,12 +436,14 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
             return true;
         }
         if (mouseButton != 0 || pressed < 0) return false;
+        if (!validPress(
+            Plan.getInstance()
+                .openSlots()))
+            return cancel();
         final int slot = pressed;
         final boolean wasLifted = lifted;
         final List<Integer> dropped = order;
-        pressed = -1;
-        lifted = false;
-        order = List.of();
+        cancel();
         if (!wasLifted) {
             // Never moved: a click.
             session.switchSlot(slot);
@@ -503,6 +508,8 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
         if (mouseButton == 0) {
             // Acts when let go: a click switches, a move carries the tab.
             pressed = slot;
+            pressedPlan = session.slots()
+                .get(slot);
             pressX = mouseX();
             grabX = mouseX() + scroll - t.x() - scroll;
             lifted = false;
@@ -519,7 +526,10 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                     TextPopup.create(
                         tr("tabs.name"),
                         g.getName(),
-                        name -> session.renameSlot(slot, name),
+                        name -> session.renameSlot(
+                            session.slots()
+                                .indexOf(g),
+                            name),
                         BoardSession.NAME_MAX),
                     sx,
                     sy)));
@@ -528,8 +538,12 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                 tr("tabs.edit"),
                 () -> Popup.open(
                     getPanel(),
-                    com.gtnhplanner.ui.popup.DescriptionPopup
-                        .create(g.getDescription(), text -> session.setSlotDescription(slot, text)),
+                    com.gtnhplanner.ui.popup.DescriptionPopup.create(
+                        g.getDescription(),
+                        text -> session.setSlotDescription(
+                            session.slots()
+                                .indexOf(g),
+                            text)),
                     sx,
                     sy)));
         rows.add(
@@ -539,10 +553,25 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                 tr("tabs.copy_tip"),
                 Hyb.INK,
                 false,
-                () -> session.copyPlan(slot)));
-        rows.add(PickList.Entry.of(tr("tabs.copy"), () -> session.copySlot(slot)));
+                () -> session.copyPlan(
+                    session.slots()
+                        .indexOf(g))));
         rows.add(
-            new PickList.Entry(null, tr("tabs.close"), tr("tabs.keep"), Hyb.INK, false, () -> session.closeSlot(slot)));
+            PickList.Entry.of(
+                tr("tabs.copy"),
+                () -> session.copySlot(
+                    session.slots()
+                        .indexOf(g))));
+        rows.add(
+            new PickList.Entry(
+                null,
+                tr("tabs.close"),
+                tr("tabs.keep"),
+                Hyb.INK,
+                false,
+                () -> session.closeSlot(
+                    session.slots()
+                        .indexOf(g))));
         if (Plan.getInstance()
             .openSlots()
             .size() > 1)
@@ -553,7 +582,9 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                     tr("tabs.keep"),
                     Hyb.INK,
                     false,
-                    () -> session.closeOtherSlots(slot)));
+                    () -> session.closeOtherSlots(
+                        session.slots()
+                            .indexOf(g))));
         rows.add(
             new PickList.Entry(
                 null,
@@ -561,7 +592,12 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                 "",
                 Hyb.RED_INK,
                 false,
-                () -> session.confirmDelete(slot, getPanel(), sx, sy)));
+                () -> session.confirmDelete(
+                    session.slots()
+                        .indexOf(g),
+                    getPanel(),
+                    sx,
+                    sy)));
         Popup.open(getPanel(), PickList.popup("gtnhplanner_tab", null, rows, false, 170), sx, sy);
         return Result.SUCCESS;
     }

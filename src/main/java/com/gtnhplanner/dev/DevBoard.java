@@ -38,9 +38,21 @@ final class DevBoard {
         final Graph graph = screen.session()
             .graph();
         final Map<String, Object> m = new LinkedHashMap<>();
-        m.put("zoom", graph.getZoom());
-        m.put("panX", graph.getPanX());
-        m.put("panY", graph.getPanY());
+        m.put(
+            "zoom",
+            screen.session()
+                .camera()
+                .getZoom());
+        m.put(
+            "panX",
+            screen.session()
+                .camera()
+                .getPanX());
+        m.put(
+            "panY",
+            screen.session()
+                .camera()
+                .getPanY());
         m.put("canvas", rect(canvas.getArea().x, canvas.getArea().y, canvas.getArea().width, canvas.getArea().height));
         final List<Object> cards = new ArrayList<>();
         int i = 0;
@@ -240,6 +252,10 @@ final class DevBoard {
     static void pin(final int index, final double count) {
         screen().session()
             .pin(card(index).node, count);
+    }
+
+    static void lookup(int index) {
+        Planner.lookUp(card(index).node.recipeId.getResult(), false);
     }
 
     /** Card {@code index} in the report's order. */
@@ -462,8 +478,8 @@ final class DevBoard {
     static void view(final float zoom, final float panX, final float panY) {
         final BoardScreen screen = screen();
         if (screen == null) throw new IllegalStateException("the planner is not open");
-        final Graph graph = screen.session()
-            .graph();
+        final var graph = screen.session()
+            .camera();
         graph.setZoom(zoom);
         graph.setPanX(panX);
         graph.setPanY(panY);

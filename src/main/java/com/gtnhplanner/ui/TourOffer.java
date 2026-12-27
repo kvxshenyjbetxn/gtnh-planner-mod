@@ -26,7 +26,8 @@ final class TourOffer extends Widget<TourOffer> implements Interactable {
     @Override
     public void onUpdate() {
         super.onUpdate();
-        final boolean on = wanted();
+        final boolean on = wanted() && !((BoardScreen) getScreen()).session()
+            .detached();
         if (isEnabled() != on) setEnabled(on);
     }
 

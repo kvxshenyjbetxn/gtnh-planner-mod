@@ -138,7 +138,7 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
     public Part partAt(final float x, final float y) {
         // Far out the controls are not drawn, so nothing invisible answers a click or the wheel: all of it moves it.
         if (com.gtnhplanner.ui.card.RecipeCard.glanceAt(
-            session.graph()
+            session.camera()
                 .getZoom()))
             return Part.BAR;
         for (final Part part : new Part[] { Part.DELETE, Part.BAR, Part.CYCLE, Part.RULE, Part.RATE, Part.SPLIT }) {
@@ -258,7 +258,7 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
         }
         final int edge = lit ? Hyb.mix(DrawerPaint.edge(kind), Hyb.LIT, 0.6f) : DrawerPaint.edge(kind);
         if (com.gtnhplanner.ui.card.RecipeCard.glanceAt(
-            session.graph()
+            session.camera()
                 .getZoom())) {
             Hyb.endBatch();
             drawGlance(m, z, edge);
@@ -339,7 +339,7 @@ public final class DrawerCard extends Widget<DrawerCard> implements Interactable
      * the tooltip.
      */
     private void drawGlance(final DrawerModel m, final float z, final int edge) {
-        final float zoom = session.graph()
+        final float zoom = session.camera()
             .getZoom();
         final float rim = Math.min(6, Math.max(1.5f, 1 / zoom));
         Hyb.beginBatch();

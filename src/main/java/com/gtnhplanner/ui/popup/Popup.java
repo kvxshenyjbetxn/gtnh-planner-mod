@@ -77,7 +77,7 @@ public class Popup extends ModularPanel {
     private static void open(final ModularPanel parent, final Popup popup,
         final java.util.function.Supplier<int[]> at) {
         if (parent == null) return;
-        PENDING.add(() -> {
+        state(parent).pending.add(() -> {
             if (!parent.isOpen()) return;
             final int w = popup.popupW, h = popup.popupH;
             final int[] r = room(parent), want = at.get();
@@ -94,18 +94,38 @@ public class Popup extends ModularPanel {
         pos(Math.max(r[0] + 2, Math.min(x, r[0] + r[2] - w - 2)), Math.max(r[1] + 2, Math.min(y, r[1] + r[3] - h - 2)));
     }
 
-    private static final List<Runnable> PENDING = new ArrayList<>();
+    public static final class State {
 
-    /** Boxes opened from a key that toggles, by key name: that key again closes the box, and it never opens twice. */
-    private static final java.util.Map<String, Popup> TOGGLED = new java.util.HashMap<>();
-    private static final java.util.Map<String, Long> CLICKED_OFF = new java.util.HashMap<>();
+        private final List<Runnable> pending = new ArrayList<>();
+        private final java.util.Map<String, Popup> toggled = new java.util.HashMap<>();
+        private final java.util.Map<String, Long> clickedOff = new java.util.HashMap<>();
+    }
+
+    private static State state(ModularPanel parent) {
+        return ((com.gtnhplanner.ui.BoardScreen) parent.getScreen()).popups;
+    }
+
+    /** A copy can have identical card IDs. No action opened on the old plan may reach its replacement. */
+    public static void dismissForPlanChange(ModularPanel parent) {
+        State state = state(parent);
+        for (ModularPanel panel : new ArrayList<>(
+            parent.getScreen()
+                .getPanelManager()
+                .getOpenPanels())) {
+            if (panel instanceof Popup popup) popup.closeIfOpen();
+        }
+        state.pending.clear();
+        state.toggled.clear();
+        state.clickedOff.clear();
+    }
+
     private String toggleKey;
     private boolean shown;
 
     /** Marks this box as the one {@code key} opens (see {@link #toggled}). */
-    public <P extends Popup> P toggledBy(final String key) {
+    public <P extends Popup> P toggledBy(ModularPanel parent, final String key) {
         toggleKey = key;
-        TOGGLED.put(key, this);
+        state(parent).toggled.put(key, this);
         @SuppressWarnings("unchecked")
         final P self = (P) this;
         return self;
@@ -115,10 +135,10 @@ public class Popup extends ModularPanel {
      * Whether the key's press only closes (or waits on) its box: it is open, it is about to open, or the press that
      * landed just now was the click off it that closed it. False means open it.
      */
-    public static boolean toggled(final String key) {
-        final Long off = CLICKED_OFF.remove(key);
+    public static boolean toggled(ModularPanel parent, final String key) {
+        final Long off = state(parent).clickedOff.remove(key);
         if (off != null && System.currentTimeMillis() - off < 250) return true;
-        final Popup p = TOGGLED.get(key);
+        final Popup p = state(parent).toggled.get(key);
         if (p == null) return false;
         if (!p.shown) return true;
         if (p.isOpen()) {
@@ -126,22 +146,23 @@ public class Popup extends ModularPanel {
             com.gtnhplanner.ui.sound.Sfx.CLOSE.play();
             return true;
         }
-        TOGGLED.remove(key);
+        state(parent).toggled.remove(key);
         return false;
     }
 
     /** Opens the popups asked for since the last tick. The board calls this every tick. */
-    public static void openPending() {
-        if (PENDING.isEmpty()) return;
-        final List<Runnable> now = new ArrayList<>(PENDING);
-        PENDING.clear();
+    public static void openPending(ModularPanel parent) {
+        List<Runnable> pending = state(parent).pending;
+        if (pending.isEmpty()) return;
+        final List<Runnable> now = new ArrayList<>(pending);
+        pending.clear();
         now.forEach(Runnable::run);
     }
 
     /** A click off the popup dismisses it, with the fold-away sound (picking a row sounds as what it does). */
     @Override
     public boolean closeOnOutOfBoundsClick() {
-        if (toggleKey != null) CLICKED_OFF.put(toggleKey, System.currentTimeMillis());
+        if (toggleKey != null) state(this).clickedOff.put(toggleKey, System.currentTimeMillis());
         com.gtnhplanner.ui.sound.Sfx.CLOSE.play();
         return true;
     }

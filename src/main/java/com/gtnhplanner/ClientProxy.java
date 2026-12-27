@@ -38,6 +38,7 @@ public class ClientProxy extends CommonProxy {
         Compat.init();
 
         ClientRegistry.registerKeyBinding(openFlowchartKey);
+        com.gtnhplanner.ui.SecondWindow.register();
         // Playing with the planner closed: its keys, the minimap.
         com.gtnhplanner.ui.world.PlannerKeys.register();
         FMLCommonHandler.instance()

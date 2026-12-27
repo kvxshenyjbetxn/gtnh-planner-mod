@@ -19,6 +19,7 @@ import net.minecraft.item.ItemStack;
 import com.gtnhplanner.GtnhPlanner;
 import com.gtnhplanner.api.PlanAPI;
 import com.gtnhplanner.data.MachineConfig;
+import com.gtnhplanner.data.flowchart.BoardCamera;
 import com.gtnhplanner.data.flowchart.Drawer;
 import com.gtnhplanner.data.flowchart.Edge;
 import com.gtnhplanner.data.flowchart.Graph;
@@ -63,9 +64,56 @@ import codechicken.nei.recipe.RecipeHandlerRef;
  * The open board: which plan slot is shown, its latest solve, and the card models built from it. Every edit goes
  * through {@link #edit} so it is undoable, saved, and re-solved. Lives as long as the screen.
  */
-public final class BoardSession {
+public final class BoardSession implements BoardWorkspace.View {
 
-    private static BoardSession current;
+    private static BoardWorkspace world = new BoardWorkspace();
+    private final BoardWorkspace workspace = world;
+    private final Map<UUID, BoardCamera> cameras;
+    int sizedPanelX = -1, sizedScreenW = -1;
+    private BoardCamera camera;
+
+    public boolean detached() {
+        return cameras != null;
+    }
+
+    public BoardCamera camera() {
+        return camera;
+    }
+
+    private void bind(Graph next) {
+        graph = next;
+        camera = cameras == null ? next : cameras.computeIfAbsent(next.slot(), k -> new BoardCamera.Local(next));
+    }
+
+    public boolean publishesSnapshot() {
+        return workspace.primary(this);
+    }
+
+    public static void unload() {
+        world.close();
+        world = new BoardWorkspace();
+    }
+
+    public void beginMove(Runnable rollback) {
+        workspace.beginMove(this, rollback);
+    }
+
+    public void cancelMove() {
+        workspace.cancelMove(this);
+    }
+
+    public void endMove() {
+        workspace.endMove(this);
+    }
+
+    /** A drag can preview positions or a split. Keep previews out of the cached plan encoding. */
+    public static void discardPreview() {
+        world.cancelMove();
+    }
+
+    public static void finishEdits() {
+        world.settle();
+    }
 
     private Graph graph;
     /** Changes when the board closes or adopts a graph, even for two visits to the same tab. */
@@ -93,7 +141,7 @@ public final class BoardSession {
 
     /** Like a port lookup, Escape disarms this on the first tick back. Only NEI's + consumes it. */
     public void replaceRecipe(Node card) {
-        settleLive(true);
+        finishEdits();
         pendingLookup = null;
         final ItemStack result = card.recipeId.getResult();
         replacing = new Replacement(graph, graph.version(), card);
@@ -160,14 +208,14 @@ public final class BoardSession {
         Popup.openCentred(panel(), PickList.popup("gtnhplanner_replace", title, rows, false, 210), 0.5f);
     }
 
-    private SolveService solver = new SolveService();
     /** Set when the board closed; NEI's pages close it too, and closing back to it reopens it. */
     private boolean closed;
     private SolveService.Result lastResult;
 
-    BoardSession() {
-        graph = Plan.getActiveGraph();
-        current = this;
+    BoardSession(boolean detached) {
+        cameras = detached ? new HashMap<>() : null;
+        bind(Plan.getActiveGraph());
+        workspace.attach(this);
         takeView();
         final var discovered = Plan.getInstance()
             .getDiscoveredPlans();
@@ -199,34 +247,36 @@ public final class BoardSession {
         if (unit != null) setRateUnit(unit);
     }
 
-    /** The session of the open board, or null when the planner is closed. */
+    /** Offscreen sets currentScreen to the originating GUI while handling input or drawing. */
     public static BoardSession current() {
-        return current;
+        var gui = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        if (gui instanceof final codechicken.nei.recipe.GuiRecipe<?> recipe) gui = recipe.firstGui;
+        return Planner.screenOf(gui) instanceof BoardScreen screen ? screen.session() : null;
     }
 
     void close() {
+        if (closed) return;
         viewRevision++;
         closed = true;
-        solver.close();
-        settleLive(true);
-        PlanAPI.save();
-        if (current == this) current = null;
+        workspace.detach(this);
+        if (workspace == world) PlanAPI.save();
     }
 
-    /**
-     * The board is showing again after a close it came back from: an NEI page opened over it (clicking a port, adding a
-     * recipe) closes the board's screen and closes back to the same one. The old solver stopped with the close, so a
-     * fresh one, or every edit after the visit would wait on a solve that never comes.
-     */
+    /** Returning from NEI may reattach the same board. Never reattach a previous world's screen. */
     void reopen() {
-        if (!closed) return;
+        if (!closed || workspace != world) return;
         closed = false;
-        solver = new SolveService();
-        current = this;
+        // NEI can hand us + after reopening, in the same click. Keep its original graph until then.
+        workspace.attach(this);
     }
 
     public long viewRevision() {
         return viewRevision;
+    }
+
+    /** Undo replaces the graph in its slot. A callback may still hold the old graph until the next tick. */
+    public boolean active() {
+        return workspace == world && graph == Plan.loadedActiveGraph();
     }
 
     public Graph graph() {
@@ -353,7 +403,7 @@ public final class BoardSession {
      */
     @SuppressWarnings("deprecation")
     public void edit(final Runnable change) {
-        settleLive(true);
+        if (!active()) return;
         PlanAPI.recordEdit(graph, () -> {
             change.run();
             releaseHolders();
@@ -374,11 +424,13 @@ public final class BoardSession {
 
     /**
      * A change the wheel makes, one notch at a time: applied and solved at once, so the plan follows the wheel, and
-     * recorded as one undo step and saved once the wheel has been still a moment ({@link #settleLive}), with
+     * recorded as one undo step and saved once the wheel has been still a moment ({@link #finishSpin}), with
      * {@code settled} played then (null for none).
      */
     public void live(final Runnable change, @Nullable final Sfx settled) {
-        if (liveBefore != null && liveGraph != graph) settleLive(true);
+        if (!active()) return;
+        if (liveBefore != null && liveGraph != graph) finishEdits();
+        workspace.spin(this);
         if (liveBefore == null) {
             liveBefore = PlanAPI.undoHistory(graph)
                 .beginEdit(graph);
@@ -393,8 +445,9 @@ public final class BoardSession {
     }
 
     /** Ends a spin: one undo step for all of it, and a save. Only once the wheel has been still, unless {@code now}. */
-    private void settleLive(final boolean now) {
-        if (liveBefore == null || !now && System.currentTimeMillis() - liveAt < LIVE_SETTLE_MS) return;
+    @Override
+    public boolean finishSpin(final boolean now) {
+        if (liveBefore == null || !now && System.currentTimeMillis() - liveAt < LIVE_SETTLE_MS) return false;
         if (PlanAPI.undoHistory(liveGraph)
             .commitEdit(liveBefore, liveGraph)) liveGraph.touchLayout();
         liveBefore = null;
@@ -404,6 +457,7 @@ public final class BoardSession {
         if (wheeledRates != null) wheeledRates.clear();
         if (wheeledPorts != null) wheeledPorts.clear();
         PlanAPI.save();
+        return true;
     }
 
     /**
@@ -434,7 +488,7 @@ public final class BoardSession {
     /** An undoable change that only moves things: saved, but no re-solve. */
     @SuppressWarnings("deprecation")
     public void editLayout(final Runnable change) {
-        settleLive(true);
+        if (!active()) return;
         PlanAPI.recordEdit(graph, change);
         graph.touchLayout();
         PlanAPI.save();
@@ -516,6 +570,11 @@ public final class BoardSession {
      * wires to.
      */
     public Node addRecipe(final IRecipeHandler handler, final int recipeIndex) {
+        if (!active()) {
+            follow();
+            flash(Severity.WARN,"The plan changed. Open the recipe again.");
+            return null;
+        }
         if (replacing != null) {
             final Replacement request = replacing;
             replacing = null;
@@ -545,6 +604,7 @@ public final class BoardSession {
      * view and selected: the board was just opened on it from NEI.
      */
     public Node addAndFocus(final Node node) {
+        follow();
         return add(node, true, true);
     }
 
@@ -1204,6 +1264,7 @@ public final class BoardSession {
 
     /** Deletes a drawer, healing its wires or giving its rate back to its port ({@link Graph#removeDrawerAndHeal}). */
     public void deleteDrawer(final Drawer drawer) {
+        if (graph.getDrawer(drawer.getId()) != drawer) return;
         edit(() -> graph.removeDrawerAndHeal(drawer.getId()));
         Sfx.REMOVE.play();
     }
@@ -1617,7 +1678,15 @@ public final class BoardSession {
             return;
         }
         switchSlot(i);
-        com.gtnhplanner.ui.task.TaskPanel.openWhenShown(board, taskId);
+        pendingTask = taskId;
+    }
+
+    private String pendingTask;
+
+    public String takePendingTask() {
+        String id = pendingTask;
+        pendingTask = null;
+        return id;
     }
 
     // endregion
@@ -1728,15 +1797,16 @@ public final class BoardSession {
     }
 
     private void restoreHistory(final boolean redo) {
-        settleLive(true);
+        if (!active()) return;
+        finishEdits();
         if (!(redo ? canRedo() : canUndo())) {
             Sfx.DENY.play();
             return;
         }
         try {
-            graph = Plan.getInstance()
+            Plan.getInstance()
                 .restoreHistory(graph, redo, PlanAPI::save);
-            viewRevision++;
+            follow();
         } catch (final RuntimeException | LinkageError e) {
             final String action = redo ? "Redo" : "Undo";
             GtnhPlanner.LOG.warn("{} failed for '{}'", action, graph.getName(), e);
@@ -1805,6 +1875,7 @@ public final class BoardSession {
                 .get(index)
                 .isOpen())
             return;
+        finishEdits();
         plan.setActiveIndex(index);
         follow();
         PlanAPI.save();
@@ -1822,7 +1893,21 @@ public final class BoardSession {
     private void follow() {
         final Graph active = Plan.getActiveGraph();
         if (active != graph) {
-            graph = active;
+            workspace.cancelMove(this);
+            if (panel != null && panel.isOpen()) {
+                // Blur while edits still target the old graph and active() rejects stale callbacks.
+                if (panel.getScreen() instanceof final BoardScreen board) board.cancelInput();
+                Popup.dismissForPlanChange(panel);
+            }
+            if (liveGraph != null) finishEdits();
+            pendingTask = null;
+            if (!graph.slot()
+                .equals(active.slot())) selection.clear();
+            bind(active);
+            lastResult = null;
+            result = null;
+            pendingLookup = null;
+            replacing = null;
             viewRevision++;
             seenVersion = Long.MIN_VALUE;
             takeView();
@@ -1836,6 +1921,7 @@ public final class BoardSession {
         plan.getGraphs()
             .add(new Graph("Plan " + (size + 1)));
         plan.setActiveIndex(size);
+        follow();
         PlanAPI.save();
         Sfx.PAGE.play();
     }
@@ -1888,6 +1974,7 @@ public final class BoardSession {
      * world (a spot holds one card).
      */
     public void copySlot(final int index) {
+        finishEdits();
         final Plan plan = Plan.getInstance();
         if (index < 0 || index >= plan.getGraphs()
             .size()) return;
@@ -1945,17 +2032,13 @@ public final class BoardSession {
     public void confirmDelete(final int index, final com.cleanroommc.modularui.screen.ModularPanel panel, final int x,
         final int y) {
         if (index < 0 || index >= slots().size()) return;
-        final String name = slots().get(index)
-            .getName();
-        final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = List.of(
-            new com.gtnhplanner.ui.popup.PickList.Entry(
-                null,
-                "Delete it",
-                "",
-                Hyb.RED_INK,
-                false,
-                () -> deleteSlot(index)),
-            com.gtnhplanner.ui.popup.PickList.Entry.of("Keep it", () -> {}));
+        final Graph target = slots().get(index);
+        final String name = target.getName();
+        final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = List
+            .of(new com.gtnhplanner.ui.popup.PickList.Entry(null, "Delete it", "", Hyb.RED_INK, false, () -> {
+                int at = slots().indexOf(target);
+                if (at >= 0) deleteSlot(at);
+            }), com.gtnhplanner.ui.popup.PickList.Entry.of("Keep it", () -> {}));
         com.gtnhplanner.ui.popup.Popup.open(
             panel,
             com.gtnhplanner.ui.popup.PickList
@@ -2660,6 +2743,7 @@ public final class BoardSession {
 
     /** Deletes a card: every recipe on it, when it is a shared machine. */
     public void delete(final Node node) {
+        if (graph.nodes.get(node.id) != node) return;
         final List<UUID> sections = sectionsOf(node.id);
         edit(() -> { for (final UUID s : sections) graph.removeNode(s); });
         Sfx.REMOVE.play();
@@ -2739,8 +2823,7 @@ public final class BoardSession {
 
     /** True while the board shows an answer older than the plan (a solve is queued or running). */
     public boolean solving() {
-        final SolveService.Result latest = solver.latest();
-        return latest == null || latest.version() != graph.solveVersion();
+        return workspace.latest(graph) == null;
     }
 
     private long solvingSince = -1;
@@ -2771,7 +2854,11 @@ public final class BoardSession {
     }
 
     private void tickBoard() {
-        settleLive(false);
+        if (workspace != world) return;
+        if (closed) reopen();
+        workspace.tick();
+        rateUnit = PlannerSettings.rateUnit();
+        energyView = PlannerSettings.energyView();
         if (disarmOnTick) {
             disarmOnTick = false;
             replacing = null;
@@ -2779,11 +2866,12 @@ public final class BoardSession {
         }
         follow();
         try {
-            solver.request(graph.solveVersion(), () -> SolveInput.of(graph, BalanceMode.AUTO, null));
+            workspace.solver()
+                .request(graph.solveVersion(), () -> SolveInput.of(graph, BalanceMode.AUTO, null));
         } catch (final RuntimeException e) {
             GtnhPlanner.LOG.warn("Could not snapshot the plan for solving", e);
         }
-        final SolveService.Result latest = solver.latest();
+        final SolveService.Result latest = workspace.latest(graph);
         final boolean answered = latest != null && latest != lastResult;
         if (answered) {
             lastResult = latest;
@@ -2792,7 +2880,7 @@ public final class BoardSession {
         } else if (graph.version() == seenVersion) {
             return;
         }
-        rebuild(answered);
+        rebuild(answered && workspace.announce(latest));
     }
 
     /**
@@ -2844,10 +2932,6 @@ public final class BoardSession {
         if (answered) heardRunning(next);
     }
 
-    /** Whether the plan last solved to machines running, and for which graph: another one is taken as it is. */
-    private boolean running;
-    private Graph runningOf;
-
     /**
      * The relay when a fresh answer has the plan running where it did not (the first pin or rate that makes it
      * solve). A graph taken up (a tab, an undo, back from NEI) only sets where things stand.
@@ -2859,9 +2943,7 @@ public final class BoardSession {
             && cards.values()
                 .stream()
                 .anyMatch(m -> m.machines > 0);
-        if (runningOf == graph && now && !running) Sfx.RUNNING.play();
-        running = now;
-        runningOf = graph;
+        if (workspace.started(graph, now)) Sfx.RUNNING.play();
     }
 
     // region Totals
@@ -3178,10 +3260,10 @@ public final class BoardSession {
         return libraryStats(scratch.totals);
     }
 
-    /** A session that only works a plan out: no board, not the current session, its solver stopped. */
+    /** A library stats calculation never attaches a view or starts a solver. */
     private BoardSession(final Graph graph) {
-        this.graph = graph;
-        solver.close();
+        cameras = null;
+        bind(graph);
     }
 
     /** What the Library sorts and filters this plan by ({@link com.gtnhplanner.data.flowchart.PlanStats}). */

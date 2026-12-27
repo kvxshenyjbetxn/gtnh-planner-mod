@@ -44,6 +44,7 @@ public final class PlanAPI {
      * (at least as a layout edit), so everything keyed on it, the save's kept encodings too, sees the change.
      */
     public static void recordEdit(final Graph graph, final Runnable edit) {
+        com.gtnhplanner.ui.BoardSession.finishEdits();
         final UndoHistory history = undoHistory(graph);
         final String before = history.beginEdit(graph);
         edit.run();
@@ -159,6 +160,7 @@ public final class PlanAPI {
         if (Plan.sandboxed()) return;
         final Plan plan = Plan.getInstance();
         if (plan.isSaveBlocked()) return;
+        com.gtnhplanner.ui.BoardSession.discardPreview();
         PENDING.set(new Pending(getSaveFile(), plan));
         retrySave();
     }
@@ -182,6 +184,7 @@ public final class PlanAPI {
      */
     public static boolean saveNow() {
         if (Plan.sandboxed()) return true;
+        com.gtnhplanner.ui.BoardSession.discardPreview();
         return saveLocal(Plan.getInstance());
     }
 

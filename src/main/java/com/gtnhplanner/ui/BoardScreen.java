@@ -44,6 +44,7 @@ import codechicken.nei.guihook.GuiContainerManager;
 public final class BoardScreen extends ModularScreen {
 
     private final BoardSession session;
+    public final Popup.State popups = new Popup.State();
     private final BoardCanvas canvas;
     private final LibraryDoor library;
     private final PowerPicker picker;
@@ -65,16 +66,20 @@ public final class BoardScreen extends ModularScreen {
     }
 
     public static BoardScreen create() {
-        final BoardSession session = new BoardSession();
+        return create(false);
+    }
+
+    static BoardScreen create(boolean detached) {
+        final BoardSession session = new BoardSession(detached);
         final ModularPanel panel = ModularPanel.defaultPanel("gtnhplanner_board")
             .fullScreenInvisible()
             .left(0)
             // Clear of NEI's search box along the bottom.
             .marginBottom(22)
             .widthRelOffset(() -> {
-                sizedPanelX = LayoutManager.itemPanel.x;
-                sizedScreenW = Minecraft.getMinecraft().currentScreen.width;
-                return (double) Math.max(120, sizedPanelX - 4) / sizedScreenW;
+                session.sizedPanelX = LayoutManager.itemPanel.x;
+                session.sizedScreenW = Minecraft.getMinecraft().currentScreen.width;
+                return (double) Math.max(120, session.sizedPanelX - 4) / session.sizedScreenW;
             }, 0);
         session.setPanel(panel);
         final BoardCanvas canvas = new BoardCanvas(session, panel);
@@ -397,10 +402,20 @@ public final class BoardScreen extends ModularScreen {
     private static void openShare(final ModularPanel panel, final BoardSession session, final BoardCanvas canvas,
         final IWidget key) {
         final List<com.gtnhplanner.ui.popup.PickList.Entry> rows = new ArrayList<>();
-        final int slot = session.activeSlot();
-        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.copy"), () -> session.copyPlan(slot)));
+        final var plan = session.graph();
+        rows.add(
+            com.gtnhplanner.ui.popup.PickList.Entry.of(
+                tr("share.copy"),
+                () -> session.copyPlan(
+                    session.slots()
+                        .indexOf(plan))));
         rows.add(PickList.Entry.of(tr("share.guide"), session::copyGuide));
-        rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.chat"), () -> session.shareInChat(slot)));
+        rows.add(
+            com.gtnhplanner.ui.popup.PickList.Entry.of(
+                tr("share.chat"),
+                () -> session.shareInChat(
+                    session.slots()
+                        .indexOf(plan))));
         rows.add(com.gtnhplanner.ui.popup.PickList.Entry.of(tr("share.export"), session::exportPlanFile));
         rows.add(
             com.gtnhplanner.ui.popup.PickList.Entry
@@ -491,9 +506,30 @@ public final class BoardScreen extends ModularScreen {
         }
     }
 
-    /** A plan opened or switched to shows the view it opens on (or the one it was left on). */
+    private boolean acceptingInput;
+    private int measuredSize = PlannerSettings.size();
+
+    public boolean acceptsInput() {
+        return SecondWindow.acceptsInput(this);
+    }
+
+    /** A host may synthesize button releases when the player switches windows. */
+    void cancelInput() {
+        canvas.cancelDrag();
+        if (parts.get("tabs") instanceof final PlanTabs tabs) tabs.cancel();
+        library.tasks.cancelPress();
+        getContext().removeFocus();
+    }
+
     @Override
     public void onUpdate() {
+        boolean input = acceptsInput();
+        if (acceptingInput && !input || !session.active()) cancelInput();
+        acceptingInput = input;
+        if (Planner.screenOf(Minecraft.getMinecraft().currentScreen) == this) {
+            if (measuredSize != PlannerSettings.size()) com.gtnhplanner.ui.popup.SettingsPanel.resizeBoard();
+            session.disarmPending();
+        }
         super.onUpdate();
         historyModifiers = heldHistoryModifiers();
         // With no tab the library shows by itself; its own flag stays down so a plan made next shows its board.
@@ -774,6 +810,7 @@ public final class BoardScreen extends ModularScreen {
 
     @Override
     public boolean onKeyPressed(final char typedChar, final int keyCode) {
+        if (!textFocused(this) && !neiTyping() && SecondWindow.shortcut(keyCode)) return true;
         historyModifiers |= HistoryKey.modifier(keyCode, Minecraft.isRunningOnMac);
         // A tab in hand: Esc puts it back; Ctrl+Shift+Left or Right moves the open plan's tab a place.
         if (parts.get("tabs") instanceof final PlanTabs planTabs) {
@@ -886,11 +923,14 @@ public final class BoardScreen extends ModularScreen {
         return super.onKeyPressed(typedChar, keyCode);
     }
 
-    private boolean undoKeys(final int keyCode) {
-        // NEI's text fields can own the caret without being the layout's focused widget.
-        if (keyCode <= 0 || LayoutManager.getInputFocused() != null
+    private static boolean neiTyping() {
+        return LayoutManager.getInputFocused() != null
             || (LayoutManager.searchField != null && LayoutManager.searchField.focused())
-            || (LayoutManager.quantity != null && LayoutManager.quantity.focused())) return false;
+            || (LayoutManager.quantity != null && LayoutManager.quantity.focused());
+    }
+
+    private boolean undoKeys(final int keyCode) {
+        if (keyCode <= 0 || neiTyping()) return false;
         // Include modifiers already held when the key arrives, even if their own events went elsewhere.
         final int key = keyCode | historyModifiers | heldHistoryModifiers();
         final boolean undo = HistoryKey.UNDO.matches(key);
@@ -940,6 +980,7 @@ public final class BoardScreen extends ModularScreen {
 
     @Override
     public boolean onMouseRelease(final int mouseButton) {
+        if (!acceptsInput() || !session.active()) cancelInput();
         if (mouseButton == 2) canvas.endMiddlePan();
         final boolean taken = super.onMouseRelease(mouseButton);
         // A task card or checklist line let go off its view: it is put down all the same.
@@ -958,6 +999,7 @@ public final class BoardScreen extends ModularScreen {
 
     @Override
     public void onClose() {
+        cancelInput();
         session.close();
         super.onClose();
     }
@@ -968,11 +1010,8 @@ public final class BoardScreen extends ModularScreen {
      * holds the recipe page's layout), so FlowchartLayoutStyle has the board measure again whenever the list is
      * elsewhere.
      */
-    private static int sizedPanelX = -1, sizedScreenW = -1;
-
-    /** Whether the board's width was measured against NEI's item list where it is now. */
-    public static boolean sizedFor(final int panelX, final int screenW) {
-        return panelX == sizedPanelX && screenW == sizedScreenW;
+    public boolean sizedFor(final int panelX, final int screenW) {
+        return panelX == session.sizedPanelX && screenW == session.sizedScreenW;
     }
 
     /**
@@ -982,6 +1021,7 @@ public final class BoardScreen extends ModularScreen {
     @Override
     public void onResize(final int width, final int height) {
         getMainPanel().marginBottom(PlannerScale.fromGame(22));
+        measuredSize = PlannerSettings.size();
         super.onResize(PlannerScale.boardWidth(), PlannerScale.boardHeight());
     }
 

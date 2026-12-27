@@ -20,6 +20,7 @@ import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.Widget;
 import com.gtnhplanner.ui.PlannerScale;
 import com.gtnhplanner.ui.PlannerSettings;
+import com.gtnhplanner.ui.SecondWindow;
 import com.gtnhplanner.ui.card.CardPaint;
 import com.gtnhplanner.ui.sound.Sfx;
 import com.gtnhplanner.ui.theme.Hyb;
@@ -122,7 +123,7 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
 
     /** Opens the settings in the middle of the screen. */
     public static void open(final ModularPanel parent) {
-        if (Popup.toggled("settings")) return;
+        if (Popup.toggled(parent, "settings")) return;
         final SettingsPanel settings = new SettingsPanel(sections());
         final int H = settings.h;
         final int wide = settings.width();
@@ -136,7 +137,7 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
                 CardPaint.surface(getArea().width, getArea().height);
             }
         };
-        popup.toggledBy("settings");
+        popup.toggledBy(parent, "settings");
         popup.child(settings.pos(0, 0));
         Popup.open(parent, popup, (PlannerScale.width() - wide) / 2, (PlannerScale.height() - H) / 2);
     }
@@ -169,6 +170,10 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
     public static void setSize(final int size) {
         if (size == PlannerSettings.size()) return;
         PlannerSettings.setSize(size);
+        resizeBoard();
+    }
+
+    public static void resizeBoard() {
         final Minecraft mc = Minecraft.getMinecraft();
         final net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(
             mc,
@@ -210,57 +215,56 @@ public final class SettingsPanel extends Widget<SettingsPanel> implements Intera
             / PlannerSettings.ZOOMED_OUT_STEP + 1];
         for (int i = 0; i < zoomedOut.length; i++)
             zoomedOut[i] = PlannerSettings.ZOOMED_OUT_MIN + i * PlannerSettings.ZOOMED_OUT_STEP + "%";
-        out.add(
-            new Section(
-                "Board",
-                List.of(
-                    choice(
-                        "Size",
-                        "of the planner",
-                        PlannerSettings.SIZE_NAMES,
-                        PlannerSettings::size,
-                        SettingsPanel::setSize).about("Sets how big the planner is."),
-                    toggle(
-                        "Names when zoomed out",
-                        null,
-                        PlannerSettings::zoomedOutNames,
-                        PlannerSettings::setZoomedOutNames).about("Names each card when you zoom far out."),
-                    new Row(
-                        "Zoomed-out view",
-                        null,
-                        Kind.SLIDER,
-                        zoomedOut,
-                        () -> (PlannerSettings.zoomedOutPercent() - PlannerSettings.ZOOMED_OUT_MIN)
-                            / PlannerSettings.ZOOMED_OUT_STEP,
-                        i -> PlannerSettings
-                            .setZoomedOutPercent(PlannerSettings.ZOOMED_OUT_MIN + i * PlannerSettings.ZOOMED_OUT_STEP))
-                                .about("Cards turn simple below this zoom."),
-                    toggle("Shared wire trunks", null, PlannerSettings::sharedTrunks, PlannerSettings::setSharedTrunks)
-                        .about("Groups branches when zoomed out if crossings don't increase."),
-                    toggle(
-                        "Problem outlines",
-                        null,
-                        PlannerSettings::problemOutlines,
-                        PlannerSettings::setProblemOutlines).about("Draws a card's edge in its bar's colour."),
-                    toggle(
-                        "Scroll changes values",
-                        null,
-                        PlannerSettings::scrollChangesValues,
-                        PlannerSettings::setScrollChangesValues).about("Scroll over a number or chip to change it."),
-                    toggle(
-                        "Follow selection in Overview",
-                        null,
-                        PlannerSettings::overviewFollowsSelection,
-                        PlannerSettings::setOverviewFollowsSelection)
-                            .about("The overview counts only what you select."),
-                    new Row(
-                        "See-through",
-                        null,
-                        Kind.SLIDER,
-                        seeThrough,
-                        () -> PlannerSettings.seeThrough() / PlannerSettings.SEE_THROUGH_STEP,
-                        i -> PlannerSettings.setSeeThrough(i * PlannerSettings.SEE_THROUGH_STEP))
-                            .about("Fades the board so the game shows through."))));
+        final List<Row> board = new ArrayList<>();
+        if (SecondWindow.available()) board.add(
+            toggle("Second window", null, SecondWindow::shown, SecondWindow::request)
+                .about("Edit this plan in a separate window."));
+        board.addAll(
+            List.of(
+                choice(
+                    "Size",
+                    "of the planner",
+                    PlannerSettings.SIZE_NAMES,
+                    PlannerSettings::size,
+                    SettingsPanel::setSize).about("Sets how big the planner is."),
+                toggle(
+                    "Names when zoomed out",
+                    null,
+                    PlannerSettings::zoomedOutNames,
+                    PlannerSettings::setZoomedOutNames).about("Names each card when you zoom far out."),
+                new Row(
+                    "Zoomed-out view",
+                    null,
+                    Kind.SLIDER,
+                    zoomedOut,
+                    () -> (PlannerSettings.zoomedOutPercent() - PlannerSettings.ZOOMED_OUT_MIN)
+                        / PlannerSettings.ZOOMED_OUT_STEP,
+                    i -> PlannerSettings
+                        .setZoomedOutPercent(PlannerSettings.ZOOMED_OUT_MIN + i * PlannerSettings.ZOOMED_OUT_STEP))
+                            .about("Cards turn simple below this zoom."),
+                toggle("Shared wire trunks", null, PlannerSettings::sharedTrunks, PlannerSettings::setSharedTrunks)
+                    .about("Groups branches when zoomed out if crossings don't increase."),
+                toggle("Problem outlines", null, PlannerSettings::problemOutlines, PlannerSettings::setProblemOutlines)
+                    .about("Draws a card's edge in its bar's colour."),
+                toggle(
+                    "Scroll changes values",
+                    null,
+                    PlannerSettings::scrollChangesValues,
+                    PlannerSettings::setScrollChangesValues).about("Scroll over a number or chip to change it."),
+                toggle(
+                    "Follow selection in Overview",
+                    null,
+                    PlannerSettings::overviewFollowsSelection,
+                    PlannerSettings::setOverviewFollowsSelection).about("The overview counts only what you select."),
+                new Row(
+                    "See-through",
+                    null,
+                    Kind.SLIDER,
+                    seeThrough,
+                    () -> PlannerSettings.seeThrough() / PlannerSettings.SEE_THROUGH_STEP,
+                    i -> PlannerSettings.setSeeThrough(i * PlannerSettings.SEE_THROUGH_STEP))
+                        .about("Fades the board so the game shows through.")));
+        out.add(new Section("Board", board));
 
         out.add(
             new Section(

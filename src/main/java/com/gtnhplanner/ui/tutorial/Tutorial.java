@@ -67,6 +67,13 @@ public final class Tutorial {
 
     /** Starts the tour from the top (in a world only). */
     public static void start() {
+        final var session = com.gtnhplanner.ui.BoardSession.current();
+        if (session != null && session.detached()) {
+            session.flash(
+                com.gtnhplanner.data.flowchart.balancer.Severity.WARN,
+                "Start the tour in the main Minecraft window");
+            return;
+        }
         if (current == null) startAt(0);
     }
 

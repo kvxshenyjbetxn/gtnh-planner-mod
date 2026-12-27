@@ -72,7 +72,12 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
     private long refusedUntil;
 
     /** The box open now, for the dev harness and the screen's releases. */
-    private static WeakReference<TaskPanel> showing = new WeakReference<>(null);
+    private static final Map<BoardSession, WeakReference<TaskPanel>> showing = new java.util.WeakHashMap<>();
+
+    private static TaskPanel showing(BoardSession owner) {
+        WeakReference<TaskPanel> panel = showing.get(owner);
+        return panel == null ? null : panel.get();
+    }
 
     private final BoardSession session;
     private final String taskId;
@@ -201,7 +206,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
         };
         popup.child(panel.pos(0, 0));
         popup.onCloseAction(panel::closing);
-        showing = new WeakReference<>(panel);
+        showing.put(session, new WeakReference<>(panel));
         Popup.openCentred(session.panel(), popup, 0.5f);
     }
 
@@ -210,7 +215,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
      * in what was written and counts as closed, so the task opens again when the board comes back.
      */
     static void stepAside() {
-        final TaskPanel p = showing.get();
+        final TaskPanel p = showing(BoardSession.current());
         if (p != null && !p.closed) p.closing();
     }
 
@@ -228,12 +233,15 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
 
     /** The task board shows: the task asked for opens, if it is this board's. */
     static void openPending(final BoardSession session) {
-        if (pendingBoard == null) return;
-        if (pendingBoard != session.graph()) return;
-        final String id = pendingTask;
-        pendingBoard = null;
-        pendingTask = null;
-        final TaskPanel open = showing.get();
+        String id = session.takePendingTask();
+        if (id == null) {
+            // The quest book and screenshot capture reopen the main display.
+            if (session.detached() || pendingBoard != session.graph()) return;
+            id = pendingTask;
+            pendingBoard = null;
+            pendingTask = null;
+        }
+        final TaskPanel open = showing(session);
         if (open != null && !open.closed) return;
         if (id != null) open(session, id);
     }
@@ -387,8 +395,19 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
         }
     }
 
+    /** World captures and BetterQuesting both need the main game's screen lifecycle. */
+    private boolean useMainWindow() {
+        if (!session.detached()) return false;
+        Sfx.DENY.play();
+        session.flash(
+            com.gtnhplanner.data.flowchart.balancer.Severity.WARN,
+            "Open this task in the main Minecraft window");
+        return true;
+    }
+
     /** Opens a quest in the quest book; closing the book comes back here. */
     private void openQuest(final TaskThings.Shown s) {
+        if (useMainWindow()) return;
         final Tasks.Quest q = s.item()
             .quest();
         if (q == null || !TaskQuests.open(graph(), taskId, q)) {
@@ -477,9 +496,16 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
     /** Set once the box has closed. */
     private boolean closed;
 
+    static void cancelPress(BoardSession session) {
+        TaskPanel p = showing(session);
+        if (p == null || p.closed) return;
+        p.page.pressed = null;
+        p.page.carrying = false;
+    }
+
     /** The screen hears every release: a thing let go off the box never reaches it, and ends here all the same. */
     public static void screenReleased(final int mouseButton) {
-        final TaskPanel p = showing.get();
+        final TaskPanel p = showing(BoardSession.current());
         if (mouseButton == 0 && p != null && !p.closed && p.page.pressed != null) p.page.release();
     }
 
@@ -1486,13 +1512,12 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
                     if (s != null) takeOff(s);
                 }
                 case ADD_HERE -> addHere();
-                case ADD_SHOT -> {
-                    Hyb.click();
-                    TaskPictures.take(graph(), taskId);
-                }
-                case ADD_QUEST -> {
-                    Hyb.click();
-                    TaskQuests.pick(session, graph(), taskId);
+                case ADD_SHOT, ADD_QUEST -> {
+                    if (!useMainWindow()) {
+                        Hyb.click();
+                        if (hit.kind() == Kind.ADD_SHOT) TaskPictures.take(graph(), taskId);
+                        else TaskQuests.pick(session, graph(), taskId);
+                    }
                 }
                 case COMMENT_DELETE -> {
                     edit(() -> TaskEdits.removeComment(session.graph(), (String) hit.data()));
@@ -1788,9 +1813,9 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
                 .sub("Its x y z, to paste in the game");
             case THING_DELETE -> Tip.of("Take it off the task");
             case ADD_HERE -> Tip.of("Add the spot you stand on");
-            case ADD_SHOT -> Tip.of("Add a screenshot of the world")
+            case ADD_SHOT -> session.detached() ? Tip.of("Take screenshots in the main Minecraft window") : Tip.of("Add a screenshot of the world")
                 .sub("The planner steps aside for the shot and comes back");
-            case ADD_QUEST -> Tip.of("Add a quest from your quest book")
+            case ADD_QUEST -> session.detached() ? Tip.of("Add quests in the main Minecraft window") : Tip.of("Add a quest from your quest book")
                 .sub("Click a quest in the book to add it");
             case COMMENT -> null;
             case COMMENT_DELETE -> Tip.of("Delete your comment");
@@ -1929,7 +1954,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
     /** The box open now as data: its task, and the GUI rectangle of each part in the game's pixels; null if none. */
     @Nullable
     public static Map<String, Object> describe() {
-        final TaskPanel p = showing.get();
+        final TaskPanel p = showing(BoardSession.current());
         if (p == null || p.closed) return null;
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("task", p.taskId);
@@ -1972,7 +1997,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
 
     /** Scrolls the open box's page to {@code y} (clamped), for the harness. */
     public static void scrollTo(final int y) {
-        final TaskPanel p = showing.get();
+        final TaskPanel p = showing(BoardSession.current());
         if (p != null) p.page.scroll = y;
     }
 

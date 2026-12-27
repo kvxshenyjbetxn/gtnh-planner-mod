@@ -225,6 +225,13 @@ final class SpareBar {
             || line.bearers()
                 .size() < 2)
             return false;
+        session.beginMove(() -> {
+            session.previewSpareShares(dragLine, null, dragBefore);
+            dragLine = null;
+            dragRow = -1;
+            dragShares = dragStart = null;
+            dragBefore = null;
+        });
         dragLine = line;
         dragRow = hit.index();
         dragShares = session.spareShares(line);
@@ -263,11 +270,9 @@ final class SpareBar {
         if (dragLine == null) return;
         final BoardSession.SpareLine line = dragLine;
         final double[] shares = dragShares;
-        session.previewSpareShares(line, null, dragBefore);
         final boolean moved = !java.util.Arrays.equals(shares, dragStart);
-        dragLine = null;
-        dragRow = -1;
-        dragShares = null;
+        // Restore the stored split before taking the undo snapshot.
+        session.cancelMove();
         // Let go where it was taken: nothing changed, so nothing to undo either.
         if (moved) session.setSpareShares(line, shares);
     }

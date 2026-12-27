@@ -188,7 +188,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     private float keyUnit() {
         return Math.max(
             1f,
-            1f / session.graph()
+            1f / session.camera()
                 .getZoom());
     }
 
@@ -292,7 +292,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             h,
             Math.max(
                 1,
-                1.5f / session.graph()
+                1.5f / session.camera()
                     .getZoom()),
             Hyb.SELECTION);
         // The paper, its corner folded over: the flap darker, the corner past it gone.
@@ -370,7 +370,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             h + 4,
             Math.max(
                 1,
-                1f / session.graph()
+                1f / session.camera()
                     .getZoom()),
             Hyb.SELECTION);
         final boolean alone = session.isSelected(noteId) && session.selection()
@@ -733,12 +733,11 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
 
     private boolean resizing, resizeW, resizeH;
     private int liveW, liveH, startW, startH, startMouseX, startMouseY;
-    private String resizeUndo;
 
     @Override
     public boolean onDragStart(final int button) {
         final Note n = note();
-        if (button != 0 || n == null || canvas() == null) return false;
+        if (button != 0 || n == null || canvas() == null || !session.active()) return false;
         final float x = localX(), y = localY();
         if (n.isDrawing()) {
             // A corner, an edge or an arrow's end: held, it reshapes the drawing; the rest of it carries it.
@@ -750,6 +749,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
                 gripMouseX = getContext().getAbsMouseX();
                 gripMouseY = getContext().getAbsMouseY();
                 gripMoved = false;
+                session.beginMove(() -> endGrip(false));
                 gripUndo = com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
                     .beginEdit(session.graph());
                 if (!session.isSelected(noteId) || session.selection()
@@ -770,8 +770,11 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             startH = liveH = n.getHeight();
             startMouseX = getContext().getAbsMouseX();
             startMouseY = getContext().getAbsMouseY();
-            resizeUndo = com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
-                .beginEdit(session.graph());
+            session.beginMove(() -> {
+                resizing = false;
+                pressed = null;
+                sync();
+            });
             return true;
         }
         // Pressed anywhere else (a key too, even while written on), it may be moved; let go first, it is a click.
@@ -786,7 +789,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             return;
         }
         if (resizing) {
-            final float zoom = session.graph()
+            final float zoom = session.camera()
                 .getZoom();
             final Note self = note();
             final boolean drawing = self != null && self.isDrawing();
@@ -810,13 +813,20 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     @Override
     public void onDragEnd(final boolean successful) {
         if (grabbed != null) {
-            endGrip(successful);
+            session.endMove();
+            endGrip((successful || !gripMoved) && session.active());
             return;
         }
         if (resizing) {
             resizing = false;
+            session.endMove();
+            if (!session.active() || !successful && (liveW != startW || liveH != startH)) {
+                pressed = null;
+                sync();
+                return;
+            }
             final Note n = note();
-            if (n != null && (liveW != startW || liveH != startH)) {
+            if (n != null && (liveW != startW || liveH != startH)) session.editLayout(() -> {
                 // A zone's outline grows with it.
                 if (n.getPoints() != null && startW > 0 && startH > 0) {
                     final List<int[]> scaled = new ArrayList<>();
@@ -830,13 +840,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
                 // Written on, it stays the size it was dragged to.
                 editW = liveW;
                 editH = liveH;
-                com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
-                    .commitEdit(resizeUndo, session.graph());
-                session.graph()
-                    .touchLayout();
-                com.gtnhplanner.api.PlanAPI.save();
-            }
-            resizeUndo = null;
+            });
             pressed = null;
             regainFocus();
             // A press on the edge that never went anywhere is a click on the note.
@@ -858,7 +862,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     private void dragGrip() {
         final Note n = note();
         if (n == null) return;
-        final float zoom = session.graph()
+        final float zoom = session.camera()
             .getZoom();
         final int mx = getContext().getAbsMouseX() - gripMouseX, my = getContext().getAbsMouseY() - gripMouseY;
         gripMoved |= Math.max(Math.abs(mx), Math.abs(my)) >= 3;
@@ -920,7 +924,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
                 n.setArrowDirection(gripDirection);
                 if (originalPoints != null) n.setPoints(originalPoints);
                 sync();
-            } else if (canvas() != null) canvas().clickSelect(noteId);
+            } else if (successful && canvas() != null) canvas().clickSelect(noteId);
             return;
         }
         com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
@@ -956,6 +960,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     private boolean editing;
     /** The text being written, the caret in it and the other end of the selection (equal: nothing selected). */
     private String draft = "";
+    private String originalText;
     private int caret, anchor;
     private long caretSince;
     /** The last key event taken, so one offered twice is typed once. */
@@ -969,7 +974,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     public void startEditing() {
         final Note n = note();
         if (n == null) return;
-        draft = n.joined();
+        originalText = draft = n.joined();
         anchor = 0;
         caret = draft.length();
         caretSince = System.currentTimeMillis();
@@ -984,16 +989,17 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
         if (!editing) return;
         editing = false;
         final Note n = note();
-        if (n == null) return;
+        // A second view may already have changed this note while the editor was open.
+        if (n == null || draft.equals(originalText)
+            || !n.joined()
+                .equals(originalText))
+            return;
         final int needed = neededHeight(n, draft);
-        // New words grow the note to show them; the same words leave it the size it was made.
-        if (!draft.equals(n.joined())) {
-            final String text = draft;
-            session.editLayout(() -> {
-                n.setJoined(text);
-                n.setHeight(Math.max(n.getHeight(), needed));
-            });
-        }
+        final String text = draft;
+        session.editLayout(() -> {
+            n.setJoined(text);
+            n.setHeight(Math.max(n.getHeight(), needed));
+        });
     }
 
     /** The height that shows every line of {@code text} at the note's width and text size. */
