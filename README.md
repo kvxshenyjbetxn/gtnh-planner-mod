@@ -42,6 +42,20 @@ The same GTNH Planner JAR works with all nine GTNH builds from **2.9.0-beta-1 th
 - Minecraft **1.7.10** with Forge
 - **Not Enough Items** (GTNH's), **ModularUI2**, **GTNHLib**, **Mixin**
 
+### Optional second window
+
+To edit a plan while keeping Minecraft visible, install [Offscreen](https://github.com/GTNewHorizons/Offscreen/releases) on the client with LWJGL3ify. The regular planner works without Offscreen.
+
+| GTNH with bundled Angelica | Recommended Offscreen download |
+| --- | --- |
+| 2.9.0-beta-1 through 2.9.0-RC-1 | [0.0.5](https://github.com/GTNewHorizons/Offscreen/releases/tag/0.0.5) |
+| 2.9.0-RC-2 | [0.0.7](https://github.com/GTNewHorizons/Offscreen/releases/tag/0.0.7) |
+| 2.9.0 through 2.9.3 | [0.0.8](https://github.com/GTNewHorizons/Offscreen/releases/tag/0.0.8) |
+
+Put the plain JAR (for example, `offscreen-0.0.5.jar`) in your instance's `mods` folder and restart Minecraft. In a world, press **F10** or choose **Settings → Board → Second window** in the planner. Drag the new window to your other monitor.
+
+Both windows share the active plan, edits and undo history. Pan and zoom independently to keep an overview in one window and work on a single machine in the other. See [version requirements and in-game test coverage](docs/design/second-window.md#choosing-a-version).
+
 ## Building
 
 ```bash

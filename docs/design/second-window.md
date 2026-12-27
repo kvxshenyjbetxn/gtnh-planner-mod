@@ -1,8 +1,10 @@
 # Editing on a second monitor
 
-Install [Offscreen](https://github.com/GTNewHorizons/Offscreen/releases) in the client with LWJGL3ify. In a world press **F10** or turn on **Settings → Board → Second window**. The key can be rebound in Controls. Drag the new window to the other monitor. Use F10 again or the title bar to close it. Each world starts with the second window closed. In the detached window the NEI planner logo returns from a recipe to the board. On the board it closes that window.
+Install [Offscreen](https://github.com/GTNewHorizons/Offscreen/releases) in the client with LWJGL3ify. In a world press **F10** or turn on **Settings → Board → Second window**. You can rebind F10 in Controls. Offscreen's own F7 shortcut moves an existing screen. Use F10 to keep two editable views. Drag the new window to the other monitor. Use F10 again or the title bar to close it. Each world starts with the second window closed. In the detached window the NEI planner logo returns from a recipe to the board. On the board it closes that window.
 
 Both boards show the active tab. A tab change, edit or undo in either window affects both. Pan, zoom, selection and popups belong to each view. The main camera remains the saved view. The detached camera starts at that view when the window opens.
+
+Use the main Minecraft window for the guided tour, taking world screenshots for tasks and opening the quest book. The tour closes the detached board while it uses its practice plan.
 
 ## Choosing a version
 
