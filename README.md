@@ -44,7 +44,9 @@ The same GTNH Planner JAR works with all nine GTNH builds from **2.9.0-beta-1 th
 
 ### Optional second window
 
-To edit a plan while keeping Minecraft visible, install [Offscreen](https://github.com/GTNewHorizons/Offscreen/releases) on the client with LWJGL3ify. The regular planner works without Offscreen.
+**Only the second window requires Java 17+.** The regular in-game planner works on Java 8 without Offscreen.
+
+GTNH's Java 17+ packs already include [LWJGL3ify](https://github.com/GTNewHorizons/lwjgl3ify). To edit a plan in a separate window while keeping Minecraft visible, you only need to add [Offscreen](https://github.com/GTNewHorizons/Offscreen/releases) to your client. Choose the version for your pack below.
 
 | GTNH with bundled Angelica | Recommended Offscreen download |
 | --- | --- |
