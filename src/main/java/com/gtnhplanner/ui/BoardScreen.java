@@ -513,10 +513,18 @@ public final class BoardScreen extends ModularScreen {
         return SecondWindow.acceptsInput(this);
     }
 
+    /** A host may synthesize button releases when the player switches windows. */
+    void cancelInput() {
+        canvas.cancelDrag();
+        if (parts.get("tabs") instanceof final PlanTabs tabs) tabs.cancel();
+        library.tasks.cancelPress();
+        getContext().removeFocus();
+    }
+
     @Override
     public void onUpdate() {
         boolean input = acceptsInput();
-        if (acceptingInput && !input || !session.active()) canvas.cancelDrag();
+        if (acceptingInput && !input || !session.active()) cancelInput();
         acceptingInput = input;
         if (Planner.screenOf(Minecraft.getMinecraft().currentScreen) == this) {
             if (measuredSize != PlannerSettings.size()) com.gtnhplanner.ui.popup.SettingsPanel.resizeBoard();
@@ -972,7 +980,7 @@ public final class BoardScreen extends ModularScreen {
 
     @Override
     public boolean onMouseRelease(final int mouseButton) {
-        if (!acceptsInput() || !session.active()) canvas.cancelDrag();
+        if (!acceptsInput() || !session.active()) cancelInput();
         if (mouseButton == 2) canvas.endMiddlePan();
         final boolean taken = super.onMouseRelease(mouseButton);
         // A task card or checklist line let go off its view: it is put down all the same.
@@ -991,7 +999,7 @@ public final class BoardScreen extends ModularScreen {
 
     @Override
     public void onClose() {
-        canvas.cancelDrag();
+        cancelInput();
         session.close();
         super.onClose();
     }

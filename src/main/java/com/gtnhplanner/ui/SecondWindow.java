@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiControls;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.settings.KeyBinding;
@@ -103,11 +104,15 @@ public final class SecondWindow {
         if (board && event.gui == null) {
             event.setCanceled(true);
             request(false);
-        } else if ((board || onRecipePage(mc.currentScreen))
-            && (event.gui instanceof GuiRecipe<?> || Planner.screenOf(event.gui) == screen)) {
-                event.setCanceled(true);
-                mc.currentScreen = event.gui;
-            }
+            return;
+        }
+        boolean returning = Planner.screenOf(event.gui) == screen;
+        boolean fromPlanner = board || onRecipePage(mc.currentScreen);
+        if (fromPlanner && (returning || event.gui instanceof GuiRecipe<?>)
+            || returning && mc.currentScreen instanceof GuiControls) {
+            event.setCanceled(true);
+            mc.currentScreen = event.gui;
+        }
     }
 
     @SubscribeEvent
@@ -121,7 +126,8 @@ public final class SecondWindow {
         Minecraft mc = Minecraft.getMinecraft();
         try {
             if (window != null && !(boolean) isOpen.invoke(null, window)) release();
-            if (mc.theWorld == null || mc.thePlayer == null) requested = false;
+            if (mc.theWorld == null || mc.thePlayer == null || com.gtnhplanner.ui.tutorial.Tutorial.active())
+                requested = false;
             if (!requested && window != null) shutdown();
             if (requested && window == null) {
                 window = open.invoke(null, (Supplier<BoardScreen>) () -> screen = BoardScreen.create(true));

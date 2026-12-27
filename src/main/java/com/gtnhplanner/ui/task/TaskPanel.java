@@ -395,8 +395,19 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
         }
     }
 
+    /** World captures and BetterQuesting both need the main game's screen lifecycle. */
+    private boolean useMainWindow() {
+        if (!session.detached()) return false;
+        Sfx.DENY.play();
+        session.flash(
+            com.gtnhplanner.data.flowchart.balancer.Severity.WARN,
+            "Open this task in the main Minecraft window");
+        return true;
+    }
+
     /** Opens a quest in the quest book; closing the book comes back here. */
     private void openQuest(final TaskThings.Shown s) {
+        if (useMainWindow()) return;
         final Tasks.Quest q = s.item()
             .quest();
         if (q == null || !TaskQuests.open(graph(), taskId, q)) {
@@ -484,6 +495,13 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
 
     /** Set once the box has closed. */
     private boolean closed;
+
+    static void cancelPress(BoardSession session) {
+        TaskPanel p = showing(session);
+        if (p == null || p.closed) return;
+        p.page.pressed = null;
+        p.page.carrying = false;
+    }
 
     /** The screen hears every release: a thing let go off the box never reaches it, and ends here all the same. */
     public static void screenReleased(final int mouseButton) {
@@ -1494,13 +1512,12 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
                     if (s != null) takeOff(s);
                 }
                 case ADD_HERE -> addHere();
-                case ADD_SHOT -> {
-                    Hyb.click();
-                    TaskPictures.take(graph(), taskId);
-                }
-                case ADD_QUEST -> {
-                    Hyb.click();
-                    TaskQuests.pick(session, graph(), taskId);
+                case ADD_SHOT, ADD_QUEST -> {
+                    if (!useMainWindow()) {
+                        Hyb.click();
+                        if (hit.kind() == Kind.ADD_SHOT) TaskPictures.take(graph(), taskId);
+                        else TaskQuests.pick(session, graph(), taskId);
+                    }
                 }
                 case COMMENT_DELETE -> {
                     edit(() -> TaskEdits.removeComment(session.graph(), (String) hit.data()));
@@ -1796,9 +1813,9 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
                 .sub("Its x y z, to paste in the game");
             case THING_DELETE -> Tip.of("Take it off the task");
             case ADD_HERE -> Tip.of("Add the spot you stand on");
-            case ADD_SHOT -> Tip.of("Add a screenshot of the world")
+            case ADD_SHOT -> session.detached() ? Tip.of("Take screenshots in the main Minecraft window") : Tip.of("Add a screenshot of the world")
                 .sub("The planner steps aside for the shot and comes back");
-            case ADD_QUEST -> Tip.of("Add a quest from your quest book")
+            case ADD_QUEST -> session.detached() ? Tip.of("Add quests in the main Minecraft window") : Tip.of("Add a quest from your quest book")
                 .sub("Click a quest in the book to add it");
             case COMMENT -> null;
             case COMMENT_DELETE -> Tip.of("Delete your comment");

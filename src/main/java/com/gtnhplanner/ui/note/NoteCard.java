@@ -960,6 +960,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     private boolean editing;
     /** The text being written, the caret in it and the other end of the selection (equal: nothing selected). */
     private String draft = "";
+    private String originalText;
     private int caret, anchor;
     private long caretSince;
     /** The last key event taken, so one offered twice is typed once. */
@@ -973,7 +974,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     public void startEditing() {
         final Note n = note();
         if (n == null) return;
-        draft = n.joined();
+        originalText = draft = n.joined();
         anchor = 0;
         caret = draft.length();
         caretSince = System.currentTimeMillis();
@@ -988,16 +989,17 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
         if (!editing) return;
         editing = false;
         final Note n = note();
-        if (n == null) return;
+        // A second view may already have changed this note while the editor was open.
+        if (n == null || draft.equals(originalText)
+            || !n.joined()
+                .equals(originalText))
+            return;
         final int needed = neededHeight(n, draft);
-        // New words grow the note to show them; the same words leave it the size it was made.
-        if (!draft.equals(n.joined())) {
-            final String text = draft;
-            session.editLayout(() -> {
-                n.setJoined(text);
-                n.setHeight(Math.max(n.getHeight(), needed));
-            });
-        }
+        final String text = draft;
+        session.editLayout(() -> {
+            n.setJoined(text);
+            n.setHeight(Math.max(n.getHeight(), needed));
+        });
     }
 
     /** The height that shows every line of {@code text} at the note's width and text size. */

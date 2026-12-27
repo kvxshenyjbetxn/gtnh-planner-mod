@@ -598,6 +598,11 @@ final class TaskChainView {
         clampPan();
     }
 
+    void cancelPress() {
+        pressedOn = null;
+        panning = false;
+    }
+
     /** A release; true when it ended a press of the chain view's. */
     boolean release(final int button) {
         if (button != 0 || pressedOn == null) return false;

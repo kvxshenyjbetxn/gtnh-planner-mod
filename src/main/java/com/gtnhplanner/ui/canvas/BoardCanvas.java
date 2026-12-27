@@ -3509,13 +3509,6 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         if (Math.hypot(glideVX, glideVY) < GLIDE_STOP_PX_MS) glideVX = glideVY = 0;
     }
 
-    /**
-     * The direction the board moves for the pan keys held now (W/A/S/D or the arrows; the board moves opposite the
-     * camera), or null when none is held or the keys belong to something else: a text field, NEI's search, a popup, or
-     * a
-     * Ctrl/Alt shortcut (Ctrl+A, Ctrl+S...).
-     */
-    @Nullable
     /** A lost-focus release is not a click or a drop, even if the host synthesizes a mouse-up. */
     public void cancelDrag() {
         session.cancelMove();
@@ -3533,6 +3526,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         boxing = panning = middlePan = false;
     }
 
+    /** Direction of keyboard panning, or null if another control owns the keys. */
+    @Nullable
     private int[] heldPanKeys() {
         if (!((com.gtnhplanner.ui.BoardScreen) getScreen()).acceptsInput()) return null;
         if (net.minecraft.client.gui.GuiScreen.isCtrlKeyDown()

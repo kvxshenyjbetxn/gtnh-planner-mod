@@ -1,7 +1,9 @@
 package com.gtnhplanner.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -11,6 +13,16 @@ import org.junit.jupiter.api.Test;
 class TabOrderTest {
 
     private static final int[] WIDTHS = { 50, 70, 60 };
+
+    @Test
+    void anotherWindowCanCloseATabBeforeTheNextDrawOrRelease() {
+        List<Integer> order = List.of(1, 0);
+        assertTrue(TabOrder.valid(List.of(0, 1), 0, order));
+        assertFalse(TabOrder.valid(List.of(0), 0, order));
+        assertFalse(TabOrder.valid(List.of(0, 2), 0, order));
+        assertFalse(TabOrder.valid(List.of(1), 0, List.of()));
+        assertTrue(TabOrder.valid(List.of(1), 1, List.of()));
+    }
 
     @Test
     void slotIsCountedAmongTheOtherTabsCentres() {

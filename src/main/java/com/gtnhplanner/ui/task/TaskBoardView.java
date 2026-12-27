@@ -729,6 +729,14 @@ public final class TaskBoardView extends Widget<TaskBoardView> implements Intera
         if (mouseButton == 0 && pressed != null) release();
     }
 
+    public void cancelPress() {
+        pressed = null;
+        draggingBar = carrying = false;
+        dropStatus = null;
+        chain.cancelPress();
+        TaskPanel.cancelPress(session);
+    }
+
     /** The press ends: a click opens the task; a carry puts the card where it would land. */
     private void release() {
         final String id = pressed;

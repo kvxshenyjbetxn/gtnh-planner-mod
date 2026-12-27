@@ -8,6 +8,11 @@ final class TabOrder {
 
     private TabOrder() {}
 
+    /** A click has no proposed order. A drag must still cover exactly the open tabs. */
+    static boolean valid(List<Integer> open, int held, List<Integer> order) {
+        return open.contains(held) && (order.isEmpty() || open.size() == order.size() && open.containsAll(order));
+    }
+
     /**
      * The place (0-based, among the other tabs) a dragged tab's centre is over. {@code widths} are the tabs' widths in
      * their order before the drag, {@code held} the dragged one's position in it; the others are judged where they

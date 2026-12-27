@@ -1894,7 +1894,11 @@ public final class BoardSession implements BoardWorkspace.View {
         final Graph active = Plan.getActiveGraph();
         if (active != graph) {
             workspace.cancelMove(this);
-            if (panel != null && panel.isOpen()) Popup.dismissForPlanChange(panel);
+            if (panel != null && panel.isOpen()) {
+                // Blur while edits still target the old graph and active() rejects stale callbacks.
+                if (panel.getScreen() instanceof final BoardScreen board) board.cancelInput();
+                Popup.dismissForPlanChange(panel);
+            }
             if (liveGraph != null) finishEdits();
             pendingTask = null;
             if (!graph.slot()
