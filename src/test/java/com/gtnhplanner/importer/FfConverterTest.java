@@ -289,6 +289,26 @@ class FfConverterTest {
     }
 
     @Test
+    void aBufferWithoutItsOnlyProducerImportsAsASourceImmediately() {
+        final JsonObject plan = ratioPlan();
+        byId(plan, "edges", "feed").addProperty("source", "missing");
+
+        final FfConverter.Result imported = convert(plan.toString(), new FakeGame());
+        final Drawer acid = drawer(imported.graph(), "fluid:phosphoricacid_gt5u");
+        assertNotNull(acid);
+        assertEquals(Drawer.Kind.SOURCE, acid.getKind());
+        assertEquals(
+            2,
+            acid.getLinks()
+                .size());
+        assertTrue(
+            acid.getTakers()
+                .isEmpty());
+        assertFalse(acid.hasSplit());
+        assertTrue(has(imported.report(), Kind.DROPPED, "Buffer rule lost"));
+    }
+
+    @Test
     void importNamesOnlyUnsupportedBufferShares() {
         final JsonObject plan = ratioPlan();
         final JsonObject east = byId(plan, "edges", "east-feed");

@@ -40,6 +40,7 @@
 
 ## Fixed
 
+- If a plan import loses a buffer’s only producer, the remaining machines use a source drawer straight away.
 - Multiblock pictures and holograms work on GTNH 2.9.3.
 - Ctrl+Z undoes a board edit again. Ctrl+Shift+Z and Ctrl+Y redo it.
 - Steam processing multiblocks show their recipe voltage limit and stop consuming steam when a recipe exceeds it.
