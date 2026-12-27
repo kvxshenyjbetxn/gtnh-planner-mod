@@ -5,6 +5,8 @@
     "compatibilityLevel": "JAVA_8",
     "client": [
         "BoardInputMixin",
+        "HostedScreenMixin",
+        "ChromaticTooltipMixin",
         "GuiContainerAccessor",
         "GuiScreenAccessor",
         "LayoutManagerMixin",

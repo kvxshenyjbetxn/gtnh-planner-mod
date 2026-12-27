@@ -1,60 +1,64 @@
 package com.gtnhplanner.ui;
 
 import java.lang.reflect.Method;
+import java.util.Collection;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiControls;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.settings.KeyBinding;
-import net.minecraft.util.ChatComponentText;
 import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.common.MinecraftForge;
 
-import org.lwjgl.input.Keyboard;
-
+import com.cleanroommc.modularui.screen.ClientScreenHandler;
 import com.gtnhplanner.GtnhPlanner;
+import com.gtnhplanner.ui.tutorial.TourScreen;
+import com.gtnhplanner.ui.tutorial.Tutorial;
 
 import codechicken.nei.recipe.GuiRecipe;
-import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
-import cpw.mods.fml.common.gameevent.InputEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
-/** Only the planner window we created. Other mods can have their own Offscreen windows. */
+/** Offscreen owns the move key and the windows. Follow each board by identity, even under NEI. */
 public final class SecondWindow {
 
     private static SecondWindow instance;
-    private final KeyBinding key;
-
-    // Resolve once. Offscreen is optional, and pre-0.0.5 builds lack the scoped input API.
-    private final Method open, close, isOpen, title, focused, inScope;
-    private Object window;
-    private BoardScreen screen;
-    private boolean requested;
+    private final Method windows, currentUI, guiScreen, pop, close, isOpen, focused, inScope;
+    private final Map<BoardScreen, Object> hosts = new IdentityHashMap<>();
+    private Method drawTooltip;
+    private BoardScreen closing;
 
     private SecondWindow() throws ReflectiveOperationException {
         Class<?> api = Class.forName("com.sbancuz.offscreen.api.OffscreenAPI");
         Class<?> type = Class.forName("com.sbancuz.offscreen.window.Window");
-        open = api.getMethod("open", Supplier.class);
+        windows = api.getMethod("getWindows");
+        currentUI = api.getMethod("getCurrentUI", type);
+        guiScreen = currentUI.getReturnType()
+            .getMethod("getGuiScreen");
+        pop = api.getMethod("pop", type);
         close = type.getMethod("close");
         isOpen = api.getMethod("isOpen", type);
-        title = api.getMethod("setTitle", type, String.class);
         focused = type.getMethod("isFocused");
         inScope = type.getMethod("runInScope", Consumer.class);
-        key = new KeyBinding("key.gtnhplanner.secondWindow", Keyboard.KEY_F10, "key.categories.neiflowchart");
+        if (Loader.isModLoaded("chromatictooltips")) {
+            try {
+                drawTooltip = Class.forName("com.slprime.chromatictooltips.TooltipHandler")
+                    .getMethod("drawLastTooltip");
+            } catch (ReflectiveOperationException | LinkageError e) {
+                GtnhPlanner.LOG.warn("Could not find Chromatic Tooltips' renderer", e);
+            }
+        }
     }
 
     public static void register() {
         if (!Loader.isModLoaded("offscreen")) return;
         try {
             instance = new SecondWindow();
-            ClientRegistry.registerKeyBinding(instance.key);
             MinecraftForge.EVENT_BUS.register(instance);
             FMLCommonHandler.instance()
                 .bus()
@@ -69,27 +73,43 @@ public final class SecondWindow {
     }
 
     public static boolean shown() {
-        return available() && instance.window != null;
+        return available() && !instance.hosts.isEmpty();
     }
 
-    /** Leave the current input dispatch before opening or destroying a native window. */
-    public static void request(boolean show) {
-        if (available()) instance.requested = show;
+    private static BoardScreen boardOf(GuiScreen gui) {
+        GuiScreen root = gui instanceof final GuiRecipe<?> page ? page.firstGui : gui;
+        return Planner.screenOf(root) instanceof BoardScreen board ? board : null;
     }
 
-    public static boolean shortcut(int code) {
-        if (!available() || code == Keyboard.KEY_NONE || code != instance.key.getKeyCode()) return false;
-        if (!Keyboard.isRepeatEvent()) request(!shown());
-        return true;
+    public static boolean hosted(GuiScreen gui) {
+        return shown() && instance.hosts.containsKey(boardOf(gui));
     }
 
-    public static boolean owns(GuiScreen gui) {
-        return shown() && instance.screen != null
-            && Planner.screenOf(gui instanceof final GuiRecipe<?> page ? page.firstGui : gui) == instance.screen;
+    public static void closeBoard(GuiScreen gui) {
+        if (hosted(gui)) instance.closing = boardOf(gui);
+    }
+
+    /** Esc can pop the planner and leave the same window open on an inventory underneath. */
+    public static void disposed(GuiScreen gui) {
+        if (shown() && Planner.screenOf(gui) instanceof BoardScreen board && instance.hosts.remove(board) != null)
+            board.session()
+                .close();
     }
 
     public static boolean onRecipePage(GuiScreen gui) {
-        return gui instanceof GuiRecipe<?> && owns(gui);
+        return gui instanceof GuiRecipe<?> && hosted(gui);
+    }
+
+    /** Chromatic Tooltips normally waits for Forge's DrawScreenEvent.Post, which only the main GUI fires. */
+    public static void drawHostedTooltip() {
+        if (!available() || instance.drawTooltip == null || boardOf(Minecraft.getMinecraft().currentScreen) == null)
+            return;
+        try {
+            instance.drawTooltip.invoke(null);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            instance.drawTooltip = null;
+            GtnhPlanner.LOG.warn("Could not draw Chromatic Tooltips in the planner window", e);
+        }
     }
 
     /**
@@ -98,101 +118,162 @@ public final class SecondWindow {
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onGuiOpen(GuiOpenEvent event) {
-        if (window == null || screen == null) return;
+        if (hosts.isEmpty()) return;
         Minecraft mc = Minecraft.getMinecraft();
-        boolean board = Planner.screenOf(mc.currentScreen) == screen;
-        if (board && event.gui == null) {
+        BoardScreen board = boardOf(mc.currentScreen);
+        boolean fromPlanner = hosts.containsKey(board);
+        if (fromPlanner && !(mc.currentScreen instanceof GuiRecipe<?>) && event.gui == null) {
             event.setCanceled(true);
-            request(false);
+            closing = board;
             return;
         }
-        boolean returning = Planner.screenOf(event.gui) == screen;
-        boolean fromPlanner = board || onRecipePage(mc.currentScreen);
-        if (fromPlanner && (returning || event.gui instanceof GuiRecipe<?>)
-            || returning && mc.currentScreen instanceof GuiControls) {
-            event.setCanceled(true);
-            mc.currentScreen = event.gui;
-        }
-    }
-
-    @SubscribeEvent
-    public void onKey(InputEvent.KeyInputEvent event) {
-        if (key.isPressed()) request(!shown());
-    }
-
-    @SubscribeEvent
-    public void onTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
-        Minecraft mc = Minecraft.getMinecraft();
-        try {
-            if (window != null && !(boolean) isOpen.invoke(null, window)) release();
-            if (mc.theWorld == null || mc.thePlayer == null || com.gtnhplanner.ui.tutorial.Tutorial.active())
-                requested = false;
-            if (!requested && window != null) shutdown();
-            if (requested && window == null) {
-                window = open.invoke(null, (Supplier<BoardScreen>) () -> screen = BoardScreen.create(true));
-                if (window == null) throw new IllegalStateException("Offscreen could not create a window");
-                title.invoke(null, window, "GTNH Planner");
-                // NEI reads the wrapper's Minecraft reference on scope entry, before the first draw
-                // would initialize it. Input can arrive on that same tick.
-                GuiScreen gui = screen.getScreenWrapper()
-                    .getGuiScreen();
-                gui.mc = mc;
-                runInWindow(() -> {
-                    if (mc.currentScreen != gui || gui.width > 0) return;
-                    ScaledResolution size = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
-                    gui.setWorldAndResolution(mc, size.getScaledWidth(), size.getScaledHeight());
-                    screen.onResize(gui.width, gui.height);
-                });
+        Object parent = hosts.get(Planner.screenOf(event.gui));
+        if (parent != null && (mc.currentScreen instanceof GuiControls || mc.currentScreen instanceof GuiRecipe<?>)) {
+            // F7 may have moved only this page. Never display its live parent in two windows.
+            if (top(parent) != mc.currentScreen) {
+                event.gui = null;
+                return;
             }
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            GtnhPlanner.LOG.warn("Could not open the planner in a second window", e);
-            shutdown();
-            if (mc.thePlayer != null) mc.thePlayer.addChatMessage(
-                new ChatComponentText("GTNH Planner could not open a second window. See the game log."));
-        }
+        } else if (!fromPlanner || !(event.gui instanceof GuiRecipe<?>)) return;
+        event.setCanceled(true);
+        mc.currentScreen = event.gui;
     }
 
-    private void release() {
-        requested = false;
-        window = null;
-        BoardScreen old = screen;
-        screen = null;
-        if (old != null && Planner.screenOf(Minecraft.getMinecraft().currentScreen) != old) old.session()
-            .close();
-    }
-
-    public static void shutdown() {
-        if (instance == null) return;
+    private GuiScreen top(Object host) {
         try {
-            if (instance.window != null && (boolean) instance.isOpen.invoke(null, instance.window))
-                instance.close.invoke(instance.window);
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            GtnhPlanner.LOG.warn("Could not close the planner window", e);
-        } finally {
-            instance.release();
-        }
-    }
-
-    static boolean acceptsInput(BoardScreen board) {
-        if (!shown()) return true;
-        return board == instance.screen ? focused() : !focused() && org.lwjgl.opengl.Display.isActive();
-    }
-
-    public static boolean focused() {
-        if (!shown()) return false;
-        try {
-            return (boolean) instance.focused.invoke(instance.window);
+            Object ui = currentUI.invoke(null, host);
+            return ui == null ? null : (GuiScreen) guiScreen.invoke(ui);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    /** Client-thread callbacks must run with the correct display, input and currentScreen. */
-    public static boolean runInWindow(Runnable action) {
-        if (!shown()) return false;
+    /** A covered board can remain on ModularUI's stack and be disposed by the next inventory close. */
+    private static void detachMain(BoardScreen board) {
+        var wrapper = board.getScreenWrapper();
+        if (ClientScreenHandler.getMuiScreen() != board && !ClientScreenHandler.getMuiStack()
+            .contains(wrapper)) return;
         try {
-            return (boolean) instance.inScope.invoke(instance.window, (Consumer<Object>) ignored -> action.run());
+            Class<?> adapter;
+            Object receiver = null;
+            try {
+                adapter = Class.forName("com.sbancuz.offscreen.integration.mui2.Mui2Adapter");
+                receiver = adapter.getField("INSTANCE")
+                    .get(null);
+            } catch (ClassNotFoundException legacy) {
+                adapter = Class.forName("com.sbancuz.offscreen.compat.Mui2Compat");
+            }
+            adapter.getMethod("detachFromMainWindow", GuiScreen.class)
+                .invoke(receiver, wrapper.getGuiScreen());
+        } catch (ReflectiveOperationException | LinkageError e) {
+            GtnhPlanner.LOG.warn("Could not detach the moved planner from ModularUI", e);
+        }
+    }
+
+    /** F7 can split a page from the board underneath. Esc must not reopen that board here. */
+    private static void unlink(GuiRecipe<?> page) {
+        page.firstGui = null;
+        page.firstGuiGeneral = null;
+        page.prevGui = null;
+    }
+
+    private void followMoves(Minecraft mc) throws ReflectiveOperationException {
+        for (Object host : (Collection<?>) windows.invoke(null)) {
+            GuiScreen gui = top(host);
+            if (gui instanceof TourScreen) {
+                // This transparent overlay has no content outside the main game's world view.
+                if (!(boolean) pop.invoke(null, host)) close.invoke(host);
+                return;
+            }
+            BoardScreen board = boardOf(gui);
+            if (board == null) continue;
+            if (gui instanceof final GuiRecipe<?> page && (Planner.screenOf(mc.currentScreen) == board
+                || hosts.containsKey(board) && hosts.get(board) != host)) {
+                unlink(page);
+                continue;
+            }
+            if (hosts.get(board) == host) continue;
+            hosts.put(board, host);
+            detachMain(board);
+            board.movedToWindow(true);
+        }
+        var it = hosts.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            BoardScreen board = entry.getKey();
+            boolean back = boardOf(mc.currentScreen) == board;
+            if ((boolean) isOpen.invoke(null, entry.getValue())) {
+                if (back && mc.currentScreen instanceof final GuiRecipe<?> page) unlink(page);
+                if (Planner.screenOf(mc.currentScreen) != board) continue;
+            }
+            it.remove();
+            if (back) board.movedToWindow(false);
+            else board.session().close();
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.theWorld == null || mc.thePlayer == null) return;
+        try {
+            followMoves(mc);
+            if (Tutorial.active() && (shown() || mc.currentScreen == null)) Tutorial.stop();
+            // Leave input dispatch before popping the board. Other screens may be underneath.
+            if (closing == null) return;
+            BoardScreen board = closing;
+            closing = null;
+            Object host = hosts.get(board);
+            if (host == null || Planner.screenOf(top(host)) != board) return;
+            if (!(boolean) pop.invoke(null, host)) close.invoke(host);
+            disposed(
+                board.getScreenWrapper()
+                    .getGuiScreen());
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            GtnhPlanner.LOG.warn("Could not follow the moved planner", e);
+        }
+    }
+
+    public static void shutdown() {
+        if (!available()) return;
+        instance.hosts.clear();
+        instance.closing = null;
+    }
+
+    static boolean acceptsInput(BoardScreen board) {
+        if (!shown()) return true;
+        Object host = instance.hosts.get(board);
+        return host == null ? org.lwjgl.opengl.Display.isActive() : focused(host);
+    }
+
+    public static boolean inactivePointer() {
+        if (!shown() || instance.drawTooltip == null) return false;
+        Object host = instance.hosts.get(boardOf(Minecraft.getMinecraft().currentScreen));
+        return host == null ? focused() : !focused(host);
+    }
+
+    public static boolean focused() {
+        if (shown()) for (Object host : instance.hosts.values()) if (focused(host)) return true;
+        return false;
+    }
+
+    private static boolean focused(Object host) {
+        try {
+            return (boolean) instance.focused.invoke(host);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Dev harness callbacks need the window's own display, input and currentScreen. */
+    public static boolean runInWindow(Runnable action) {
+        if (!shown() || instance.hosts.size() != 1) return false;
+        Object host = instance.hosts.values()
+            .iterator()
+            .next();
+        try {
+            return (boolean) instance.inScope.invoke(host, (Consumer<Object>) ignored -> action.run());
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

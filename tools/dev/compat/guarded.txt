@@ -2,6 +2,11 @@
 # then two spaces, <- and the classes of ours whose use of it is handled (another class reaching it fails the check),
 # then two spaces, # and why it is safe (what catches it, or why players never reach it).
 
+# These optional mods are absent from the matrix classpaths. Both mixins use @Pseudo and string targets,
+# so Mixin skips each missing class. The planner resolves the optional APIs separately by reflection.
+MIXIN TARGET com/sbancuz/offscreen/window/HostedScreen  <- mixins/HostedScreenMixin  # @Pseudo
+MIXIN TARGET com/slprime/chromatictooltips/TooltipHandler  <- mixins/ChromaticTooltipMixin  # @Pseudo
+
 # NEI before 2.8.155 (RC-1 and older): the recipe button event has no recipe or size. NEIPlanConfig.addPlanButton and
 # refOf catch NoSuchFieldError and take the recipe from NEI's own buttons and the place from above them.
 MEMBER codechicken/nei/recipe/GuiRecipeButton$UpdateRecipeButtonsEvent$Post.handlerRef : Lcodechicken/nei/recipe/RecipeHandlerRef;  <- nei/NEIPlanConfig  # NEIPlanConfig.refOf

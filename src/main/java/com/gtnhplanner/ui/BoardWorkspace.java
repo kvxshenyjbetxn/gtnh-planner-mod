@@ -63,8 +63,10 @@ final class BoardWorkspace implements AutoCloseable {
     }
 
     boolean primary(View view) {
-        return !view.detached() || views.stream()
-            .allMatch(View::detached);
+        // F7 can leave every view detached. Only one may publish the world/minimap camera.
+        for (View candidate : views) if (!candidate.detached()) return candidate == view;
+        return !views.isEmpty() && views.iterator()
+            .next() == view;
     }
 
     void spin(View view) {

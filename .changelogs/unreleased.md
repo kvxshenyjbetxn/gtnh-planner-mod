@@ -1,6 +1,6 @@
 ## New
 
-- With Offscreen installed, press F10 or use Settings → Board → Second window to edit the same plan beside Minecraft. Each window has its own pan and zoom. Both share edits, undo and solved rates.
+- With Offscreen installed, press F7 to move the planner into a separate window. NEI item labels follow it. Open the planner again in Minecraft for two views with independent pan and zoom, shared edits, undo and solved rates.
 
 - Dragging cards and groups on crowded boards skips collision checks against distant machines and drawers.
 - Turn off board movement and pulsing indicators independently in Motion settings. These preferences stay on your computer.

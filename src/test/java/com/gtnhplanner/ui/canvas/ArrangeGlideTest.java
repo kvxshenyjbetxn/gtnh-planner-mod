@@ -51,9 +51,9 @@ class ArrangeGlideTest {
                 .toFile());
         PlannerSettings.setSoundIndex(0);
         Plan.enterSandbox();
-        final var constructor = BoardSession.class.getDeclaredConstructor(boolean.class);
+        final var constructor = BoardSession.class.getDeclaredConstructor();
         constructor.setAccessible(true);
-        session = constructor.newInstance(false);
+        session = constructor.newInstance();
         canvas = new BoardCanvas(session, null);
         final Graph graph = session.graph();
         graph.boardGroups.put(group.getId(), group);
