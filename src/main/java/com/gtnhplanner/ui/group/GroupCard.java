@@ -353,6 +353,11 @@ public final class GroupCard extends Widget<GroupCard> implements Interactable, 
             System.arraycopy(from, 0, live, 0, 4);
             startMouseX = getContext().getAbsMouseX();
             startMouseY = getContext().getAbsMouseY();
+            session.beginMove(() -> {
+                resizing = false;
+                pressed = null;
+                sync();
+            });
             resizing = true;
             return true;
         }
@@ -396,12 +401,14 @@ public final class GroupCard extends Widget<GroupCard> implements Interactable, 
         pressed = null;
         if (resizing) {
             resizing = false;
-            if (c != null && successful) c.groups()
+            session.endMove();
+            if (c != null && successful && session.active()) c.groups()
                 .resize(groupId, live[0], live[1], live[2], live[3]);
             sync();
             if (Math.max(
                 Math.abs(getContext().getAbsMouseX() - startMouseX),
-                Math.abs(getContext().getAbsMouseY() - startMouseY)) < 3 && part != null) click(Part.STRIP);
+                Math.abs(getContext().getAbsMouseY() - startMouseY)) < 3 && part != null && session.active())
+                click(Part.STRIP);
             return;
         }
         if (c != null && c.endMove(successful) && part != null && group() != null) click(part);

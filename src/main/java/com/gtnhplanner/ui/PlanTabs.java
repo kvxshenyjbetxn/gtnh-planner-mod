@@ -519,7 +519,10 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                     TextPopup.create(
                         tr("tabs.name"),
                         g.getName(),
-                        name -> session.renameSlot(slot, name),
+                        name -> session.renameSlot(
+                            session.slots()
+                                .indexOf(g),
+                            name),
                         BoardSession.NAME_MAX),
                     sx,
                     sy)));
@@ -528,8 +531,12 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                 tr("tabs.edit"),
                 () -> Popup.open(
                     getPanel(),
-                    com.gtnhplanner.ui.popup.DescriptionPopup
-                        .create(g.getDescription(), text -> session.setSlotDescription(slot, text)),
+                    com.gtnhplanner.ui.popup.DescriptionPopup.create(
+                        g.getDescription(),
+                        text -> session.setSlotDescription(
+                            session.slots()
+                                .indexOf(g),
+                            text)),
                     sx,
                     sy)));
         rows.add(
@@ -539,10 +546,25 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                 tr("tabs.copy_tip"),
                 Hyb.INK,
                 false,
-                () -> session.copyPlan(slot)));
-        rows.add(PickList.Entry.of(tr("tabs.copy"), () -> session.copySlot(slot)));
+                () -> session.copyPlan(
+                    session.slots()
+                        .indexOf(g))));
         rows.add(
-            new PickList.Entry(null, tr("tabs.close"), tr("tabs.keep"), Hyb.INK, false, () -> session.closeSlot(slot)));
+            PickList.Entry.of(
+                tr("tabs.copy"),
+                () -> session.copySlot(
+                    session.slots()
+                        .indexOf(g))));
+        rows.add(
+            new PickList.Entry(
+                null,
+                tr("tabs.close"),
+                tr("tabs.keep"),
+                Hyb.INK,
+                false,
+                () -> session.closeSlot(
+                    session.slots()
+                        .indexOf(g))));
         if (Plan.getInstance()
             .openSlots()
             .size() > 1)
@@ -553,7 +575,9 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                     tr("tabs.keep"),
                     Hyb.INK,
                     false,
-                    () -> session.closeOtherSlots(slot)));
+                    () -> session.closeOtherSlots(
+                        session.slots()
+                            .indexOf(g))));
         rows.add(
             new PickList.Entry(
                 null,
@@ -561,7 +585,12 @@ final class PlanTabs extends Widget<PlanTabs> implements Interactable {
                 "",
                 Hyb.RED_INK,
                 false,
-                () -> session.confirmDelete(slot, getPanel(), sx, sy)));
+                () -> session.confirmDelete(
+                    session.slots()
+                        .indexOf(g),
+                    getPanel(),
+                    sx,
+                    sy)));
         Popup.open(getPanel(), PickList.popup("gtnhplanner_tab", null, rows, false, 170), sx, sy);
         return Result.SUCCESS;
     }

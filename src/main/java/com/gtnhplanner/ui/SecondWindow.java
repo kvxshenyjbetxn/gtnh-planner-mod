@@ -5,16 +5,22 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.ChatComponentText;
+import net.minecraftforge.client.event.GuiOpenEvent;
+import net.minecraftforge.common.MinecraftForge;
 
 import org.lwjgl.input.Keyboard;
 
 import com.gtnhplanner.GtnhPlanner;
 
+import codechicken.nei.recipe.GuiRecipe;
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.InputEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -48,6 +54,7 @@ public final class SecondWindow {
         try {
             instance = new SecondWindow();
             ClientRegistry.registerKeyBinding(instance.key);
+            MinecraftForge.EVENT_BUS.register(instance);
             FMLCommonHandler.instance()
                 .bus()
                 .register(instance);
@@ -75,6 +82,34 @@ public final class SecondWindow {
         return true;
     }
 
+    public static boolean owns(GuiScreen gui) {
+        return shown() && instance.screen != null
+            && Planner.screenOf(gui instanceof final GuiRecipe<?> page ? page.firstGui : gui) == instance.screen;
+    }
+
+    public static boolean onRecipePage(GuiScreen gui) {
+        return gui instanceof GuiRecipe<?> && owns(gui);
+    }
+
+    /**
+     * Offscreen 0.0.5 observes changes to currentScreen after the callback. Let it handle the transition
+     * without putting a hosted wrapper on ModularUI's main stack. Newer hosts already intercept these calls.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onGuiOpen(GuiOpenEvent event) {
+        if (window == null || screen == null) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        boolean board = Planner.screenOf(mc.currentScreen) == screen;
+        if (board && event.gui == null) {
+            event.setCanceled(true);
+            request(false);
+        } else if ((board || onRecipePage(mc.currentScreen))
+            && (event.gui instanceof GuiRecipe<?> || Planner.screenOf(event.gui) == screen)) {
+                event.setCanceled(true);
+                mc.currentScreen = event.gui;
+            }
+    }
+
     @SubscribeEvent
     public void onKey(InputEvent.KeyInputEvent event) {
         if (key.isPressed()) request(!shown());
@@ -92,6 +127,17 @@ public final class SecondWindow {
                 window = open.invoke(null, (Supplier<BoardScreen>) () -> screen = BoardScreen.create(true));
                 if (window == null) throw new IllegalStateException("Offscreen could not create a window");
                 title.invoke(null, window, "GTNH Planner");
+                // NEI reads the wrapper's Minecraft reference on scope entry, before the first draw
+                // would initialize it. Input can arrive on that same tick.
+                GuiScreen gui = screen.getScreenWrapper()
+                    .getGuiScreen();
+                gui.mc = mc;
+                runInWindow(() -> {
+                    if (mc.currentScreen != gui || gui.width > 0) return;
+                    ScaledResolution size = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
+                    gui.setWorldAndResolution(mc, size.getScaledWidth(), size.getScaledHeight());
+                    screen.onResize(gui.width, gui.height);
+                });
             }
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             GtnhPlanner.LOG.warn("Could not open the planner in a second window", e);

@@ -160,6 +160,7 @@ public final class PlanAPI {
         if (Plan.sandboxed()) return;
         final Plan plan = Plan.getInstance();
         if (plan.isSaveBlocked()) return;
+        com.gtnhplanner.ui.BoardSession.discardPreview();
         PENDING.set(new Pending(getSaveFile(), plan));
         retrySave();
     }
@@ -183,6 +184,7 @@ public final class PlanAPI {
      */
     public static boolean saveNow() {
         if (Plan.sandboxed()) return true;
+        com.gtnhplanner.ui.BoardSession.discardPreview();
         return saveLocal(Plan.getInstance());
     }
 

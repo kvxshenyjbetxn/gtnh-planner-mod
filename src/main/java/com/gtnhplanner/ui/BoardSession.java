@@ -69,13 +69,20 @@ public final class BoardSession implements BoardWorkspace.View {
     private static BoardWorkspace world = new BoardWorkspace();
     private final BoardWorkspace workspace = world;
     private final Map<UUID, BoardCamera> cameras;
+    int sizedPanelX = -1, sizedScreenW = -1;
+    private BoardCamera camera;
 
     public boolean detached() {
         return cameras != null;
     }
 
     public BoardCamera camera() {
-        return cameras == null ? graph : cameras.computeIfAbsent(graph.slot(), k -> new BoardCamera.Local(graph));
+        return camera;
+    }
+
+    private void bind(Graph next) {
+        graph = next;
+        camera = cameras == null ? next : cameras.computeIfAbsent(next.slot(), k -> new BoardCamera.Local(next));
     }
 
     public boolean publishesSnapshot() {
@@ -85,6 +92,23 @@ public final class BoardSession implements BoardWorkspace.View {
     public static void unload() {
         world.close();
         world = new BoardWorkspace();
+    }
+
+    public void beginMove(Runnable rollback) {
+        workspace.beginMove(this, rollback);
+    }
+
+    public void cancelMove() {
+        workspace.cancelMove(this);
+    }
+
+    public void endMove() {
+        workspace.endMove(this);
+    }
+
+    /** A drag can preview positions or a split. Keep previews out of the cached plan encoding. */
+    public static void discardPreview() {
+        world.cancelMove();
     }
 
     public static void finishEdits() {
@@ -190,7 +214,7 @@ public final class BoardSession implements BoardWorkspace.View {
 
     BoardSession(boolean detached) {
         cameras = detached ? new HashMap<>() : null;
-        graph = Plan.getActiveGraph();
+        bind(Plan.getActiveGraph());
         workspace.attach(this);
         takeView();
         final var discovered = Plan.getInstance()
@@ -226,7 +250,7 @@ public final class BoardSession implements BoardWorkspace.View {
     /** Offscreen sets currentScreen to the originating GUI while handling input or drawing. */
     public static BoardSession current() {
         var gui = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
-        if (gui instanceof codechicken.nei.recipe.GuiRecipe<?>recipe) gui = recipe.firstGui;
+        if (gui instanceof final codechicken.nei.recipe.GuiRecipe<?> recipe) gui = recipe.firstGui;
         return Planner.screenOf(gui) instanceof BoardScreen screen ? screen.session() : null;
     }
 
@@ -242,8 +266,8 @@ public final class BoardSession implements BoardWorkspace.View {
     void reopen() {
         if (!closed || workspace != world) return;
         closed = false;
+        // NEI can hand us + after reopening, in the same click. Keep its original graph until then.
         workspace.attach(this);
-        follow();
     }
 
     public long viewRevision() {
@@ -380,7 +404,6 @@ public final class BoardSession implements BoardWorkspace.View {
     @SuppressWarnings("deprecation")
     public void edit(final Runnable change) {
         if (!active()) return;
-        finishEdits();
         PlanAPI.recordEdit(graph, () -> {
             change.run();
             releaseHolders();
@@ -466,7 +489,6 @@ public final class BoardSession implements BoardWorkspace.View {
     @SuppressWarnings("deprecation")
     public void editLayout(final Runnable change) {
         if (!active()) return;
-        finishEdits();
         PlanAPI.recordEdit(graph, change);
         graph.touchLayout();
         PlanAPI.save();
@@ -548,6 +570,11 @@ public final class BoardSession implements BoardWorkspace.View {
      * wires to.
      */
     public Node addRecipe(final IRecipeHandler handler, final int recipeIndex) {
+        if (!active()) {
+            follow();
+            flash(Severity.WARN,"The plan changed. Open the recipe again.");
+            return null;
+        }
         if (replacing != null) {
             final Replacement request = replacing;
             replacing = null;
@@ -577,6 +604,7 @@ public final class BoardSession implements BoardWorkspace.View {
      * view and selected: the board was just opened on it from NEI.
      */
     public Node addAndFocus(final Node node) {
+        follow();
         return add(node, true, true);
     }
 
@@ -1236,6 +1264,7 @@ public final class BoardSession implements BoardWorkspace.View {
 
     /** Deletes a drawer, healing its wires or giving its rate back to its port ({@link Graph#removeDrawerAndHeal}). */
     public void deleteDrawer(final Drawer drawer) {
+        if (graph.getDrawer(drawer.getId()) != drawer) return;
         edit(() -> graph.removeDrawerAndHeal(drawer.getId()));
         Sfx.REMOVE.play();
     }
@@ -1649,7 +1678,15 @@ public final class BoardSession implements BoardWorkspace.View {
             return;
         }
         switchSlot(i);
-        com.gtnhplanner.ui.task.TaskPanel.openWhenShown(board, taskId);
+        pendingTask = taskId;
+    }
+
+    private String pendingTask;
+
+    public String takePendingTask() {
+        String id = pendingTask;
+        pendingTask = null;
+        return id;
     }
 
     // endregion
@@ -1856,8 +1893,13 @@ public final class BoardSession implements BoardWorkspace.View {
     private void follow() {
         final Graph active = Plan.getActiveGraph();
         if (active != graph) {
-            finishEdits();
-            graph = active;
+            workspace.cancelMove(this);
+            if (panel != null && panel.isOpen()) Popup.dismissForPlanChange(panel);
+            if (liveGraph != null) finishEdits();
+            pendingTask = null;
+            if (!graph.slot()
+                .equals(active.slot())) selection.clear();
+            bind(active);
             lastResult = null;
             result = null;
             pendingLookup = null;
@@ -1928,6 +1970,7 @@ public final class BoardSession implements BoardWorkspace.View {
      * world (a spot holds one card).
      */
     public void copySlot(final int index) {
+        finishEdits();
         final Plan plan = Plan.getInstance();
         if (index < 0 || index >= plan.getGraphs()
             .size()) return;
@@ -2696,6 +2739,7 @@ public final class BoardSession implements BoardWorkspace.View {
 
     /** Deletes a card: every recipe on it, when it is a shared machine. */
     public void delete(final Node node) {
+        if (graph.nodes.get(node.id) != node) return;
         final List<UUID> sections = sectionsOf(node.id);
         edit(() -> { for (final UUID s : sections) graph.removeNode(s); });
         Sfx.REMOVE.play();
@@ -2775,8 +2819,7 @@ public final class BoardSession implements BoardWorkspace.View {
 
     /** True while the board shows an answer older than the plan (a solve is queued or running). */
     public boolean solving() {
-        final SolveService.Result latest = workspace.latest(graph);
-        return latest == null || latest.version() != graph.solveVersion();
+        return workspace.latest(graph) == null;
     }
 
     private long solvingSince = -1;
@@ -2885,10 +2928,6 @@ public final class BoardSession implements BoardWorkspace.View {
         if (answered) heardRunning(next);
     }
 
-    /** Whether the plan last solved to machines running, and for which graph: another one is taken as it is. */
-    private boolean running;
-    private Graph runningOf;
-
     /**
      * The relay when a fresh answer has the plan running where it did not (the first pin or rate that makes it
      * solve). A graph taken up (a tab, an undo, back from NEI) only sets where things stand.
@@ -2900,9 +2939,7 @@ public final class BoardSession implements BoardWorkspace.View {
             && cards.values()
                 .stream()
                 .anyMatch(m -> m.machines > 0);
-        if (runningOf == graph && now && !running) Sfx.RUNNING.play();
-        running = now;
-        runningOf = graph;
+        if (workspace.started(graph, now)) Sfx.RUNNING.play();
     }
 
     // region Totals
@@ -3221,8 +3258,8 @@ public final class BoardSession implements BoardWorkspace.View {
 
     /** A library stats calculation never attaches a view or starts a solver. */
     private BoardSession(final Graph graph) {
-        this.graph = graph;
         cameras = null;
+        bind(graph);
     }
 
     /** What the Library sorts and filters this plan by ({@link com.gtnhplanner.data.flowchart.PlanStats}). */

@@ -373,7 +373,12 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
             .get(slot);
         final int sx = getArea().x + hit.x0() + 8, sy = getArea().y + hit.y0() + 20;
         final List<PickList.Entry> rows = new ArrayList<>();
-        rows.add(PickList.Entry.of("Open", () -> openPlan(slot)));
+        rows.add(
+            PickList.Entry.of(
+                "Open",
+                () -> openPlan(
+                    session.slots()
+                        .indexOf(g))));
         rows.add(
             PickList.Entry.of(
                 "Rename",
@@ -382,7 +387,10 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
                     com.gtnhplanner.ui.popup.TextPopup.create(
                         "Plan name",
                         g.getName(),
-                        name -> session.renameSlot(slot, name),
+                        name -> session.renameSlot(
+                            session.slots()
+                                .indexOf(g),
+                            name),
                         BoardSession.NAME_MAX),
                     sx,
                     sy)));
@@ -391,8 +399,12 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
                 "Edit description",
                 () -> Popup.open(
                     getPanel(),
-                    com.gtnhplanner.ui.popup.DescriptionPopup
-                        .create(g.getDescription(), text -> session.setSlotDescription(slot, text)),
+                    com.gtnhplanner.ui.popup.DescriptionPopup.create(
+                        g.getDescription(),
+                        text -> session.setSlotDescription(
+                            session.slots()
+                                .indexOf(g),
+                            text)),
                     sx,
                     sy)));
         rows.add(
@@ -402,9 +414,13 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
                 "to paste or share",
                 Hyb.INK,
                 false,
-                () -> session.copyPlan(slot)));
+                () -> session.copyPlan(
+                    session.slots()
+                        .indexOf(g))));
         rows.add(PickList.Entry.of("Make a copy", () -> {
-            session.copySlot(slot);
+            session.copySlot(
+                session.slots()
+                    .indexOf(g));
             close.run();
         }));
         rows.add(
@@ -414,7 +430,12 @@ public final class LibraryView extends ParentWidget<LibraryView> implements Inte
                 "",
                 Hyb.RED_INK,
                 false,
-                () -> session.confirmDelete(slot, getPanel(), sx, sy)));
+                () -> session.confirmDelete(
+                    session.slots()
+                        .indexOf(g),
+                    getPanel(),
+                    sx,
+                    sy)));
         Popup.open(getPanel(), PickList.popup("gtnhplanner_my_plan", null, rows, false, 150), sx, sy);
     }
 

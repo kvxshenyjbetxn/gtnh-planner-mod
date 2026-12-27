@@ -2,10 +2,15 @@ package com.gtnhplanner.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.nio.file.Path;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.gtnhplanner.data.flowchart.BoardCamera;
 import com.gtnhplanner.data.flowchart.Graph;
+import com.gtnhplanner.data.flowchart.Plan;
 import com.gtnhplanner.data.flowchart.UndoHistories;
 import com.gtnhplanner.data.flowchart.balancer.BalanceMode;
 import com.gtnhplanner.data.flowchart.balancer.SolveInput;
@@ -33,6 +38,107 @@ class BoardWorkspaceTest {
             end.run();
             end = null;
             return true;
+        }
+    }
+
+    @Test
+    void aPreviewIsRolledBackExactlyOnceBeforeAnotherEditAndOnClose() {
+        try (var workspace = new BoardWorkspace()) {
+            var main = new View(false);
+            var other = new View(true);
+            workspace.attach(main);
+            workspace.attach(other);
+            int[] rollbacks = { 0 };
+            workspace.beginMove(main, () -> rollbacks[0]++);
+            workspace.endMove(other);
+            workspace.spin(other);
+            assertEquals(1, rollbacks[0]);
+            other.end = () -> {};
+            workspace.beginMove(other, () -> rollbacks[0]++);
+            workspace.detach(other);
+            assertEquals(2, rollbacks[0]);
+            workspace.beginMove(main, () -> rollbacks[0]++);
+            workspace.endMove(main);
+            workspace.settle();
+            assertEquals(2, rollbacks[0]);
+        }
+    }
+
+    @Test
+    void savingDuringASplitCancelsThePreviewAndIgnoresTheLateRelease(@TempDir Path dir) {
+        GtnhFlowLoader.ensureDefaultMachineProfile();
+        PlannerSettings.useFile(
+            dir.resolve("settings.properties")
+                .toFile());
+        Plan.enterSandbox();
+        try {
+            BoardSession second = new BoardSession(true);
+            try {
+                var bearers = List.of(
+                    new BoardSession.SpareBearer("a", null, true, 0, "", "", null, null, "", 1, false, List.of()),
+                    new BoardSession.SpareBearer("b", null, true, 0, "", "", null, null, "", 1, false, List.of()));
+                var line = new BoardSession.SpareLine("split", false, bearers, new double[] { 0.5, 0.5 });
+                var bar = new SpareBar();
+                assertTrue(bar.press(second, line, new SpareBar.Hit(SpareBar.Kind.FILL, 0), 100, 0, 100));
+                assertArrayEquals(new double[] { 1, 0 }, second.spareShares(line));
+                BoardSession.discardPreview();
+                assertFalse(bar.dragging());
+                bar.release(second);
+                assertFalse(second.graph().spareShares.containsKey(line.key()));
+                assertArrayEquals(line.solvedShares(), second.spareShares(line));
+            } finally {
+                second.close();
+            }
+        } finally {
+            Plan.leaveSandbox();
+            PlannerSettings.useFile(null);
+        }
+    }
+
+    @Test
+    void aRecipeReturningAfterUndoCannotEditTheReplacementPlan(@TempDir Path dir) {
+        GtnhFlowLoader.ensureDefaultMachineProfile();
+        PlannerSettings.useFile(
+            dir.resolve("settings.properties")
+                .toFile());
+        PlannerSettings.setSoundIndex(0);
+        Plan.enterSandbox();
+        try {
+            BoardSession main = new BoardSession(false);
+            BoardSession second = new BoardSession(true);
+            try {
+                Graph original = main.graph();
+                assertSame(original, second.graph());
+                second.camera()
+                    .setZoom(0.42f);
+                main.editLayout(() -> original.setName("Edited"));
+                second.close(); // NEI has covered this view.
+                main.undo();
+                assertNotSame(original, main.graph());
+                second.reopen();
+                assertFalse(second.active());
+                second.editLayout(() -> fail("A stale callback ran"));
+                // The stale lookup must be rejected before touching a recipe handler.
+                assertNull(second.addRecipe(null, 0));
+                assertSame(main.graph(), second.graph());
+                assertEquals(
+                    0.42f,
+                    second.camera()
+                        .getZoom());
+                assertTrue(main.canRedo());
+                main.close();
+                second.redo();
+                assertEquals(
+                    "Edited",
+                    second.graph()
+                        .getName());
+            } finally {
+                second.close();
+                main.close();
+            }
+        } finally {
+            Plan.leaveSandbox();
+            PlannerSettings.useFile(null);
         }
     }
 
@@ -66,6 +172,9 @@ class BoardWorkspaceTest {
             assertNull(result.error());
             assertTrue(workspace.announce(result));
             assertFalse(workspace.announce(result));
+            assertFalse(workspace.started(graph, false));
+            assertTrue(workspace.started(graph, true));
+            assertFalse(workspace.started(graph, true));
             graph.touch();
             assertNull(workspace.latest(graph));
             workspace.detach(b);

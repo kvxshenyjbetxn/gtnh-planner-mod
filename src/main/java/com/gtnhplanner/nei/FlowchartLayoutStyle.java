@@ -90,8 +90,10 @@ public class FlowchartLayoutStyle extends LayoutStyleMinecraft {
         // card on the board). What it measured is the board's own record, not a copy kept here: the board also measures
         // as it opens, before NEI has laid out for it, and a copy here would not know.
         final ModularScreen screen = ((GuiContainerWrapper) gui).getScreen();
-        if (!com.gtnhplanner.ui.BoardScreen.sizedFor(LayoutManager.itemPanel.x, screenW)) screen.getMainPanel()
-            .scheduleResize();
+        if (screen instanceof com.gtnhplanner.ui.BoardScreen board
+            && !board.sizedFor(LayoutManager.itemPanel.x, screenW))
+            screen.getMainPanel()
+                .scheduleResize();
     }
 
     private static java.lang.reflect.Field zoomArea;

@@ -213,7 +213,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
                 .isValid())
             getContext().removeFocus();
         session.tick();
-        Popup.openPending();
+        Popup.openPending(getPanel());
         boolean rebuild = builtStructure != session.structure() || builtGroups != groupsKey();
         final boolean modelsMoved = session.models() != syncedModels
             || com.gtnhplanner.ui.card.SettingPins.version() != syncedPins;
@@ -405,28 +405,20 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
 
     /** Screen x of a board (world) x, through pan and zoom. */
     public int screenX(final float worldX) {
-        return Math.round(
-            getArea().x + camera().getPanX()
-                + worldX * camera().getZoom());
+        return Math.round(getArea().x + camera().getPanX() + worldX * camera().getZoom());
     }
 
     public int screenY(final float worldY) {
-        return Math.round(
-            getArea().y + camera().getPanY()
-                + worldY * camera().getZoom());
+        return Math.round(getArea().y + camera().getPanY() + worldY * camera().getZoom());
     }
 
     /** Board (world) x under a screen x. */
     public float worldX(final int screenX) {
-        return (screenX - getArea().x
-            - camera().getPanX())
-            / camera().getZoom();
+        return (screenX - getArea().x - camera().getPanX()) / camera().getZoom();
     }
 
     public float worldY(final int screenY) {
-        return (screenY - getArea().y
-            - camera().getPanY())
-            / camera().getZoom();
+        return (screenY - getArea().y - camera().getPanY()) / camera().getZoom();
     }
 
     // region Drawing
@@ -487,12 +479,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final float zoom = camera().getZoom();
         final float step = GRID * zoom;
         if (step < 6) return;
-        final float ox = mod(
-            camera().getPanX(),
-            step),
-            oy = mod(
-                camera().getPanY(),
-                step);
+        final float ox = mod(camera().getPanX(), step), oy = mod(camera().getPanY(), step);
         final float dot = zoom >= 1 ? 2 : 1;
         for (float x = ox; x < a.width; x += step) {
             for (float y = oy; y < a.height; y += step) Hyb.rect(x, y, dot, dot, dotColor);
@@ -544,12 +531,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
 
     @Override
     public void transformChildren(final IViewportStack stack) {
-        stack.translate(
-            camera().getPanX(),
-            camera().getPanY());
-        stack.scale(
-            camera().getZoom(),
-            camera().getZoom());
+        stack.translate(camera().getPanX(), camera().getPanY());
+        stack.scale(camera().getZoom(), camera().getZoom());
     }
 
     @Override
@@ -572,16 +555,11 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final List<WireLayer.Wire> displayed = wires.forDisplay(
             routed,
             activeGlide(),
-            PlannerSettings.sharedTrunks() && !inHand()
-                && RecipeCard.glanceAt(
-                    camera().getZoom()));
+            PlannerSettings.sharedTrunks() && !inHand() && RecipeCard.glanceAt(camera().getZoom()));
         wires.hot(dotPress != null ? dotInHand() : hoveredDot());
         final long drawing = timed ? System.nanoTime() : 0;
         wires.clipFlow(this);
-        wires.draw(
-            displayed,
-            session.lit(),
-            camera().getZoom() * com.gtnhplanner.ui.PlannerScale.board());
+        wires.draw(displayed, session.lit(), camera().getZoom() * com.gtnhplanner.ui.PlannerScale.board());
         drawBufferRates(displayed);
         // A port in hand is not on the plan yet: the minimap and the world see it once it is put down.
         if (!lifting && session.publishesSnapshot()) publishSnapshot(routed);
@@ -613,11 +591,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             if (taker ? model.takerWeights.isEmpty() : model.makerWeights.isEmpty()) {
                 if (model.drawer.getRetainedPercent() == 0) continue;
             }
-            labels.draw(
-                w,
-                taker,
-                model.rate(w.perSecond(), session.rateUnit()),
-                camera().getZoom());
+            labels.draw(w, taker, model.rate(w.perSecond(), session.rateUnit()), camera().getZoom());
         }
     }
 
@@ -625,8 +599,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
     public void postDraw(final ModularGuiContext context, final boolean transformed) {
         if (transformed) {
             // Over the cards: the names when zoomed out, the wire in hand and the selection box.
-            if (com.gtnhplanner.ui.PlannerSettings.zoomedOutNames()) labels.draw(
-                camera().getZoom());
+            if (com.gtnhplanner.ui.PlannerSettings.zoomedOutNames()) labels.draw(camera().getZoom());
             if (PlanPicture.drawing()) return;
             // Only once the press has moved: a click on a port (its rate, its key, NEI's keys) shows no wire.
             if (portDrag != null && dragHeard) drawPortDrag();
@@ -800,6 +773,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
      * selected. Offsets snap to the grid as a whole, so things keep their alignment to each other.
      */
     public void beginMove(final UUID id) {
+        if (!session.active()) return;
+        session.beginMove(() -> endMove(false));
         stopPanGlide();
         final java.util.List<UUID> ids = new ArrayList<>();
         if (session.isSelected(id)) {
@@ -836,8 +811,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         placedDX = placedDY = 0;
         glideNanos = System.nanoTime();
         placement = null;
-        BoardSession.finishEdits();
-        moveUndo = com.gtnhplanner.api.PlanAPI.undoHistory()
+        moveUndo = com.gtnhplanner.api.PlanAPI.undoHistory(graph())
             .beginEdit(graph());
     }
 
@@ -1204,6 +1178,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
      */
     public boolean endMove(final boolean successful) {
         if (moveStart == null) return false;
+        session.endMove();
         final boolean click = !moveStarted;
         moveStarted = false;
         final UUID target = dropGroup;
@@ -1213,12 +1188,13 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         if (click) {
             moveStart = null;
             moveUndo = null;
-            return true;
+            // ModularUI reports an ordinary click as a cancelled drag.
+            return session.active();
         }
         // A drop into or out of a group counts even where the board put it back: the pointer chose.
         final boolean regroups = aimed && successful && !java.util.Objects.equals(target, aimFrom);
         if (moveDX == 0 && moveDY == 0 && !regroups) place(moveStart);
-        else if (successful) {
+        else if (successful && session.active()) {
             place(offset(moveDX, moveDY));
             int[] moved = { 0, 0 };
             if (aimed) moved = groups().land(moveStart.keySet(), target);
@@ -1226,7 +1202,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
                 raised.remove(id);
                 raised.add(id);
             }
-            com.gtnhplanner.api.PlanAPI.undoHistory()
+            com.gtnhplanner.api.PlanAPI.undoHistory(graph())
                 .commitEdit(moveUndo, graph());
             graph().touchLayout();
             com.gtnhplanner.api.PlanAPI.save();
@@ -1254,13 +1230,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final float x = Math.min(boxX0, boxX1), y = Math.min(boxY0, boxY1);
         final float w = Math.abs(boxX1 - boxX0), h = Math.abs(boxY1 - boxY0);
         Hyb.rect(x, y, w, h, 0x2022D3EE);
-        Hyb.ring(
-            x,
-            y,
-            w,
-            h,
-            1 / camera().getZoom(),
-            Hyb.SELECTION);
+        Hyb.ring(x, y, w, h, 1 / camera().getZoom(), Hyb.SELECTION);
     }
 
     private void selectBox() {
@@ -2045,10 +2015,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final float vx = push(mx - a.x) - push(a.x + a.width - 1 - mx);
         final float vy = push(my - a.y) - push(a.y + a.height - 1 - my);
         if (vx == 0 && vy == 0) return;
-        camera().setPanX(
-                camera().getPanX() + vx * EDGE_SPEED * dt);
-        camera().setPanY(
-                camera().getPanY() + vy * EDGE_SPEED * dt);
+        camera().setPanX(camera().getPanX() + vx * EDGE_SPEED * dt);
+        camera().setPanY(camera().getPanY() + vy * EDGE_SPEED * dt);
     }
 
     /** How hard an edge {@code d} pixels away pushes: nothing outside the zone, easing in to 1 at the edge. */
@@ -2067,10 +2035,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         final String what, final float s) {
         final Area a = getArea();
         final float margin = 16;
-        final float sx = a.x + camera().getPanX()
-            + wx * camera().getZoom();
-        final float sy = a.y + camera().getPanY()
-            + wy * camera().getZoom();
+        final float sx = a.x + camera().getPanX() + wx * camera().getZoom();
+        final float sy = a.y + camera().getPanY() + wy * camera().getZoom();
         if (sx >= a.x + margin && sx < a.x + a.width - margin && sy >= a.y + margin && sy < a.y + a.height - margin)
             return;
         final float cx = a.x + a.width / 2f, cy = a.y + a.height / 2f;
@@ -2085,12 +2051,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             Math.abs(uy) > 1e-4 ? hh / Math.abs(uy) : Float.MAX_VALUE);
         final float px = cx + ux * t, py = cy + uy * t;
         // Back onto the board, where this is drawn.
-        final float bx = (px - a.x
-            - camera().getPanX())
-            / camera().getZoom();
-        final float by = (py - a.y
-            - camera().getPanY())
-            / camera().getZoom();
+        final float bx = (px - a.x - camera().getPanX()) / camera().getZoom();
+        final float by = (py - a.y - camera().getPanY()) / camera().getZoom();
         final float x = bx - w * s / 2, y = by - h * s / 2;
         Hyb.rect(x, y, w * s, h * s, 0xE6121417);
         Hyb.ring(x, y, w * s, h * s, s, CardPaint.ACCEPT_FAINT);
@@ -2757,11 +2719,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
                 break;
             }
         }
-        final float zoom = Math.min(
-            Math.max(
-                camera().getZoom(),
-                readable),
-            fitZoom(box[0], box[1], box[2], box[3]));
+        final float zoom = Math.min(Math.max(camera().getZoom(), readable), fitZoom(box[0], box[1], box[2], box[3]));
         moveCamera(zoom, (box[0] + box[2]) / 2f, (box[1] + box[3]) / 2f, getArea().width / 2f, getArea().height / 2f);
     }
 
@@ -2975,6 +2933,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         arrangeProgress = null;
         arrangeShown = 0;
         arrangeView = session.viewRevision();
+        arrangeVersion = graph().version();
         arrangeJob = ARRANGER.submit(
             () -> com.gtnhplanner.layout.arrange.Arrange.arrange(
                 new com.gtnhplanner.layout.arrange.Arrange.Input(
@@ -2994,7 +2953,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
      */
     @Nullable
     private java.util.concurrent.Future<com.gtnhplanner.layout.arrange.Arrange.Result> arrangeJob;
-    private long arrangeView;
+    private long arrangeView, arrangeVersion;
     private volatile com.gtnhplanner.layout.arrange.Arrange.Progress arrangeProgress;
     private volatile boolean arrangeCancelled;
     /** How far the key says it has got (it never goes back, though the two polishes report in turn). */
@@ -3070,7 +3029,9 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             return;
         }
         // Another plan came up meanwhile: this one's places are not for it.
-        if (arrangeView != session.viewRevision()) return;
+        if (arrangeView != session.viewRevision() || arrangeVersion != graph().version()
+            || !session.active()
+            || moveStarted) return;
         com.gtnhplanner.GtnhPlanner.LOG
             .info("[arrange] chose the {} layout, {} points", result.chosen(), Math.round(result.points()));
         applyArrange(result.positions(), System.currentTimeMillis());
@@ -3489,9 +3450,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
 
     private void samplePan() {
         final double now = System.nanoTime() / 1e6;
-        panSamples.addLast(
-            new double[] { now, camera().getPanX(),
-                camera().getPanY() });
+        panSamples.addLast(new double[] { now, camera().getPanX(), camera().getPanY() });
         while (panSamples.size() > 8 || panSamples.size() > 2 && panSamples.peekFirst()[0] < now - 120)
             panSamples.removeFirst();
     }
@@ -3541,10 +3500,8 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
             glideVX += (KEY_CRUISE_PX_MS * keys[0] / len - glideVX) * approach;
             glideVY += (KEY_CRUISE_PX_MS * keys[1] / len - glideVY) * approach;
         } else if (glideVX == 0 && glideVY == 0) return;
-        camera().setPanX(
-                (float) (camera().getPanX() + glideVX * dt));
-        camera().setPanY(
-                (float) (camera().getPanY() + glideVY * dt));
+        camera().setPanX((float) (camera().getPanX() + glideVX * dt));
+        camera().setPanY((float) (camera().getPanY() + glideVY * dt));
         if (keys != null) return;
         final double decay = Math.exp(-dt / GLIDE_TAU_MS);
         glideVX *= decay;
@@ -3559,7 +3516,25 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
      * Ctrl/Alt shortcut (Ctrl+A, Ctrl+S...).
      */
     @Nullable
+    /** A lost-focus release is not a click or a drop, even if the host synthesizes a mouse-up. */
+    public void cancelDrag() {
+        session.cancelMove();
+        carry = null;
+        carryTarget = -1;
+        carryTargetCard = null;
+        drawerWire = null;
+        snappedTo = null;
+        portDrag = null;
+        endPortDrag(false);
+        dotPress = null;
+        dotMoved = false;
+        wires.draft(null, List.of());
+        if (boxing || panning) pressSpent = true;
+        boxing = panning = middlePan = false;
+    }
+
     private int[] heldPanKeys() {
+        if (!((com.gtnhplanner.ui.BoardScreen) getScreen()).acceptsInput()) return null;
         if (net.minecraft.client.gui.GuiScreen.isCtrlKeyDown()
             || org.lwjgl.input.Keyboard.isKeyDown(org.lwjgl.input.Keyboard.KEY_LMENU)
             || org.lwjgl.input.Keyboard.isKeyDown(org.lwjgl.input.Keyboard.KEY_RMENU)) return null;
@@ -3630,9 +3605,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         if (!middlePan) return;
         stepMiddlePan();
         middlePan = false;
-        if (camera().getPanX() == panStartX
-            && camera().getPanY() == panStartY)
-            middleClick();
+        if (camera().getPanX() == panStartX && camera().getPanY() == panStartY) middleClick();
         else startPanGlide();
     }
 
@@ -3944,8 +3917,7 @@ public final class BoardCanvas extends ParentWidget<BoardCanvas>
         }
         // A click on empty board (no pan) clears the selection, and twice on a wire pins a dot on it; a pan let go
         // while moving glides on.
-        if (camera().getPanX() == panStartX
-            && camera().getPanY() == panStartY) {
+        if (camera().getPanX() == panStartX && camera().getPanY() == panStartY) {
             session.clearSelection();
             clickWire();
         } else startPanGlide();

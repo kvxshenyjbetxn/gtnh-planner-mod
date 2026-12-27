@@ -733,12 +733,11 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
 
     private boolean resizing, resizeW, resizeH;
     private int liveW, liveH, startW, startH, startMouseX, startMouseY;
-    private String resizeUndo;
 
     @Override
     public boolean onDragStart(final int button) {
         final Note n = note();
-        if (button != 0 || n == null || canvas() == null) return false;
+        if (button != 0 || n == null || canvas() == null || !session.active()) return false;
         final float x = localX(), y = localY();
         if (n.isDrawing()) {
             // A corner, an edge or an arrow's end: held, it reshapes the drawing; the rest of it carries it.
@@ -750,7 +749,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
                 gripMouseX = getContext().getAbsMouseX();
                 gripMouseY = getContext().getAbsMouseY();
                 gripMoved = false;
-                BoardSession.finishEdits();
+                session.beginMove(() -> endGrip(false));
                 gripUndo = com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
                     .beginEdit(session.graph());
                 if (!session.isSelected(noteId) || session.selection()
@@ -771,9 +770,11 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
             startH = liveH = n.getHeight();
             startMouseX = getContext().getAbsMouseX();
             startMouseY = getContext().getAbsMouseY();
-            BoardSession.finishEdits();
-            resizeUndo = com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
-                .beginEdit(session.graph());
+            session.beginMove(() -> {
+                resizing = false;
+                pressed = null;
+                sync();
+            });
             return true;
         }
         // Pressed anywhere else (a key too, even while written on), it may be moved; let go first, it is a click.
@@ -812,13 +813,20 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
     @Override
     public void onDragEnd(final boolean successful) {
         if (grabbed != null) {
-            endGrip(successful);
+            session.endMove();
+            endGrip((successful || !gripMoved) && session.active());
             return;
         }
         if (resizing) {
             resizing = false;
+            session.endMove();
+            if (!session.active() || !successful && (liveW != startW || liveH != startH)) {
+                pressed = null;
+                sync();
+                return;
+            }
             final Note n = note();
-            if (n != null && (liveW != startW || liveH != startH)) {
+            if (n != null && (liveW != startW || liveH != startH)) session.editLayout(() -> {
                 // A zone's outline grows with it.
                 if (n.getPoints() != null && startW > 0 && startH > 0) {
                     final List<int[]> scaled = new ArrayList<>();
@@ -832,13 +840,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
                 // Written on, it stays the size it was dragged to.
                 editW = liveW;
                 editH = liveH;
-                com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())
-                    .commitEdit(resizeUndo, session.graph());
-                session.graph()
-                    .touchLayout();
-                com.gtnhplanner.api.PlanAPI.save();
-            }
-            resizeUndo = null;
+            });
             pressed = null;
             regainFocus();
             // A press on the edge that never went anywhere is a click on the note.
@@ -922,7 +924,7 @@ public final class NoteCard extends Widget<NoteCard> implements Interactable, ID
                 n.setArrowDirection(gripDirection);
                 if (originalPoints != null) n.setPoints(originalPoints);
                 sync();
-            } else if (canvas() != null) canvas().clickSelect(noteId);
+            } else if (successful && canvas() != null) canvas().clickSelect(noteId);
             return;
         }
         com.gtnhplanner.api.PlanAPI.undoHistory(session.graph())

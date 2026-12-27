@@ -72,7 +72,12 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
     private long refusedUntil;
 
     /** The box open now, for the dev harness and the screen's releases. */
-    private static WeakReference<TaskPanel> showing = new WeakReference<>(null);
+    private static final Map<BoardSession, WeakReference<TaskPanel>> showing = new java.util.WeakHashMap<>();
+
+    private static TaskPanel showing(BoardSession owner) {
+        WeakReference<TaskPanel> panel = showing.get(owner);
+        return panel == null ? null : panel.get();
+    }
 
     private final BoardSession session;
     private final String taskId;
@@ -201,7 +206,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
         };
         popup.child(panel.pos(0, 0));
         popup.onCloseAction(panel::closing);
-        showing = new WeakReference<>(panel);
+        showing.put(session, new WeakReference<>(panel));
         Popup.openCentred(session.panel(), popup, 0.5f);
     }
 
@@ -210,7 +215,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
      * in what was written and counts as closed, so the task opens again when the board comes back.
      */
     static void stepAside() {
-        final TaskPanel p = showing.get();
+        final TaskPanel p = showing(BoardSession.current());
         if (p != null && !p.closed) p.closing();
     }
 
@@ -228,12 +233,15 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
 
     /** The task board shows: the task asked for opens, if it is this board's. */
     static void openPending(final BoardSession session) {
-        if (pendingBoard == null) return;
-        if (pendingBoard != session.graph()) return;
-        final String id = pendingTask;
-        pendingBoard = null;
-        pendingTask = null;
-        final TaskPanel open = showing.get();
+        String id = session.takePendingTask();
+        if (id == null) {
+            // The quest book and screenshot capture reopen the main display.
+            if (session.detached() || pendingBoard != session.graph()) return;
+            id = pendingTask;
+            pendingBoard = null;
+            pendingTask = null;
+        }
+        final TaskPanel open = showing(session);
         if (open != null && !open.closed) return;
         if (id != null) open(session, id);
     }
@@ -479,7 +487,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
 
     /** The screen hears every release: a thing let go off the box never reaches it, and ends here all the same. */
     public static void screenReleased(final int mouseButton) {
-        final TaskPanel p = showing.get();
+        final TaskPanel p = showing(BoardSession.current());
         if (mouseButton == 0 && p != null && !p.closed && p.page.pressed != null) p.page.release();
     }
 
@@ -1929,7 +1937,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
     /** The box open now as data: its task, and the GUI rectangle of each part in the game's pixels; null if none. */
     @Nullable
     public static Map<String, Object> describe() {
-        final TaskPanel p = showing.get();
+        final TaskPanel p = showing(BoardSession.current());
         if (p == null || p.closed) return null;
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("task", p.taskId);
@@ -1972,7 +1980,7 @@ public final class TaskPanel extends ParentWidget<TaskPanel> implements Interact
 
     /** Scrolls the open box's page to {@code y} (clamped), for the harness. */
     public static void scrollTo(final int y) {
-        final TaskPanel p = showing.get();
+        final TaskPanel p = showing(BoardSession.current());
         if (p != null) p.page.scroll = y;
     }
 

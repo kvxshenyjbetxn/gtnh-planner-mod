@@ -288,6 +288,15 @@ public final class DevHarness {
                 return onClient(this::status);
             case "/second":
                 requireWorld();
+                if (q.containsKey("down")) {
+                    // The host tracks the OS pointer separately. Send just the press or release at its current
+                    // position.
+                    boolean down = "1".equals(q.get("down"));
+                    return input(List.of(() -> {
+                        if (!SecondWindow.runInWindow(() -> SyntheticInput.button(0, down)))
+                            throw new IllegalStateException("No second window");
+                    }));
+                }
                 return onClient(() -> {
                     if (q.containsKey("open")) SecondWindow.request("1".equals(q.get("open")));
                     final Map<String, Object> result = new LinkedHashMap<>();
